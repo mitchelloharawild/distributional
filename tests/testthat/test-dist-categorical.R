@@ -86,3 +86,30 @@ test_that("Categorical distribution with outcomes", {
   )
   expect_equal(cdf(dist, "a"), c(0.2, NA))
 })
+
+test_that("Ordered categorical quantile is the generalised inverse of the cdf", {
+  dist <- dist_categorical(list(c(0.2, 0.3, 0.5)), list(ordered(c("a", "b", "c"))))
+  lv <- ordered(c("a", "b", "c"))
+
+  expect_equal(quantile(dist, 0.3), lv[2])
+  expect_equal(
+    quantile(dist, c(0, 0.1, 0.2, 0.3, 0.5, 0.6, 1)),
+    list(lv[c(1, 1, 1, 2, 2, 3, 3)])
+  )
+  expect_equal(quantile(dist, c(-0.1, 1.1)), list(lv[c(NA_integer_, NA_integer_)]))
+
+  # quantile(cdf(x)) recovers x
+  expect_equal(quantile(dist, cdf(dist, c("a", "b", "c"))[[1]]), list(lv))
+})
+
+test_that("Categorical support", {
+  s <- support(c(
+    dist_categorical(list(c(0.2, 0.3, 0.5))),
+    dist_categorical(list(c(0.2, 0.3, 0.5)), list(ordered(c("a", "b", "c")))),
+    dist_categorical(list(c(0.2, 0.3, 0.5)), list(c("a", "b", "c")))
+  ))
+  expect_equal(unname(format(s)), c("{1,2,...,3}", "ord", "chr"))
+  expect_equal(vctrs::field(s, "lim")[[1]], c(1L, 3L))
+  expect_equal(vctrs::field(s, "lim")[[2]], ordered(c("a", "b", "c")))
+  expect_equal(vctrs::field(s, "lim")[[3]], c("a", "b", "c"))
+})
