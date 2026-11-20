@@ -32,6 +32,12 @@ new_dist <- function(..., class = NULL, dimnames = NULL){
     n <- if (all(is_null_arg)) 1L else vctrs::vec_size(args[!is_null_arg][[1L]])
     args[is_null_arg] <- lapply(args[is_null_arg], function(z) vector("list", n))
   }
+  # The names of parameters (such as `dist_normal(c(a = 1, b = 2))`) aren't
+  # kept, so that results combined across families and slots are unnamed (as
+  # before vecvec, where each distribution held its own parameters)
+  args <- lapply(args, function(a) {
+    if (is.null(vctrs::vec_names(a))) a else vctrs::vec_set_names(a, NULL)
+  })
   slot <- vctrs::new_rcrd(args, class = c(class, "dist_default"))
   if (!is.null(dimnames)) attr(slot, "vars") <- dimnames
   class_distribution(list(slot))
