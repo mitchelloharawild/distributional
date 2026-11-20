@@ -29,6 +29,16 @@ test_that("parameters() returns distribution-valued parameters unmodified by def
   expect_equal(p$p, 0.5)
 })
 
+test_that("parameters() keeps the parameter names of named variates", {
+  dist <- dist_poisson(1:2)
+  variates(dist) <- "y"
+  expect_identical(names(parameters(dist)), "l")
+
+  dist <- dist_multivariate_normal(list(c(0, 0)))
+  variates(dist) <- c("a", "b")
+  expect_identical(names(parameters(dist)), c("mu", "sigma"))
+})
+
 test_that("parameters(recursive = TRUE) expands distribution-valued parameters", {
   dist <- dist_inflated(dist_negative_binomial(10, 0.6), prob = 0.5)
   p <- parameters(dist, recursive = TRUE)

@@ -540,7 +540,9 @@ parameters <- function(x, ...) {
 #' @rdname parameters
 #' @export
 parameters.distribution <- function(x, recursive = FALSE, ...) {
-  x <- apply_dist(x, parameters, .ptype = new_data_frame(n = 0L))
+  # The columns are the parameters, not the variates, so they aren't named
+  # after the variates (as `apply_dist()` would)
+  x <- apply_slots(x, parameters, list(), .ptype = new_data_frame(n = 0L))
   if (recursive) {
     # Identify distributions
     dist_col <- which(vapply(x, inherits, logical(1L), what = "distribution"))
