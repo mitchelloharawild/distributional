@@ -202,12 +202,15 @@ covariance.dist_chisq <- function(x, ...){
 skewness.dist_chisq <- function(x, ...) {
   df <- x[["df"]]
   ncp <- x[["ncp"]]
-  2 * sqrt(2) * (df + 3 * ncp) / (df + 2 * ncp)^1.5
+  d <- df + 2 * ncp
+  # divide in stages, as powers of d can overflow or underflow
+  sqrt(8 / d) * ((df + 3 * ncp) / d)
 }
 
 #' @export
 kurtosis.dist_chisq <- function(x, ...) {
   df <- x[["df"]]
   ncp <- x[["ncp"]]
-  12 * (df + 4 * ncp) / (df + 2 * ncp)^2
+  d <- df + 2 * ncp
+  12 / d * ((df + 4 * ncp) / d)
 }

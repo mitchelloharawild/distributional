@@ -32,6 +32,22 @@ test_that("Non-central Chisq skewness and kurtosis use ncp", {
   expect_equal(kurtosis(dist), c(12 / 5, mu(4, 2) / mu(2, 2)^2 - 3), tolerance = 1e-6)
 })
 
+test_that("Chisq skewness and kurtosis with df = 0 and extreme df", {
+  # a point mass at zero mixed with a continuous part when ncp > 0
+  dist <- dist_chisq(0, ncp = 2)
+  expect_equal(skewness(dist), 3 / sqrt(2))
+  expect_equal(kurtosis(dist), 6)
+
+  # undefined for a point mass
+  expect_identical(skewness(dist_chisq(0)), NaN)
+  expect_identical(kurtosis(dist_chisq(0)), NaN)
+
+  # ratios, so that tiny values aren't compared on an absolute scale
+  dist <- dist_chisq(c(1e-250, 1e200))
+  expect_equal(skewness(dist) / sqrt(8 / c(1e-250, 1e200)), c(1, 1))
+  expect_equal(kurtosis(dist) / (12 / c(1e-250, 1e200)), c(1, 1))
+})
+
 test_that("Chisq distribution is vectorised over distributions", {
   dist <- dist_chisq(c(1, 3, 5))
   n <- vctrs::vec_size(dist)

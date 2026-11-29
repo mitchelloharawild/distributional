@@ -171,10 +171,13 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `kurtosis()` of `dist_hypergeometric()` now gives the excess kurtosis, which
   was missing the numerator of its formula. For example,
   `kurtosis(dist_hypergeometric(100, 1, 10))` is now 5.21, where it was
-  1.13e-09. It is `NaN` for point masses, such as when `k = 0`.
+  1.13e-09. It is `NaN` for point masses, such as when `k = 0`
+  (@chenyangsu, #167).
 * `skewness()` and `kurtosis()` of `dist_chisq()` now use `ncp`, as in the
   documented formulas. `skewness(dist_chisq(5, ncp = 2))` is now 1.15, where
-  it was the central value 1.26.
+  it was the central value 1.26. When `df = 0`, they were `Inf` and are now
+  finite if `ncp > 0`, and `NaN` for the point mass `dist_chisq(0)`
+  (@chenyangsu, #168).
 
 ## Other changes
 
