@@ -53,6 +53,7 @@ reference:
     - support.distribution
     - is_distribution
     - has_symmetry
+    - variates
 - subtitle: Intervals and regions
   contents:
     - hilo.distribution
