@@ -188,9 +188,11 @@ dist_mixture <- function(..., weights = numeric(), type = c("probability", "quan
   # Recycle the components to a common length, then build the `distribution`
   # vector of components for each output position.
   dist <- do.call(vec_recycle_common, dist)
-  lapply(dist, vec_assert, ptype = new_dist())
+  lapply(dist, assert_distribution)
   n <- vec_size(dist[[1L]])
-  parts <- lapply(dist, vec_chop)
+  # The mixture has the variate names of its components (below), so the
+  # components are stored without them (they may differ between inputs)
+  parts <- lapply(dist, function(d) vec_chop(`variates<-`(d, NULL)))
   comps <- lapply(seq_len(n), function(i) vec_c(!!!lapply(parts, `[[`, i)))
   w <- rep(list(weights), n)
 

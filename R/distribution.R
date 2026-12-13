@@ -20,8 +20,9 @@ new_dist <- function(..., class = NULL, dimnames = NULL){
   if (!length(args)) {
     # No fields given: this is a bare, zero-length prototype (used all over
     # the family files for `vec_is(dist, new_dist())`-style type-checks)
-    # rather than the construction of an actual distribution.
-    return(class_distribution())
+    # rather than the construction of an actual distribution. It keeps the
+    # variate names, so it can be the prototype of named distributions.
+    return(class_distribution(variates = as_variates(dimnames)))
   }
   # `vctrs::new_rcrd()` fields must be proper vectors, so a literal `NULL`
   # argument (a handful of families use it as an "unset" sentinel for an
@@ -39,8 +40,7 @@ new_dist <- function(..., class = NULL, dimnames = NULL){
     if (is.null(vctrs::vec_names(a))) a else vctrs::vec_set_names(a, NULL)
   })
   slot <- vctrs::new_rcrd(args, class = c(class, "dist_default"))
-  if (!is.null(dimnames)) attr(slot, "vars") <- dimnames
-  class_distribution(list(slot))
+  class_distribution(list(slot), variates = as_variates(dimnames))
 }
 
 # ------------------------------------------------------------------------
@@ -196,38 +196,102 @@ format.pillar_distribution <- function(x, width, ...) {
 # vecvec uses dim()/dimnames() for array shape, so the pre-migration meaning
 # (names of a multivariate distribution's variates) moves to variates().
 # `dimnames()`/`dimnames<-()` on a distribution become a deprecated shim.
-# The names are stored on every family slot. See `_dev/vecvec.md` #4.
+#
+# The names are the `variates` property of the vector (class_distribution),
+# as the pre-migration `"vars"` attribute was, rather than an attribute of the
+# family records: a vector of several families or with missing distributions
+# can then have names, and records of a family with and without names aren't
+# kept in separate slots. Read and written here with `attr()`, which is the
+# storage of S7 properties, to avoid the overhead of `@` in every generic.
 
 #' Names of a multivariate distribution's variates
 #'
 #' @description
 #' `r lifecycle::badge('experimental')`
 #'
-#' @details
-#' Variate names are set for every distribution in `x`, whatever its family.
-#' `variates()` gives `NULL` if the distributions don't all have the same
-#' names, such as after combining named and unnamed distributions of different
-#' families, or if `x` is empty or only contains `NA`.
+#' The variate names belong to the vector of distributions, so they apply to
+#' every distribution in it, whatever its family. Combining distributions with
+#' [c()] (or [vctrs::vec_c()]) keeps the variate names of the inputs which have
+#' them, which must all be the same: combining distributions with different
+#' variate names is an error.
+#'
+#' The number of variates of named distributions is `length(variates(x))`.
+#' Multivariate distributions are only named when given names (such as from
+#' the column names of `sigma` in [dist_multivariate_normal()]), so
+#' `length(variates(x))` is 0 for unnamed distributions.
 #'
 #' @param x The distribution(s).
 #' @param value A character vector of variate names, or `NULL` to remove them.
 #'
 #' @examples
-#' dist <- c(dist_normal(), dist_student_t(df = 5))
-#' variates(dist) <- "value"
-#' variates(dist)
+#' x <- dist_multivariate_normal(list(c(1, 2)), list(diag(2)))
+#' variates(x) <- c("a", "b")
+#' mean(x)
+#'
+#' # Missing distributions take the variate names of the vector
+#' variates(c(x, NA))
 #'
 #' @export
 variates <- function(x) {
-  vars <- unique(lapply(x@x, attr, "vars"))
-  if (length(vars) == 1L) vars[[1L]]
+  attr(x, "variates", exact = TRUE)
 }
 #' @rdname variates
 #' @export
 `variates<-` <- function(x, value) {
-  # Replacing the slots also combines those which now only differ by name
-  x@x <- lapply(x@x, `attr<-`, "vars", value)
+  attr(x, "variates") <- as_variates(value)
   x
+}
+
+# Variate names as stored by the `variates` property: a character vector or NULL
+as_variates <- function(x) {
+  if (is.null(x)) NULL else as.character(x)
+}
+
+# The variate names shared by the distributions in `xs` (a list of vectors).
+# Inputs without names (such as missing or univariate distributions) take the
+# names of the others; different names can't be combined.
+common_variates <- function(xs) {
+  vars <- lapply(xs, function(x) if (is_distribution(x)) variates(x))
+  vars <- unique(vars[!vapply(vars, is.null, logical(1L))])
+  if (length(vars) > 1L) {
+    abort_variates_mismatch(vars)
+  }
+  if (length(vars)) vars[[1L]] else NULL
+}
+
+abort_variates_mismatch <- function(vars) {
+  shown <- vapply(vars, function(v) paste0("(", paste(v, collapse = ", "), ")"), character(1L))
+  cli::cli_abort(
+    c(
+      "Can't combine distributions with different variate names.",
+      "i" = "The variate names are {shown}.",
+      "i" = "Use {.code variates(x) <- NULL} to remove them, or give the distributions the same names."
+    ),
+    call = NULL
+  )
+}
+
+# vecvec's `[` gives a new vector without the attributes of `x` when every
+# position is missing, so restore the variate names.
+#' @export
+`[.distribution` <- function(x, ...) {
+  out <- NextMethod()
+  vars <- attr(x, "variates", exact = TRUE)
+  if (!is.null(vars)) attr(out, "variates") <- vars
+  out
+}
+
+# vecvec's `[<-` stores a value of another type (such as a logical `NA`) as a
+# slot of that type, so the value is cast to a distribution first (`NA`
+# becomes a missing distribution, and numbers `dist_degenerate()`), as `c()`
+# does. The variate names of `x` are kept.
+#' @export
+`[<-.distribution` <- function(x, i, ..., value) {
+  if (!is_distribution(value)) value <- vctrs::vec_cast(value, new_dist(), x_arg = "value")
+  vars <- variates(x)
+  out <- NextMethod()
+  attr(out, "variates") <- vars
+  out
 }
 
 #' @export
@@ -269,6 +333,8 @@ all.equal.distribution <- function(target, current, ...) {
     return(sprintf("Lengths (%d, %d) differ", length(target), length(current)))
   }
   msgs <- character(0)
+  vars <- all.equal(variates(target), variates(current), ...)
+  if (!isTRUE(vars)) msgs <- paste("Variates:", vars)
   offset <- 0L
   # Each call compares the records of one run of elements that are stored in
   # the same family in both vectors, so only runs which differ are searched
@@ -354,7 +420,7 @@ quantile.distribution <- function(x, p, ..., tail = c("lower", "upper"), log = F
   tail <- match.arg(tail)
   if(log) return(log_quantile(x, p, ..., tail = tail))
   p <- broadcast_arg(p, .ptype = double(), arg = "p")
-  broadcast_dist(x, quantile, p = p, ..., tail = tail, .ptype = double())
+  broadcast_dist(x, quantile, p = p, ..., tail = tail, .ptype = variate_ptype(x))
 }
 log_quantile <- function(x, p, ...) {
   UseMethod("log_quantile")
@@ -362,7 +428,7 @@ log_quantile <- function(x, p, ...) {
 #' @export
 log_quantile.distribution <- function(x, p, ...){
   p <- broadcast_arg(p, .ptype = double(), arg = "p")
-  broadcast_dist(x, log_quantile, p = p, ..., .ptype = double())
+  broadcast_dist(x, log_quantile, p = p, ..., .ptype = variate_ptype(x))
 }
 
 #' The cumulative distribution function
@@ -653,7 +719,7 @@ support.distribution <- function(x, ...) {
 #'
 #' @export
 mean.distribution <- function(x, ...){
-  apply_dist(x, mean, ..., .ptype = double())
+  apply_dist(x, mean, ..., .ptype = variate_ptype(x))
 }
 
 #' Variance
@@ -711,7 +777,7 @@ variance.matrix <- function(x, ...){
 #'
 #' @export
 variance.distribution <- function(x, ...){
-  apply_dist(x, variance, ..., .ptype = double())
+  apply_dist(x, variance, ..., .ptype = variate_ptype(x))
 }
 
 #' Covariance
@@ -809,7 +875,7 @@ kurtosis.distribution <- function(x, ...){
 #' @importFrom stats median
 #' @export
 median.distribution <- function(x, na.rm = FALSE, ...){
-  apply_dist(x, median, na.rm = na.rm, ..., .ptype = double())
+  apply_dist(x, median, na.rm = na.rm, ..., .ptype = variate_ptype(x))
 }
 
 #' Probability intervals of a probability distribution
@@ -894,11 +960,15 @@ is.finite.distribution <- function(x) rep_len(TRUE, length(x))
 # Called as a function, because `S7::method(c, ...) <-` would also assign a
 # local `c` in the namespace, masking base::c() for the rest of the package.
 S7::`method<-`(c, class_distribution, value = function(..., recursive = FALSE) {
-  dots <- lapply(list2(...), function(d) {
+  dots <- list2(...)
+  dots <- lapply(unname(dots), function(d) {
     if (is_distribution(d)) d else vctrs::vec_cast(d, new_dist())
   })
+  # vecvec's c() gives a new vector, so the variate names are set afterwards
+  vars <- common_variates(dots)
   # Runs of distributions with a single record (the common result of combining
-  # many separate distributions) are merged by family in one step
+  # many separate distributions) are combined in one step, merging neighbouring
+  # records of the same family (as vecvec would, but faster for many records)
   single <- vapply(dots, function(d) {
     length(d) == 1L && length(d@x) == 1L && vctrs::vec_size(d@x[[1L]]) == 1L && !anyNA(d)
   }, logical(1L))
@@ -906,18 +976,42 @@ S7::`method<-`(c, class_distribution, value = function(..., recursive = FALSE) {
     run <- cumsum(c(TRUE, single[-1L] != single[-length(single)]))
     dots <- unlist(lapply(unname(split(seq_along(dots), run)), function(idx) {
       if (!single[[idx[[1L]]]] || length(idx) == 1L) return(dots[idx])
-      list(class_distribution(lapply(unname(dots[idx]), function(d) d@x[[1L]])))
+      recs <- lapply(unname(dots[idx]), function(d) d@x[[1L]])
+      list(class_distribution(recs))
     }), recursive = FALSE)
-    if (length(dots) == 1L) return(dots[[1L]])
   }
-  inject(vecvec_c(!!!dots))
+  out <- if (length(dots) == 1L) dots[[1L]] else inject(vecvec_c(!!!dots))
+  attr(out, "variates") <- vars
+  out
 })
 
-vec_ptype2_distribution <- function(x, y, ...) new_dist()
+# The common type of distributions has the variate names of the inputs which
+# have them (see `common_variates()`), as `c()` does.
+vec_ptype2_distribution <- function(x, y, ...) {
+  new_dist(dimnames = common_variates(list(x, y)))
+}
+# Casting to a distribution gives it the variate names of `to`, if it has them.
 vec_cast_to_distribution <- function(x, to, ...) {
-  if (is_distribution(x)) return(x)
-  if (is.numeric(x)) return(dist_degenerate(x))
-  vctrs::stop_incompatible_cast(x, to, x_arg = "", to_arg = "")
+  if (!is_distribution(x)) {
+    if (!is.numeric(x)) vctrs::stop_incompatible_cast(x, to, x_arg = "", to_arg = "")
+    x <- dist_degenerate(x)
+  }
+  vars <- variates(to)
+  if (!is.null(vars)) attr(x, "variates") <- vars
+  x
+}
+# vecvec's vec_restore() method gives a new vector (without the attributes of
+# `to`) when combining distributions, so restore the variate names of `to`
+vec_restore_distribution <- function(x, to, ...) {
+  out <- utils::getS3method("vec_restore", "vecvec::vecvec", envir = asNamespace("vctrs"))(x, to, ...)
+  attr(out, "variates") <- variates(to)
+  out
+}
+
+# The prototype of a distribution has its variate names, which give the
+# variate names of the common type (`vec_ptype2_distribution()`).
+vec_ptype_distribution <- function(x, ..., x_arg = "") {
+  new_dist(dimnames = variates(x))
 }
 vec_cast_from_distribution <- function(x, to, ...) {
   if (is.character(to)) return(format(x))

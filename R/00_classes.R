@@ -14,10 +14,15 @@
 #' extension package that dispatches on `"distribution"` - keep working
 #' unchanged. See `_dev/vecvec.md` section 9.5 for the trade-offs of this choice.
 #'
+#' The names of the variates are a property of the vector (`variates`), not of
+#' the family records, so that they apply to every distribution in the vector
+#' whatever its family (including missing distributions). See [variates()].
+#'
 #' @param x A list of distribution family record vectors (each inheriting
 #'   from `"dist_default"`).
 #' @param i An index locating each logical distribution within `x`.
 #'   Defaults to `1:sum(lengths(x))` (no compression/repetition).
+#' @param variates The names of the variates (a character vector), or `NULL`.
 #'
 #' @keywords internal
 #' @importFrom vecvec class_vecvec
@@ -25,13 +30,16 @@
 class_distribution <- S7::new_class(
   "distribution",
   parent = vecvec::class_vecvec,
-  constructor = function(x = list(), i = seq_len(sum(lengths(x)))) {
+  properties = list(
+    variates = S7::new_property(S7::new_union(NULL, S7::class_character))
+  ),
+  constructor = function(x = list(), i = seq_len(sum(lengths(x))), variates = NULL) {
     if (length(x) > 1L) {
       merged <- merge_slots(x, i)
       x <- merged$x
       i <- merged$i
     }
-    obj <- S7::new_object(vecvec::class_vecvec(x, i))
+    obj <- S7::new_object(vecvec::class_vecvec(x, i), variates = variates)
     # vctrs dispatches on the first class only, where vecvec_register() has
     # registered the coercion methods (as "distributional::distribution")
     class(obj) <- append(class(obj), "distribution", after = 1L)
@@ -45,8 +53,7 @@ vecvec_c <- function(...) utils::getS3method("c", "vecvec::vecvec")(...)
 
 # vecvec only merges adjacent slots of the same type, so a vector alternating
 # between families would have one slot per element. Merge every slot with the
-# same class and attributes (other than the field names, so including the
-# variate names in `"vars"`) into the first of them, and remap the index `i`
+# same class and attributes (other than the field names) into the first of them, and remap the index `i`
 # (which locates distributions in the concatenation of the slots, `NA`
 # staying `NA`).
 merge_slots <- function(x, i) {

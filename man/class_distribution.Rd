@@ -4,7 +4,7 @@
 \alias{class_distribution}
 \title{The \code{distribution} vecvec class}
 \usage{
-class_distribution(x = list(), i = seq_len(sum(lengths(x))))
+class_distribution(x = list(), i = seq_len(sum(lengths(x))), variates = NULL)
 }
 \arguments{
 \item{x}{A list of distribution family record vectors (each inheriting
@@ -12,6 +12,8 @@ from \code{"dist_default"}).}
 
 \item{i}{An index locating each logical distribution within \code{x}.
 Defaults to \code{1:sum(lengths(x))} (no compression/repetition).}
+
+\item{variates}{The names of the variates (a character vector), or \code{NULL}.}
 }
 \description{
 \code{distribution} vectors are stored as a \link[vecvec:class_vecvec]{vecvec::class_vecvec}: a list of
@@ -26,5 +28,9 @@ string (inserted after the S7 class name, which must stay first for vctrs)
 so that the existing \verb{<generic>.distribution} S3 methods in this package - and, for now, any
 extension package that dispatches on \code{"distribution"} - keep working
 unchanged. See \verb{_dev/vecvec.md} section 9.5 for the trade-offs of this choice.
+
+The names of the variates are a property of the vector (\code{variates}), not of
+the family records, so that they apply to every distribution in the vector
+whatever its family (including missing distributions). See \code{\link[=variates]{variates()}}.
 }
 \keyword{internal}

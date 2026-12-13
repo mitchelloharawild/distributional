@@ -16,7 +16,23 @@
     f_cast_from = vec_cast_from_distribution
   )
 
-  # vctrs dispatches these on the first class only, which is the S7 class name
+  # vctrs dispatches these on the first class only, which is the S7 class name.
+  # Casting between distributions and restoring them keep the variate names
+  # (vecvec_register() registers a cast between distributions that returns
+  # `x` unchanged, which this replaces).
+  register_s3_method(
+    "vctrs", "vec_cast",
+    "distributional::distribution.distributional::distribution",
+    vec_cast_to_distribution
+  )
+  register_s3_method(
+    "vctrs", "vec_restore", "distributional::distribution",
+    vec_restore_distribution
+  )
+  register_s3_method(
+    "vctrs", "vec_ptype", "distributional::distribution",
+    vec_ptype_distribution
+  )
   register_s3_method(
     "vctrs", "vec_ptype_abbr", "distributional::distribution",
     vec_ptype_abbr_distribution

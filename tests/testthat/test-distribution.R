@@ -262,14 +262,14 @@ test_that("same-family slots are merged, even when not adjacent", {
   expect_equal(format(y), c("N(2, 1)", NA, "Pois(3)", "N(4, 1)"))
   expect_equal(is.na(y), c(FALSE, TRUE, FALSE, FALSE))
 
-  # Variate names are kept apart
+  # Variate names don't keep records of a family apart
   a <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))
   b <- a
   variates(b) <- c("p", "q")
   z <- c(a, dist_normal(0), b, a)
-  expect_length(z@x, 3L)
-  expect_equal(family(z), rep(c("mvnorm", "normal", "mvnorm", "mvnorm"), 1L))
-  expect_equal(dist_elem(z, 3L), dist_elem(b, 1L))
+  expect_length(z@x, 2L)
+  expect_equal(family(z), c("mvnorm", "normal", "mvnorm", "mvnorm"))
+  expect_identical(variates(z), c("p", "q"))
 
   # Names of the inputs aren't carried into the merged records
   m <- function(a) dist_mixture(dist_normal(a), dist_normal(a + 1), weights = c(0.5, 0.5))
@@ -331,17 +331,12 @@ test_that("variates() of distributions from mixed families", {
   expect_null(variates(y))
   expect_equal(y, x)
 
-  # Combining differently named distributions
+  # Differently named distributions can't be combined
   a <- dist_normal(1)
   b <- dist_normal(2)
   variates(a) <- "a"
   variates(b) <- "b"
-  z <- c(b, dist_poisson(3), a)
-  expect_null(variates(z))
-  variates(z) <- "value"
-  expect_identical(variates(z), "value")
-  expect_length(z@x, 2L)
-  expect_equal(mean(z), c(2, 3, 1))
+  expect_error(c(b, dist_poisson(3), a), "different variate names")
 })
 
 test_that("variate names of mixed families name multivariate results", {

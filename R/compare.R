@@ -108,7 +108,16 @@ Ops.distribution <- function(e1, e2) {
     `>=` = dist_order(e1, e2, .Generic),
     `&` = ,
     `|` = dist_logic(e1, e2, .Generic),
-    NextMethod()
+    {
+      # vecvec's binary arithmetic gives a new vector, without the variate
+      # names of the operands, so the result takes the names of the first
+      # distribution operand that has them (as before vecvec)
+      out <- NextMethod()
+      vars <- if (is_distribution(e1)) variates(e1)
+      if (is.null(vars) && is_distribution(e2)) vars <- variates(e2)
+      attr(out, "variates") <- vars
+      out
+    }
   )
 }
 
@@ -296,10 +305,12 @@ dist_equal <- function(e1, e2) {
     if (is_distribution(e)) e else vctrs::vec_cast(e, new_dist(), x_arg = arg, call = NULL)
   }
   args <- vctrs::vec_recycle_common(e1 = cast(e1, "e1"), e2 = cast(e2, "e2"), .call = NULL)
+  # Distributions with different variate names are different
+  same_vars <- identical(variates(args$e1), variates(args$e2))
   out <- vecvec::vecvec_mapply(args, function(a, b) {
     n <- vctrs::vec_size(a)
     if (inherits(a, "dist_na") || inherits(b, "dist_na")) return(rep_len(NA, n))
-    if (!same_record_type(a, b)) return(rep_len(FALSE, n))
+    if (!same_vars || !same_record_type(a, b)) return(rep_len(FALSE, n))
     record_equal(a, b)
   })
   if (!length(out@x)) return(rep_len(NA, length(args[[1L]])))
@@ -337,7 +348,7 @@ object_equal <- function(u, v) {
 }
 
 # Whether two family records hold the same family: the same class, field
-# names and other attributes (such as the variate names).
+# names and other attributes.
 same_record_type <- function(a, b) {
   attrs <- function(x) {
     a <- attributes(x)

@@ -3,6 +3,8 @@
 S3method("$",dist_default)
 S3method("$",hilo)
 S3method("$<-",dist_default)
+S3method("[",distribution)
+S3method("[<-",distribution)
 S3method("[[",dist_default)
 S3method("[[",distribution)
 S3method("[[<-",dist_default)

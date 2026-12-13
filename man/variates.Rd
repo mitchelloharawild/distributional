@@ -16,16 +16,24 @@ variates(x) <- value
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
-}
-\details{
-Variate names are set for every distribution in \code{x}, whatever its family.
-\code{variates()} gives \code{NULL} if the distributions don't all have the same
-names, such as after combining named and unnamed distributions of different
-families, or if \code{x} is empty or only contains \code{NA}.
+
+The variate names belong to the vector of distributions, so they apply to
+every distribution in it, whatever its family. Combining distributions with
+\code{\link[=c]{c()}} (or \code{\link[vctrs:vec_c]{vctrs::vec_c()}}) keeps the variate names of the inputs which have
+them, which must all be the same: combining distributions with different
+variate names is an error.
+
+The number of variates of named distributions is \code{length(variates(x))}.
+Multivariate distributions are only named when given names (such as from
+the column names of \code{sigma} in \code{\link[=dist_multivariate_normal]{dist_multivariate_normal()}}), so
+\code{length(variates(x))} is 0 for unnamed distributions.
 }
 \examples{
-dist <- c(dist_normal(), dist_student_t(df = 5))
-variates(dist) <- "value"
-variates(dist)
+x <- dist_multivariate_normal(list(c(1, 2)), list(diag(2)))
+variates(x) <- c("a", "b")
+mean(x)
+
+# Missing distributions take the variate names of the vector
+variates(c(x, NA))
 
 }

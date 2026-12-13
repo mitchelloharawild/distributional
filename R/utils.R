@@ -100,3 +100,9 @@ near <- function(x, y) {
   tol <- .Machine$double.eps^0.5
   abs(x - y) < tol
 }
+
+# Check that `x` is a vector of distributions, whatever its variate names
+# (which are part of its vctrs type)
+assert_distribution <- function(x) {
+  vec_assert(x, ptype = new_dist(dimnames = variates(x)))
+}

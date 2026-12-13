@@ -132,6 +132,16 @@ dist_paired <- function(.f, x, ..., .ptype = NULL) {
   apply_slots(x, .f, args, 1L, .ptype)
 }
 
+# The type of a result with a value for each variate (such as `mean()`), used
+# when there are no distributions to compute. The number of variates is only
+# known from the variate names, which give a matrix with a column for each
+# variate (as for multivariate distributions); otherwise it is `double()`.
+variate_ptype <- function(x) {
+  vars <- variates(x)
+  if (length(vars) < 2L) return(double())
+  matrix(double(), 0L, length(vars), dimnames = list(NULL, vars))
+}
+
 # Name the columns of results with one column per variate (a matrix of points
 # or moments, or a data frame of intervals) after the variates of `x`. A list of
 # results (one per distribution) is named element by element. Results whose

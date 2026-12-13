@@ -101,7 +101,7 @@ dist_convolved <- function(...) {
   if (length(dists) < 2L) {
     abort("`dist_convolved()` requires at least two distributions.")
   }
-  lapply(dists, vec_assert, ptype = new_dist())
+  lapply(dists, assert_distribution)
 
   # Recycle inputs to a common length, then build a flat `distribution` vector
   # of components for each output position, unpacking any nested
