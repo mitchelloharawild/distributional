@@ -97,11 +97,12 @@ apply_slots <- function(x, .f, args, pos = NULL, .ptype = NULL) {
     inject(.f(vals, !!!args))
   })
   if (!length(out@x) && !is.null(.ptype)) return(vec_init(.ptype, length(x)))
-  # Results with different numbers of columns can't share one matrix (the
+  # Matrices with different numbers of columns can't share one matrix (the
   # narrower ones would be padded), so each distribution is evaluated
-  # separately and the results are listed.
+  # separately and the results are listed. Data frames (such as parameters())
+  # are combined by the names of their columns.
   widths <- vapply(out@x, function(s) {
-    if (is.matrix(s) || is.data.frame(s)) ncol(s) else 1L
+    if (is.matrix(s)) ncol(s) else 1L
   }, integer(1L))
   if (length(unique(widths)) > 1L) {
     n <- vec_size(x)

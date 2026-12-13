@@ -39,6 +39,16 @@ test_that("parameters() keeps the parameter names of named variates", {
   expect_identical(names(parameters(dist)), c("mu", "sigma"))
 })
 
+test_that("parameters() of mixed families is a data frame", {
+  dist <- c(dist_normal(1, 2), dist_student_t(3), dist_poisson(4))
+  p <- parameters(dist)
+
+  expect_s3_class(p, "data.frame")
+  expect_equal(p$mu, c(1, 0, NA))
+  expect_equal(p$df, c(NA, 3, NA))
+  expect_equal(p$l, c(NA, NA, 4))
+})
+
 test_that("parameters(recursive = TRUE) expands distribution-valued parameters", {
   dist <- dist_inflated(dist_negative_binomial(10, 0.6), prob = 0.5)
   p <- parameters(dist, recursive = TRUE)
