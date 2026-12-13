@@ -348,3 +348,11 @@ test_that("variate names of mixed families name multivariate results", {
   expect_identical(variates(x), c("a", "b"))
   expect_identical(colnames(mean(x)), c("a", "b"))
 })
+
+test_that("c() keeps the names of distributions", {
+  x <- dist_normal(1:2)
+  names(x) <- c("a", "b")
+  expect_named(c(x, dist_normal(3)), c("a", "b", ""))
+  expect_named(c(x[1], x[2]), c("a", "b"))
+  expect_named(c(u = dist_normal(1), v = dist_normal(2)), c("u", "v"))
+})

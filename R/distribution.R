@@ -961,6 +961,7 @@ is.finite.distribution <- function(x) rep_len(TRUE, length(x))
 # local `c` in the namespace, masking base::c() for the rest of the package.
 S7::`method<-`(c, class_distribution, value = function(..., recursive = FALSE) {
   dots <- list2(...)
+  nms <- c_names(dots)
   dots <- lapply(unname(dots), function(d) {
     if (is_distribution(d)) d else vctrs::vec_cast(d, new_dist())
   })
@@ -982,8 +983,26 @@ S7::`method<-`(c, class_distribution, value = function(..., recursive = FALSE) {
   }
   out <- if (length(dots) == 1L) dots[[1L]] else inject(vecvec_c(!!!dots))
   attr(out, "variates") <- vars
+  names(out) <- nms
   out
 })
+
+# The names of `c(...)` of the vectors in `dots`, as in base R: the names of
+# the inputs, prefixed by the argument names (`c(a = x)` is named `a` for a
+# single distribution, and `a1`, `a2`, ... or `a.<name>` otherwise). `NULL`
+# when nothing is named.
+c_names <- function(dots) {
+  outer <- names2(dots)
+  inner <- lapply(dots, names)
+  if (all(outer == "") && all(vapply(inner, is.null, logical(1L)))) return(NULL)
+  unlist(.mapply(function(d, o, i) {
+    n <- length(d)
+    if (is.null(i)) i <- character(n)
+    if (o == "") return(i)
+    if (n == 1L && i == "") return(o)
+    ifelse(i == "", paste0(o, seq_len(n)), paste(o, i, sep = "."))
+  }, list(dots, outer, inner), NULL)) %||% character()
+}
 
 # The common type of distributions has the variate names of the inputs which
 # have them (see `common_variates()`), as `c()` does.
