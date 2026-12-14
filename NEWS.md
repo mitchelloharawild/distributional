@@ -1,5 +1,14 @@
 # distributional (development version)
 
+## New features
+
+* Added `dist_censored()` for censoring a distribution to `[lower, upper]`.
+  Unlike `dist_truncated()`, the probability outside the bounds is piled onto
+  the bounds rather than renormalised, so `density()` at a finite bound gives
+  the probability mass there (the censored likelihood). Censoring with
+  `lower == upper` gives `dist_degenerate()`. Huberisation is the special
+  case of censoring at both bounds.
+
 ## Improvements
 
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
