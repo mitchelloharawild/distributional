@@ -2,6 +2,15 @@
 
 ## Improvements
 
+* `mean()` and `variance()` of transformed distributions (such as
+  `mean(exp(x))` or `mean(x^2)`) are now computed accurately by numerical
+  integration over the base distribution's quantile function (or by summing
+  over the support of discrete distributions), replacing the second-order
+  Taylor (delta method) approximation. This makes `mean(g(x))` a general
+  expectation operator E[g(X)], including for non-monotonic `g`. Divergent
+  expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
+  that can't be computed accurately return `NA` with a warning. The returned
+  values change for any non-linear transformation.
 * Distributions are now stored and computed on in a vectorised way using the
   vecvec package. A vector of distributions is held as one record vector per
   family, and every method (`density()`, `cdf()`, `quantile()`, `generate()`,

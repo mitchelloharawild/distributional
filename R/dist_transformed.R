@@ -8,8 +8,9 @@
 #' log-normal (exponential transformation of normal), or other custom 
 #' transformations of base distributions.
 #'
-#' The [`density()`], [`mean()`], and [`variance()`] methods are approximate as
-#' they are based on numerical derivatives.
+#' The [`density()`] method is approximate as it is based on numerical
+#' derivatives. The [`mean()`] and [`variance()`] methods are computed by
+#' numerical integration over the base distribution.
 #'
 #' @param dist A univariate distribution vector.
 #' @param transform A function used to transform the distribution. This
@@ -59,29 +60,34 @@
 #'   `-dist_poisson(3)`), and is otherwise reported as an interval of the
 #'   real numbers (such as `0.1 * dist_poisson(3)`).
 #'
-#'   **Mean**: Approximated numerically using a second-order Taylor expansion:
+#'   **Mean**: Computed numerically from the base distribution \eqn{X}, without
+#'   requiring the inverse of \eqn{g} (so \eqn{g} may be non-monotonic):
 #'
 #'   \deqn{
-#'     E(Y) \approx g(\mu_X) + \frac{1}{2}g''(\mu_X)\sigma_X^2
+#'     E(Y) = E[g(X)] = \int_0^1 g(Q_X(p)) \, dp
 #'   }{
-#'     E(Y) ~= g(mu_X) + (1/2) g''(mu_X) sigma_X^2
+#'     E(Y) = E[g(X)] = int_0^1 g(Q_X(p)) dp
 #'   }
 #'
-#'   where \eqn{\mu_X} and \eqn{\sigma_X^2} are the mean and variance of the 
-#'   base distribution \eqn{X}, and \eqn{g''} is the second derivative of the 
-#'   transformation. The derivative is computed numerically using 
-#'   [`numDeriv::hessian()`].
+#'   where \eqn{Q_X} is the quantile function of \eqn{X}, integrated with
+#'   [`stats::integrate()`]. The far tails of \eqn{X}, which can't be resolved
+#'   by probabilities near 1, are instead integrated as
+#'   \eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
+#'   \eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
+#'   instead summed over its support,
+#'   \eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}.
 #'
-#'   **Variance**: Approximated numerically using the delta method:
+#'   Following the closed-form moments of distributions such as
+#'   [dist_cauchy()] and [dist_student_t()], the mean is `Inf` (or `-Inf`)
+#'   when the expectation diverges in one direction, and `NA` when it is
+#'   undefined (it diverges in both directions, or \eqn{g(X)} is undefined
+#'   with positive probability). Divergence is identified from the growth of
+#'   the integral over successive blocks of the tails. If the expectation
+#'   can't be computed accurately, including when it can't be determined
+#'   whether it diverges, `NA` is returned with a warning.
 #'
-#'   \deqn{
-#'     \mathrm{Var}(Y) \approx [g'(\mu_X)]^2\sigma_X^2 + \frac{1}{2}[g''(\mu_X)\sigma_X^2]^2
-#'   }{
-#'     Var(Y) ~= [g'(mu_X)]^2 sigma_X^2 + (1/2) [g''(mu_X) sigma_X^2]^2
-#'   }
-#'
-#'   where \eqn{g'} is the first derivative (Jacobian) computed numerically 
-#'   using [`numDeriv::jacobian()`].
+#'   **Variance**: Computed in the same way as the mean, as
+#'   \eqn{\mathrm{Var}(Y) = E[(g(X) - E(Y))^2]}{Var(Y) = E[(g(X) - E(Y))^2]}.
 #'
 #'   **Probability density function (p.d.f)**: Using the change of variables 
 #'   formula:
@@ -138,7 +144,7 @@
 #'
 #'   where \eqn{Q_X} is the quantile function of the base distribution.
 #'
-#' @seealso [numDeriv::jacobian()], [numDeriv::hessian()]
+#' @seealso [numDeriv::jacobian()], [stats::integrate()]
 #'
 #' @examples
 #' # Create a log normal distribution
@@ -550,38 +556,319 @@ generate.dist_transformed <- function(x, times, ...){
 
 #' @export
 mean.dist_transformed <- function(x, ...){
-  transformed_by_group(x, function(dist, tf, inv, idx) {
-    mu <- mean(dist)
-    sigma2 <- variance(dist)
-    vapply(seq_along(mu), function(i) {
-      if (is.na(sigma2[i])) {
-        # warning("Could not compute the transformed distribution's mean as the base distribution's variance is unknown. The transformed distribution's median has been returned instead.")
-        return(tf(mu[i]))
-      }
-      drop(
-        tf(mu[i]) + numDeriv::hessian(tf, mu[i], method.args=list(d = 0.01))/2*sigma2[i]
-      )
-    }, numeric(1L))
-  })
+  vapply(vec_seq_along(x), function(i) {
+    expect_transformed(x, i, function(y) y)
+  }, numeric(1L))
 }
 
 #' @export
 covariance.dist_transformed <- function(x, ...){
-  transformed_by_group(x, function(dist, tf, inv, idx) {
-    mu <- mean(dist)
-    sigma2 <- variance(dist)
-    vapply(seq_along(mu), function(i) {
-      if (is.na(sigma2[i])) return(NA_real_)
-      drop(
-        numDeriv::jacobian(tf, mu[i])^2*sigma2[i] + (numDeriv::hessian(tf, mu[i], method.args=list(d = 0.01))*sigma2[i])^2/2
-      )
-    }, numeric(1L))
-  })
+  vapply(vec_seq_along(x), function(i) {
+    mu <- expect_transformed(x, i, function(y) y)
+    if(!is.finite(mu)) return(NA_real_)
+    expect_transformed(x, i, function(y) (y - mu)^2)
+  }, numeric(1L))
 }
 
 #' @export
 variance.dist_transformed <- function(x, ...){
   covariance.dist_transformed(x, ...)
+}
+
+# Expectation E[h(Y)] of a transformed distribution Y = g(X), computed from
+# the base distribution X as E[h(g(X))]. No inverse of g is needed, so this is
+# also valid for non-monotonic transformations.
+expect_transformed <- function(x, i, h) {
+  dist <- x[["dist"]][i]
+  g <- x[["transform"]][[i]]
+  # Collapse directly nested transformations onto the innermost base
+  # distribution, whose quantiles are always well-defined.
+  rec <- dist_elem(dist, 1L)
+  while(inherits(rec, "dist_transformed")) {
+    g <- local({outer <- g; inner <- rec[["transform"]][[1L]]; function(v) outer(inner(v))})
+    dist <- rec[["dist"]]
+    rec <- dist_elem(dist, 1L)
+  }
+  expect_dist(dist, function(v) h(g(v)))
+}
+
+# The quantiles of a single distribution (a `distribution` vector of size 1)
+dist_quantiles <- function(dist, p) {
+  q <- quantile(dist, p)
+  as.numeric(if(is.list(q)) q[[1L]] else q)
+}
+dist_probabilities <- function(.f, dist, at) {
+  out <- .f(dist, at)
+  as.numeric(if(is.list(out)) out[[1L]] else out)
+}
+
+# Expectation E[g(X)] of a univariate base distribution X.
+#
+# Discrete distributions on the integers are summed exactly over their support,
+# extending into infinite tails until the terms are negligible. All other
+# distributions (continuous, or mixed such as inflated distributions) use
+# quantile integration, E[g(X)] = int_0^1 g(Q(p)) dp, which needs neither a
+# density nor an inverse of g and is not affected by the location or scale
+# of X.
+#
+# Following Lebesgue integration (and the package's closed-form moments, such
+# as the Cauchy mean and Student t variance), the result is:
+# * `Inf`/`-Inf` when E[g(X)] diverges in one direction (only one of E[g+] and
+#   E[g-] is infinite),
+# * `NA` when it is undefined (both E[g+] and E[g-] are infinite, or g(X) is
+#   undefined with positive probability),
+# * `NA` with a warning when the expectation could not be computed accurately,
+#   including when it cannot be determined whether it diverges.
+expect_dist <- function(dist, g) {
+  # Lattice distributions have integer quantiles throughout.
+  p <- c(1e-10, stats::ppoints(99), 1 - 1e-10)
+  q <- suppressWarnings(dist_quantiles(dist, p))
+  if(anyNA(q)) return(NA_real_)
+  if(all(is.finite(q)) && all(q == round(q))) {
+    expect_lattice(dist, g, q[1], q[length(q)])
+  } else {
+    expect_quantile(dist, g)
+  }
+}
+
+expect_fail <- function() {
+  warning("Could not accurately compute the expectation of the transformed distribution, returning `NA`.", call. = FALSE)
+  NA_real_
+}
+
+# Classify the tail of an expectation from the integrals of |g(X)| over
+# successive blocks moving geometrically into the tail (decades of tail
+# probability, or doubling runs of integers).
+#   1L = divergent: the block integrals are infinite, or are not decaying and
+#        not decelerating (|g(X)| has a tail at least as heavy as 1/x).
+#   0L = convergent: the block integrals are decaying.
+#   NA = undetermined: the block integrals are growing but decelerating.
+tail_status <- function(I) {
+  n <- length(I)
+  if(any(is.infinite(I))) return(1L)
+  if(I[n] == 0) return(0L)
+  d <- diff(log(I[n - 2:0]))
+  if(anyNA(d)) return(0L)
+  if(all(d >= -0.05) && d[2] >= d[1] - 0.05) return(1L)
+  if(d[2] < -0.05) return(0L)
+  NA_integer_
+}
+
+expect_quantile <- function(dist, g, p_tail = 1e-8) {
+  h <- function(p) {
+    v <- suppressWarnings(g(dist_quantiles(dist, p)))
+    if(anyNA(v)) stop("undefined", call. = FALSE)
+    v
+  }
+
+  # Fast path: integrate over all of (0, 1). Since probabilities near 1 are
+  # only resolved to about 1e-16, this is only trusted when g(X) is negligible
+  # in the extreme tails.
+  extreme <- tryCatch(h(c(1e-12, 1 - 1e-12)), error = function(e) NULL)
+  if(is.null(extreme)) return(NA_real_)
+  abs_int <- try_integrate(function(p) abs(h(p)), 0, 1, rel.tol = 1e-8)
+  if(identical(abs_int, NA_real_)) return(NA_real_)
+  if(isTRUE(is.finite(abs_int) && all(abs(extreme) * 1e-12 <= 1e-9 * abs_int))) {
+    out <- try_integrate(h, 0, 1, rel.tol = 1e-8)
+    if(isTRUE(is.finite(out))) return(out)
+  }
+
+  # Otherwise integrate the body of the distribution over decades of
+  # probability in (p_tail, 1 - p_tail), and the tails over x using the
+  # density. The density only describes a tail if the tail has no point masses
+  # (unlike, for example, a mixture with a discrete component), so this is
+  # checked first.
+  lim <- tryCatch(
+    as.numeric(field(support(dist), "lim")[[1]]),
+    error = function(e) c(NA_real_, NA_real_)
+  )
+  lim[is.na(lim)] <- c(-Inf, Inf)[is.na(lim)]
+  q <- dist_quantiles(dist, c(p_tail, 10*p_tail, 1 - 10*p_tail, 1 - p_tail))
+  edges <- list(tail_edges(q[1], q[2], lim[1]), tail_edges(q[4], q[3], lim[2]))
+  for(edge in edges) {
+    if(!is.null(edge) && !tail_has_density(dist, edge)) return(expect_fail())
+  }
+
+  k <- seq(-log10(p_tail), 1)
+  breaks <- c(10^-k, 0.5, 1 - 10^-rev(k))
+  mid <- vapply(seq_len(length(breaks) - 1L), function(i) {
+    res <- try_integrate(h, breaks[i], breaks[i + 1L])
+    if(is.null(res)) return(NaN)
+    if(is.infinite(res)) {
+      # g(Q(p)) overflows: this part of the expectation diverges.
+      # Its sign is taken from g(Q(p)) at interior points of the piece.
+      v <- tryCatch(h(seq(breaks[i], breaks[i + 1L], length.out = 13L)[2:12]),
+                    error = function(e) NaN)
+      res <- sign(sum(v)) * Inf
+      if(is.na(res)) res <- NaN
+    }
+    res
+  }, numeric(1L))
+  if(anyNA(mid[!is.nan(mid)])) return(NA_real_)
+  if(any(is.nan(mid))) return(expect_fail())
+  mid_abs <- sum(abs(mid[is.finite(mid)]))
+
+  tails <- vapply(edges, function(edge) {
+    if(is.null(edge)) 0 else expect_tail(dist, g, edge, mid_abs)
+  }, numeric(1L))
+  if(any(is.nan(tails))) return(expect_fail())
+  if(anyNA(tails)) return(NA_real_)
+  out <- sum(mid, tails)
+  # A divergent sum of opposite tails is undefined.
+  if(is.nan(out)) NA_real_ else out
+}
+
+# Integrate f over (lower, upper), retrying with a looser tolerance (for
+# integrands that are only computed approximately, such as numerically inverted
+# quantiles). Returns `NA` if f is undefined ("undefined" error), `Inf` if f is
+# infinite somewhere (overflows), and `NULL` if the integral did not converge.
+try_integrate <- function(f, lower, upper, rel.tol = c(1e-8, 1e-4)) {
+  for(tol in rel.tol) {
+    res <- tryCatch(
+      stats::integrate(f, lower, upper, rel.tol = tol)$value,
+      error = function(e) {
+        msg <- conditionMessage(e)
+        if(msg == "undefined") NA_real_
+        else if(msg == "non-finite function value") Inf
+      }
+    )
+    if(!is.null(res)) return(res)
+  }
+  NULL
+}
+
+# Block edges for the tail beyond `x0` towards the support limit `lim`: blocks
+# double in width (towards an infinite limit, starting with the width from
+# `x1` to `x0`) or halve their distance to the limit (towards a finite limit).
+# Returns `NULL` if there is no tail.
+tail_edges <- function(x0, x1, lim) {
+  dir <- sign(lim - x0)
+  if(!is.finite(x0) || is.na(dir) || dir == 0) return(NULL)
+  if(is.finite(lim)) {
+    function(j) lim - (lim - x0) / 2^j
+  } else {
+    width <- max(abs(x0 - x1), 1e-8 * max(abs(x0), 1))
+    function(j) x0 + dir * width * (2^j - 1)
+  }
+}
+
+# Whether the density integrates to the probability of the first tail block.
+tail_has_density <- function(dist, edge) {
+  block <- sort(c(edge(0), edge(1)))
+  mass_density <- tryCatch(
+    try_integrate(function(x) dist_probabilities(density, dist, x), block[1], block[2]),
+    error = function(e) NULL
+  )
+  mass_cdf <- abs(diff(dist_probabilities(cdf, dist, block)))
+  isTRUE(abs(mass_density - mass_cdf) <= 1e-3 * mass_cdf)
+}
+
+# Tail of E[g(X)], integrating g(x) f(x) over the blocks given by `edge` until
+# they are negligible relative to `scale`. Returns the tail's value,
+# `Inf`/`-Inf` if it diverges, `NA` if g(X) is undefined in the tail, and `NaN`
+# if it could not be computed.
+expect_tail <- function(dist, g, edge, scale, max_blocks = 64L) {
+  f <- function(x) {
+    d <- dist_probabilities(density, dist, x)
+    if(anyNA(d)) stop("no density", call. = FALSE)
+    v <- suppressWarnings(g(x))
+    # Zero density points do not contribute, even if g is undefined there.
+    v[d == 0] <- 0
+    if(anyNA(v)) stop("undefined", call. = FALSE)
+    v * d
+  }
+
+  A <- S <- numeric()
+  negligible <- 0L
+  for(j in seq_len(max_blocks)) {
+    block <- sort(c(edge(j - 1), edge(j)))
+    if(block[1] == block[2]) break
+    a <- tryCatch(try_integrate(function(x) abs(f(x)), block[1], block[2]),
+                  error = function(e) NULL)
+    if(is.null(a)) return(NaN)
+    if(is.na(a)) return(NA_real_)
+    if(is.infinite(a)) {
+      # g(x) f(x) overflows: the tail diverges.
+      s <- tryCatch(sign(f(mean(block))), error = function(e) NaN)
+      return(if(isTRUE(s != 0)) s * Inf else NaN)
+    }
+    s <- tryCatch(try_integrate(f, block[1], block[2]), error = function(e) NULL)
+    if(!isTRUE(is.finite(s))) return(NaN)
+    A <- c(A, a)
+    S <- c(S, s)
+    negligible <- if(a <= 1e-14 * (scale + sum(A))) negligible + 1L else 0L
+    if(negligible >= 2L) return(sum(S))
+  }
+
+  n <- length(A)
+  if(n < 3) return(sum(S))
+  status <- tail_status(A)
+  if(is.na(status)) return(NaN)
+  if(status == 1L) {
+    return(if(S[n] != 0) sign(S[n]) * Inf else NaN)
+  }
+  # Decaying but not yet negligible: extrapolate the remaining blocks
+  # geometrically.
+  r <- A[n] / A[n - 1]
+  sum(S) + S[n] * r / (1 - r)
+}
+
+expect_lattice <- function(dist, g, lo, hi, max_n = 1e6) {
+  # Probability mass at integers, using the density when it agrees with the
+  # cdf (more accurate in the upper tail), otherwise cdf differences.
+  x <- seq(lo, hi)
+  if(length(x) > max_n) return(expect_quantile(dist, g))
+  pmf_cdf <- function(x) dist_probabilities(cdf, dist, x) - dist_probabilities(cdf, dist, x - 1)
+  pmf <- function(x) dist_probabilities(density, dist, x)
+  if(!isTRUE(all.equal(pmf(x), pmf_cdf(x), tolerance = 1e-6))) pmf <- pmf_cdf
+  term <- function(x) {
+    w <- pmf(x)
+    v <- suppressWarnings(g(x))
+    # Zero probability points do not contribute, even if g is undefined there.
+    v[w == 0] <- 0
+    v * w
+  }
+
+  terms <- term(x)
+  if(anyNA(terms)) return(NA_real_)
+  total <- sum(terms)
+
+  # Extend into infinite tails in doubling runs of integers until additional
+  # terms are negligible. If they are still not negligible after `max_n`
+  # integers, the growth of the runs' sums decides between divergence and
+  # failure to converge.
+  lim <- tryCatch(
+    as.numeric(field(support(dist), "lim")[[1]]),
+    error = function(e) c(NA_real_, NA_real_)
+  )
+  tail_sum <- function(from, dir) {
+    s <- 0
+    n <- 100
+    runs <- numeric()
+    repeat {
+      x <- from + dir * seq_len(n)
+      t <- term(x)
+      if(anyNA(t)) return(NA_real_)
+      s <- s + sum(t)
+      runs <- c(runs, sum(abs(t)))
+      if(!is.finite(s)) return(s)
+      if(all(abs(t[n - 0:9]) <= 1e-12 * max(abs(total + s), .Machine$double.xmin))) return(s)
+      if(n >= max_n) {
+        if(identical(tail_status(runs), 1L)) return(sign(sum(t)) * Inf)
+        return(NaN)
+      }
+      from <- from + dir * n
+      n <- n * 2
+    }
+  }
+  tails <- c(
+    if(is.na(lim[2]) || lim[2] > hi) tail_sum(hi, 1),
+    if(is.na(lim[1]) || lim[1] < lo) tail_sum(lo, -1)
+  )
+  if(anyNA(tails[!is.nan(tails)])) return(NA_real_)
+  if(any(is.nan(tails))) return(expect_fail())
+  total <- total + sum(tails)
+  if(is.nan(total)) NA_real_ else total
 }
 
 #' @method Math dist_transformed
