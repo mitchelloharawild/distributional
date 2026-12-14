@@ -177,6 +177,17 @@ density.dist_categorical <- function(x, at, ...){
 }
 
 #' @export
+point_mass.dist_categorical <- function(x, at, ...){
+  at <- vctrs::vec_recycle(at, vctrs::vec_size(x))
+  out <- density.dist_categorical(x, at)
+  # Points which aren't a category have no mass
+  unlabelled <- is.null(categorical_x(x))
+  if(unlabelled) out[at != round(at)] <- 0
+  out[is.na(out) & !is.na(at)] <- 0
+  out
+}
+
+#' @export
 quantile.dist_categorical <- function(x, p, ..., tail = "lower"){
   p <- vctrs::vec_recycle(p, vctrs::vec_size(x))
   if(tail == "upper") p <- 1 - p

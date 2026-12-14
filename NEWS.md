@@ -281,6 +281,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `quantile(x, p, log = TRUE)` no longer errors with "`q` must be a vector,
   not a function". A leftover argument check validated `q` (resolving to
   `base::q()`) instead of `p`.
+* `density()` of `dist_inflated()` now matches the documented density for
+  continuous distributions, returning the probability mass `prob` at the
+  inflation point rather than `prob + (1 - prob) * f(x)`. Point masses of the
+  base distribution at the inflation point (such as from inflated, degenerate,
+  mixture, truncated or transformed distributions) are now also included.
 * `dist_truncated()` now keeps the probability mass at the `lower` bound of
   discrete distributions, so that the truncated `density()`, `cdf()` and
   `quantile()` respect the documented closed support `[lower, upper]`.
