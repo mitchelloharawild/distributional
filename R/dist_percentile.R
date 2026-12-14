@@ -16,8 +16,33 @@
 #'
 #' @param x A list of values
 #' @param quantile A list of quantile probabilities (between 0 and 1)
+#' @param interpolate How the grid is interpolated: `"linear"`, or
+#'   `"monotone"` for a monotone cubic spline (Fritsch and Carlson, 1980),
+#'   which gives a smooth density.
+#' @param scale The scale of the probabilities in which the grid is
+#'   interpolated: `"identity"`, `"probit"` (\eqn{\Phi^{-1}(p)}) or `"logit"`
+#'   (\eqn{\log(p / (1 - p))}). In the probit scale the quantiles of a normal
+#'   distribution are linear, so it suits distributions with normal-like tails.
+#' @param tails Beyond the grid, either `"none"` (the distribution is missing
+#'   there) or `"linear"`, which continues the outermost interval in the
+#'   interpolation scale. Linear tails are normal in the probit scale,
+#'   exponential in the logit scale, and uniform in the identity scale.
+#' @param lower,upper Bounds of the support. The interpolated distribution is
+#'   censored to them: any probability beyond a bound is placed on it.
 #'
 #' @details
+#'
+#' With the default options the distribution is linearly interpolated between
+#' the given points, as described below. The other options interpolate the
+#' quantile function \eqn{Q} as a function of \eqn{u = s(p)}, where \eqn{s} is
+#' the `scale`; they change how the distribution is filled in between and
+#' beyond the points, not the points themselves. With them the c.d.f. is the
+#' exact inverse of the quantile function, the density is its derivative
+#' \eqn{f(x) = s^{-1\prime}(u) / Q'(u)} with \eqn{u = s(F(x))}, and the mean
+#' and variance integrate the quantile function (they are missing without
+#' tails, unless the grid spans probabilities 0 to 1). These options need the
+#' probabilities to be strictly increasing, and inside (0, 1) for the probit
+#' and logit scales.
 #'
 #' `r pkgdown_doc_link("dist_quantile")`
 #'
@@ -77,21 +102,39 @@
 #' dist_quantile(list(x), list(probs))
 #' dist_percentile(list(x), list(probs * 100))
 #'
+#' # A smooth distribution with normal tails from a coarser grid
+#' probs <- c(0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99)
+#' dist <- dist_quantile(
+#'   list(stats::qchisq(probs, 3)), list(probs),
+#'   interpolate = "monotone", scale = "probit", tails = "linear", lower = 0
+#' )
+#' cdf(dist, c(0.1, 7.81, 20))
+#' density(dist, 2)
+#'
 #' @export
-dist_quantile <- function(x, quantile){
+dist_quantile <- function(x, quantile, interpolate = "linear",
+                          scale = "identity", tails = "none",
+                          lower = -Inf, upper = Inf){
   x <- as_list_of(x, .ptype = double())
   quantile <- as_list_of(quantile, .ptype = double())
-  new_dist(x = x, quantile = quantile, class = "dist_quantile")
+  args <- grid_options(x, quantile, interpolate, scale, tails, lower, upper,
+                       grid_arg = "quantile")
+  new_dist(
+    x = as_list_of(args$x, .ptype = double()),
+    quantile = as_list_of(args$p, .ptype = double()),
+    interpolate = args$interpolate, scale = args$scale, tails = args$tails,
+    lower = args$lower, upper = args$upper,
+    class = "dist_quantile"
+  )
 }
 
 #' @rdname dist_quantile
 #' @param percentile A list of percentiles (between 0 and 100)
+#' @param ... Options passed to `dist_quantile()`.
 #' @export
-dist_percentile <- function(x, percentile){
-  x <- as_list_of(x, .ptype = double())
+dist_percentile <- function(x, percentile, ...){
   percentile <- as_list_of(percentile, .ptype = double())
-  quantile <- as_list_of(lapply(percentile, function(p) p / 100), .ptype = double())
-  new_dist(x = x, quantile = quantile, class = "dist_quantile")
+  dist_quantile(x, lapply(percentile, function(p) p / 100), ...)
 }
 
 #' @export
@@ -101,34 +144,45 @@ format.dist_quantile <- function(x, ...){
 
 #' @export
 density.dist_quantile <- function(x, at, ...){
-  grid_map(x[["x"]], x[["quantile"]], at, interp_density, ...)
+  grid_apply(x, "quantile", "quantile", at, grid_dist_density,
+    function(x, p, at) interp_density(x, p, at, ...))
 }
 
 #' @export
 quantile.dist_quantile <- function(x, p, ..., tail = "lower"){
   if(tail == "upper") p <- 1 - p
-  grid_map(x[["x"]], x[["quantile"]], p, interp_quantile)
+  grid_apply(x, "quantile", "quantile", p, grid_dist_quantile, interp_quantile)
 }
 
 #' @export
 cdf.dist_quantile <- function(x, q, ..., tail = "lower"){
-  p <- grid_map(x[["x"]], x[["quantile"]], q, interp_cdf)
+  p <- grid_apply(x, "quantile", "quantile", q, grid_dist_cdf, interp_cdf)
   if (tail == "lower") p else 1 - p
 }
 
 #' @export
 generate.dist_quantile <- function(x, times, ...){
-  grid_generate(x[["x"]], x[["quantile"]], times, interp_generate)
+  times <- vctrs::vec_recycle(times, length(x[["x"]]))
+  grid_apply(x, "quantile", "quantile", times,
+    function(g, times) grid_dist_quantile(g, stats::runif(times)),
+    interp_generate, combine = identity)
 }
 
 #' @export
 mean.dist_quantile <- function(x, ...) {
-  grid_map(x[["x"]], x[["quantile"]], NULL, function(x, p, at) interp_mean(x, p))
+  grid_apply(x, "quantile", "quantile", NULL,
+    function(g, at) grid_dist_moment(g, identity),
+    function(x, p, at) interp_mean(x, p))
+}
+
+#' @export
+variance.dist_quantile <- function(x, ...) {
+  grid_variance(x, "quantile", "quantile", ...)
 }
 
 #' @export
 support.dist_quantile <- function(x, ...) {
-  interp_support(x[["x"]], x[["quantile"]])
+  grid_apply_support(x, "quantile", "quantile")
 }
 
 # Grid distributions store one grid per distribution, as list fields of

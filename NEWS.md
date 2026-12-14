@@ -1,5 +1,16 @@
 # distributional (development version)
 
+## New features
+
+* `dist_quantile()`, `dist_percentile()` and `dist_cdf()` gain options for how
+  their grid is interpolated. `interpolate = "monotone"` uses a monotone cubic
+  spline, with an exact density; `scale = "probit"` or `"logit"` interpolates
+  in that scale of the probabilities; `tails = "linear"` extends the
+  distribution beyond the grid; and `lower` and `upper` bound its support.
+  With these options the c.d.f. and quantile function are exact inverses, and
+  the mean and variance are integrals of the quantile function. The defaults
+  keep the linear interpolation.
+
 ## Improvements
 
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,

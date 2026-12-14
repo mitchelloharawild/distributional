@@ -19,8 +19,15 @@
 #'
 #' @param x A list of values
 #' @param cdf A list of cumulative probabilities (between 0 and 1) at `x`
+#' @inheritParams dist_quantile
 #'
 #' @details
+#'
+#' The options `interpolate`, `scale`, `tails`, `lower` and `upper` are those
+#' of [dist_quantile()], but here the c.d.f. is interpolated: \eqn{u = s(F)}
+#' as a function of \eqn{x}, with the quantile function its exact inverse.
+#' They need `x` to be strictly increasing, and the probabilities inside
+#' (0, 1) for the probit and logit scales.
 #'
 #' `r pkgdown_doc_link("dist_cdf")`
 #'
@@ -86,10 +93,19 @@
 #' dist_quantile(list(at), list(pnorm(at)))
 #'
 #' @export
-dist_cdf <- function(x, cdf){
+dist_cdf <- function(x, cdf, interpolate = "linear", scale = "identity",
+                     tails = "none", lower = -Inf, upper = Inf){
   x <- as_list_of(x, .ptype = double())
   cdf <- as_list_of(cdf, .ptype = double())
-  new_dist(x = x, cdf = cdf, class = "dist_cdf")
+  args <- grid_options(x, cdf, interpolate, scale, tails, lower, upper,
+                       grid_arg = "cdf")
+  new_dist(
+    x = as_list_of(args$x, .ptype = double()),
+    cdf = as_list_of(args$p, .ptype = double()),
+    interpolate = args$interpolate, scale = args$scale, tails = args$tails,
+    lower = args$lower, upper = args$upper,
+    class = "dist_cdf"
+  )
 }
 
 #' @export
@@ -99,32 +115,43 @@ format.dist_cdf <- function(x, ...){
 
 #' @export
 density.dist_cdf <- function(x, at, ...){
-  grid_map(x[["x"]], x[["cdf"]], at, interp_density, ...)
+  grid_apply(x, "cdf", "cdf", at, grid_dist_density,
+    function(x, p, at) interp_density(x, p, at, ...))
 }
 
 #' @export
 quantile.dist_cdf <- function(x, p, ..., tail = "lower"){
   if(tail == "upper") p <- 1 - p
-  grid_map(x[["x"]], x[["cdf"]], p, interp_quantile)
+  grid_apply(x, "cdf", "cdf", p, grid_dist_quantile, interp_quantile)
 }
 
 #' @export
 cdf.dist_cdf <- function(x, q, ..., tail = "lower"){
-  p <- grid_map(x[["x"]], x[["cdf"]], q, interp_cdf)
+  p <- grid_apply(x, "cdf", "cdf", q, grid_dist_cdf, interp_cdf)
   if (tail == "lower") p else 1 - p
 }
 
 #' @export
 generate.dist_cdf <- function(x, times, ...){
-  grid_generate(x[["x"]], x[["cdf"]], times, interp_generate)
+  times <- vctrs::vec_recycle(times, length(x[["x"]]))
+  grid_apply(x, "cdf", "cdf", times,
+    function(g, times) grid_dist_quantile(g, stats::runif(times)),
+    interp_generate, combine = identity)
 }
 
 #' @export
 mean.dist_cdf <- function(x, ...) {
-  grid_map(x[["x"]], x[["cdf"]], NULL, function(x, p, at) interp_mean(x, p))
+  grid_apply(x, "cdf", "cdf", NULL,
+    function(g, at) grid_dist_moment(g, identity),
+    function(x, p, at) interp_mean(x, p))
+}
+
+#' @export
+variance.dist_cdf <- function(x, ...) {
+  grid_variance(x, "cdf", "cdf", ...)
 }
 
 #' @export
 support.dist_cdf <- function(x, ...) {
-  interp_support(x[["x"]], x[["cdf"]])
+  grid_apply_support(x, "cdf", "cdf")
 }
