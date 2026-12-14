@@ -119,8 +119,12 @@ distribution) columns.</p>
 <span class="r-in"><span>  prob <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.3</span>, <span class="fl">0.5</span>, <span class="fl">0.2</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.1</span>, <span class="fl">0.5</span>, <span class="fl">0.4</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">parameters</span><span class="op">(</span><span class="va">dist</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mu sigma mu sigma l s             p s             p</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  1     1  2     1 3 4 0.3, 0.5, 0.2 3 0.1, 0.5, 0.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mu sigma  l  s             p</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  1     1 NA NA          NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  2     1 NA NA          NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 NA    NA  3 NA          NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 NA    NA NA  4 0.3, 0.5, 0.2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 NA    NA NA  3 0.1, 0.5, 0.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Distribution-valued parameters (such as the inflated distribution</span></span></span>
 <span class="r-in"><span><span class="co"># below) are returned as-is by default.</span></span></span>

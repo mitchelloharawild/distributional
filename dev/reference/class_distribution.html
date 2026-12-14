@@ -9,7 +9,10 @@ class_distribution also carries the legacy &quot;distribution&quot; S3 class
 string (inserted after the S7 class name, which must stay first for vctrs)
 so that the existing &amp;lt;generic&amp;gt;.distribution S3 methods in this package - and, for now, any
 extension package that dispatches on &quot;distribution&quot; - keep working
-unchanged. See _dev/vecvec.md section 9.5 for the trade-offs of this choice."><meta property="og:image" content="https://pkg.mitchelloharawild.com/distributional/social-card.png"><meta property="og:image:alt" content="The distributional hex sticker"><meta name="twitter:card" content="summary"><meta name="twitter:creator" content="@mitchoharawild"><meta name="twitter:site" content="@mitchoharawild"><meta name="robots" content="noindex"><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
+unchanged. See _dev/vecvec.md section 9.5 for the trade-offs of this choice.
+The names of the variates are a property of the vector (variates), not of
+the family records, so that they apply to every distribution in the vector
+whatever its family (including missing distributions). See variates()."><meta property="og:image" content="https://pkg.mitchelloharawild.com/distributional/social-card.png"><meta property="og:image:alt" content="The distributional hex sticker"><meta name="twitter:card" content="summary"><meta name="twitter:creator" content="@mitchoharawild"><meta name="twitter:site" content="@mitchoharawild"><meta name="robots" content="noindex"><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
 <![endif]--><!-- Privacy-friendly analytics by Plausible --><script async src="https://track.mitchelloharawild.com/js/pa-hMJNm4vrMJmtfgDWedFn0.js"></script><script>
@@ -83,10 +86,13 @@ string (inserted after the S7 class name, which must stay first for vctrs)
 so that the existing <code>&lt;generic&gt;.distribution</code> S3 methods in this package - and, for now, any
 extension package that dispatches on <code>"distribution"</code> - keep working
 unchanged. See <code>_dev/vecvec.md</code> section 9.5 for the trade-offs of this choice.</p>
+<p>The names of the variates are a property of the vector (<code>variates</code>), not of
+the family records, so that they apply to every distribution in the vector
+whatever its family (including missing distributions). See <code><a href="variates.html">variates()</a></code>.</p>
     </div>
 
     <div id="ref-usage">
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">class_distribution</span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, i <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lengths.html" class="external-link">lengths</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">class_distribution</span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>, i <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lengths.html" class="external-link">lengths</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, variates <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div id="arguments">
@@ -101,6 +107,10 @@ from <code>"dist_default"</code>).</p></dd>
 <dt id="arg-i">i<a class="anchor" aria-label="anchor" href="#arg-i"></a></dt>
 <dd><p>An index locating each logical distribution within <code>x</code>.
 Defaults to <code>1:sum(lengths(x))</code> (no compression/repetition).</p></dd>
+
+
+<dt id="arg-variates">variates<a class="anchor" aria-label="anchor" href="#arg-variates"></a></dt>
+<dd><p>The names of the variates (a character vector), or <code>NULL</code>.</p></dd>
 
 </dl></div>
 
