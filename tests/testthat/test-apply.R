@@ -81,7 +81,7 @@ test_that("Recycling rules and output for applying multiple inputs over multiple
   dist <- dist_named <- dist_multivariate_normal(mu = list(c(1,2), c(3,5)),
                                    sigma = list(matrix(c(4,2,2,3), ncol=2),
                                                 matrix(c(5,1,1,4), ncol=2)))
-  dimnames(dist_named) <- c("a", "b")
+  variates(dist_named) <- c("a", "b")
 
   expect_equal(
     quantile(dist, 0.5, kind = "marginal"),
