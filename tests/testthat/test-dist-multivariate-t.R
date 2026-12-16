@@ -3,7 +3,7 @@ test_that("Multivariate t distribution", {
   mu <- c(1, 2)
   sigma <- matrix(c(4, 2, 2, 3), ncol = 2)
   dist <- dist_multivariate_t(df = df, mu = list(mu), sigma = list(sigma))
-  dimnames(dist) <- c("a", "b")
+  variates(dist) <- c("a", "b")
 
   expect_equal(format(dist), "MVT[2](5)")
 
@@ -15,7 +15,7 @@ test_that("Multivariate t distribution", {
   
   # Covariance for multivariate t is df/(df-2) * sigma
   expected_cov <- df / (df - 2) * sigma
-  expect_equal(covariance(dist), list(`colnames<-`(expected_cov, dimnames(dist))))
+  expect_equal(covariance(dist), list(`colnames<-`(expected_cov, variates(dist))))
 
   # quantiles - marginal
   # For marginal t distribution: scale = sqrt(diag(sigma))
@@ -68,7 +68,7 @@ test_that("Multivariate t with df = 1 (Cauchy-like)", {
 
   # Mean is undefined for df <= 1
   expect_warning(mean(dist), "undefined")
-  expect_true(all(is.na(mean(dist))))
+  expect_true(all(is.na(suppressWarnings(mean(dist)))))
 })
 
 test_that("Multivariate t with df = 2", {
@@ -82,7 +82,7 @@ test_that("Multivariate t with df = 2", {
   
   # Covariance is undefined for df <= 2
   expect_warning(covariance(dist), "undefined")
-  expect_true(all(is.na(covariance(dist)[[1]])))
+  expect_true(all(is.na(suppressWarnings(covariance(dist))[[1]])))
 })
 
 test_that("Multivariate t with larger df approaches normal", {

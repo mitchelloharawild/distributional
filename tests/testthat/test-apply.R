@@ -1,7 +1,7 @@
 test_that("Recycling rules and output for applying multiple inputs over multiple univariate distributions", {
   # <dist> is a distribution vector of length 10
   dist <- dist_named <- dist_normal(1:10, 1:10)
-  dimnames(dist_named) <- "name"
+  variates(dist_named) <- "name"
 
   # p = 0.5:          apply p across all elements of <dist> (recycling p onto <dist>)
   #                   Returns a vector of length 10

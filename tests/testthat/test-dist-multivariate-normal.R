@@ -2,7 +2,7 @@ test_that("Multivariate normal distribution", {
   mu <- c(1,2)
   sigma <- matrix(c(4,2,2,3), ncol=2)
   dist <- dist_multivariate_normal(mu = list(mu), sigma = list(sigma))
-  dimnames(dist) <- c("a", "b")
+  variates(dist) <- c("a", "b")
 
   expect_equal(format(dist), "MVN[2]")
 
@@ -11,7 +11,7 @@ test_that("Multivariate normal distribution", {
     mean(dist),
     matrix(c(1,2), nrow = 1, dimnames = list(NULL, c("a", "b")))
   )
-  expect_equal(covariance(dist), list(`colnames<-`(sigma, dimnames(dist))))
+  expect_equal(covariance(dist), list(`colnames<-`(sigma, variates(dist))))
 
   # quantiles
   expect_equal(

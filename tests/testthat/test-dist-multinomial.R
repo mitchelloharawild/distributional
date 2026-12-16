@@ -1,7 +1,7 @@
 test_that("Multinomial distribution", {
   p <- c(0.3, 0.5, 0.2)
   dist <- dist_multinomial(size = 4, prob = list(p))
-  dimnames(dist) <- c("a", "b", "c")
+  variates(dist) <- c("a", "b", "c")
 
   expect_equal(format(dist), "Multinomial(4)[3]")
 
