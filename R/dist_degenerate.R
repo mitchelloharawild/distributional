@@ -7,7 +7,14 @@
 #' observed. It takes a single parameter, which is the value that is observed
 #' by the distribution.
 #'
-#' @param x The value of the distribution (location parameter). Can be any real number.
+#' @param x The value of the distribution: a vector of any type (e.g. numeric
+#'   or character).
+#'
+#' @section Types of values:
+#' The mean (and median and quantiles) of a degenerate distribution is its
+#' value, whatever the type, and its variance is zero. The c.d.f is only defined
+#' for ordered values (numeric, logical, date-time and ordered factors), and is
+#' an error for others such as character values.
 #'
 #' @details
 #'
@@ -82,13 +89,26 @@
 #'
 #' @export
 dist_degenerate <- function(x){
-  vec_is(x, numeric())
   new_dist(x = x, class = "dist_degenerate")
+}
+
+# Whether the value has a numeric interpretation (so has a mean and variance)
+degen_is_numeric <- function(x){
+  is.numeric(x) || is.logical(x) || inherits(x, c("Date", "POSIXct", "difftime"))
+}
+
+# Whether the value has an ordering (so has a c.d.f)
+degen_is_ordered <- function(x){
+  degen_is_numeric(x) || is.ordered(x)
 }
 
 #' @export
 format.dist_degenerate <- function(x, ...){
-  format(x[["x"]], ...)
+  val <- x[["x"]]
+  if (is.character(val) || is.factor(val)) {
+    return(as.character(ifelse(is.na(val), "NA", as.character(val))))
+  }
+  format(val, ...)
 }
 
 #' @export
@@ -102,13 +122,26 @@ quantile.dist_degenerate <- function(x, p, ..., tail = "lower"){
   # Every quantile is the point mass, in either tail
   n <- vctrs::vec_size(x)
   p <- vctrs::vec_recycle(p, n)
-  ifelse(p < 0 | p > 1, NaN, x[["x"]])
+  out <- x[["x"]]
+  # Out of range probabilities are undefined (`NaN` for numbers)
+  out_of_range <- !is.na(p) & (p < 0 | p > 1)
+  if (any(out_of_range)) {
+    out <- if (is.double(out)) {
+      vctrs::vec_assign(out, out_of_range, NaN)
+    } else {
+      vctrs::vec_assign(out, out_of_range, vctrs::vec_init(out))
+    }
+  }
+  out
 }
 
 #' @export
 cdf.dist_degenerate <- function(x, q, ..., tail = "lower"){
   n <- vctrs::vec_size(x)
   q <- vctrs::vec_recycle(q, n)
+  if (!degen_is_ordered(x[["x"]])) {
+    abort("The c.d.f of a degenerate distribution is only defined for ordered values (numeric, logical, date-time or ordered factor).")
+  }
   if(tail == "upper") return(ifelse(q >= x[["x"]], 0, 1))
   ifelse(q >= x[["x"]], 1, 0)
 }
@@ -137,6 +170,11 @@ support.dist_degenerate <- function(x, ...) {
 
 #' @export
 mean.dist_degenerate <- function(x, ...){
+  x[["x"]]
+}
+
+#' @export
+median.dist_degenerate <- function(x, ...){
   x[["x"]]
 }
 

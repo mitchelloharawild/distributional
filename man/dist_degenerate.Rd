@@ -7,7 +7,8 @@
 dist_degenerate(x)
 }
 \arguments{
-\item{x}{The value of the distribution (location parameter). Can be any real number.}
+\item{x}{The value of the distribution: a vector of any type (e.g. numeric
+or character).}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -67,6 +68,14 @@ In the following, let \eqn{X} be a degenerate random variable with value
 
 \strong{Excess Kurtosis}: Undefined (NA)
 }
+\section{Types of values}{
+
+The mean (and median and quantiles) of a degenerate distribution is its
+value, whatever the type, and its variance is zero. The c.d.f is only defined
+for ordered values (numeric, logical, date-time and ordered factors), and is
+an error for others such as character values.
+}
+
 \examples{
 dist <- dist_degenerate(x = 1:5)
 
