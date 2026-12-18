@@ -8,8 +8,8 @@ dist_degenerate(x)
 }
 \arguments{
 \item{x}{The value of the distribution: a vector of any type (e.g. numeric
-or character), or a list of equal-length atomic vectors for multivariate
-distributions (variates are named by the first vector).}
+or character), or for multivariate distributions a matrix with one row
+(or a list with one atomic vector) for each distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
