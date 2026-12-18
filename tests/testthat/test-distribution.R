@@ -34,7 +34,7 @@ test_that("parameters() keeps the parameter names of named variates", {
   variates(dist) <- "y"
   expect_identical(names(parameters(dist)), "l")
 
-  dist <- dist_multivariate_normal(list(c(0, 0)))
+  dist <- dist_multivariate_normal(list(c(0, 0)), diag(2))
   variates(dist) <- c("a", "b")
   expect_identical(names(parameters(dist)), c("mu", "sigma"))
 })

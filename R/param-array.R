@@ -259,3 +259,79 @@ param_shape_name <- function(rank) {
     sprintf("%i-dimensional array", rank)
   )
 }
+
+# Build distributions with `.f` (a constructor) from parameters, some of which
+# are lists of elements of different shapes or with missing distributions
+# (`NULL`), as given by `as_param_array(ragged = "list")`. The distributions
+# with the same shapes are built together, so each shape is stored as arrays in
+# its own record, and the missing distributions are missing.
+dist_by_shape <- function(.f, ...) {
+  args <- vctrs::vec_recycle_common(...)
+  n <- vctrs::vec_size(args[[1L]])
+  lists <- args[vapply(args, vctrs::vec_is_list, logical(1L))]
+  missing <- Reduce(`|`, lapply(lists, function(a) vapply(a, is.null, logical(1L))), logical(n))
+  key <- do.call(paste, lapply(lists, function(a) {
+    vapply(a, function(e) paste(dim(e) %||% length(e), collapse = " x "), character(1L))
+  }))
+  key <- factor(key[!missing], levels = unique(key[!missing]))
+  groups <- split(which(!missing), key)
+  parts <- lapply(groups, function(i) inject(.f(!!!lapply(args, vctrs::vec_slice, i))))
+  vars <- unique(lapply(parts, variates))
+  if (length(vars) > 1L) {
+    cli::cli_abort(
+      "Distributions with different numbers of variates can't have variate names.",
+      call = rlang::caller_env()
+    )
+  }
+  out <- if (length(parts)) inject(c(!!!unname(parts))) else new_dist()
+  idx <- rep(NA_integer_, n)
+  idx[unlist(groups, use.names = FALSE)] <- seq_along(unlist(groups, use.names = FALSE))
+  out[idx]
+}
+
+# The names of the variates of array parameters, whose dimensions after the
+# first are each the variates (such as `mu` and `sigma` of
+# `dist_multivariate_normal()`). The numbers and names of the variates must
+# agree between the parameters.
+param_variates <- function(..., .call = rlang::caller_env()) {
+  args <- list(...)
+  dims <- lapply(args, function(a) dim(a)[-1L])
+  if (vctrs::vec_size(args[[1L]]) && length(unique(unlist(dims))) > 1L) {
+    cli::cli_abort(
+      c(
+        "The parameters must have the same number of variates.",
+        param_bullets(sprintf("`%s` has shape %s.", names(args), vapply(dims, paste, character(1L), collapse = " x ")))
+      ),
+      call = .call
+    )
+  }
+  dn <- unlist(lapply(args, function(a) dimnames(a)[-1L]), recursive = FALSE)
+  dn <- unique(dn[!vapply(dn, is.null, logical(1L))])
+  if (length(dn) > 1L) {
+    cli::cli_abort(
+      c(
+        "The parameters must have the same variate names.",
+        param_bullets(vapply(dn, function(v) paste0("(", paste(v, collapse = ", "), ")"), character(1L)))
+      ),
+      call = .call
+    )
+  }
+  if (length(dn)) dn[[1L]]
+}
+
+# The parameter of the `i`-th distribution from an array parameter: a vector
+# from a matrix, or an array with the dimensions after the first
+param_slice <- function(x, i) {
+  d <- dim(x)
+  out <- x[i + d[1L] * (seq_len(prod(d[-1L])) - 1L)]
+  if (length(d) > 2L) dim(out) <- d[-1L]
+  out
+}
+
+# The diagonal of each matrix in an n x k x k array, as an n x k matrix
+param_diag <- function(x) {
+  d <- dim(x)
+  i <- rep(seq_len(d[1L]), d[2L])
+  j <- rep(seq_len(d[2L]), each = d[1L])
+  matrix(x[cbind(i, j, j)], d[1L], d[2L])
+}

@@ -211,7 +211,7 @@ generate.dist_mvt <- function(x, times, ..., na.rm = FALSE) {
 
 #' @export
 support.dist_mvt <- function(x, ...) {
-  mv_support(mv_field(x, "mu"))
+  mv_support(mv_stack(mv_field(x, "mu")))
 }
 
 #' @export

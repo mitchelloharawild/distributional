@@ -117,7 +117,13 @@ log_likelihood.dist_default <- function(x, sample, ...){
 #' @export
 parameters.dist_default <- function(x, ...) {
   flds <- vctrs::fields(x)
-  cols <- lapply(flds, function(f) vctrs::field(x, f))
+  cols <- lapply(flds, function(f) {
+    col <- vctrs::field(x, f)
+    # Array parameters (such as the n x k matrix `mu`) are listed, with the
+    # vector or array of each distribution
+    if (length(dim(col)) > 1L) col <- lapply(seq_len(nrow(col)), param_slice, x = col)
+    col
+  })
   names(cols) <- flds
   vctrs::new_data_frame(cols, n = vctrs::vec_size(x))
 }
