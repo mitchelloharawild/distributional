@@ -43,7 +43,7 @@ Depends:
     R (>= 4.0.0)
 Imports:
     vctrs (>= 0.3.0),
-    rlang (>= 0.4.5),
+    rlang (>= 1.0.0),
     generics,
     stats,
     numDeriv,
