@@ -332,6 +332,9 @@ record_equal <- function(a, b) {
       dist_equal(fa, fb)
     } else if (vctrs::vec_is_list(fa)) {
       as.logical(unlist(.mapply(object_equal, list(fa, fb), NULL)))
+    } else if (!identical(dim(fa)[-1L], dim(fb)[-1L])) {
+      # Array parameters of different shapes (such as numbers of variates)
+      rep_len(FALSE, vctrs::vec_size(a))
     } else {
       vctrs::vec_equal(fa, fb)
     }

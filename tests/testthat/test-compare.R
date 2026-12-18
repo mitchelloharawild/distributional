@@ -33,6 +33,7 @@ test_that("== and != compare the family and parameters", {
   mv <- dist_multivariate_normal(list(1:2), list(diag(2)))
   expect_true(mv == mv)
   expect_false(mv == dist_multivariate_normal(list(1:2), list(diag(2) * 2)))
+  expect_false(mv == dist_multivariate_normal(1:3, diag(3)))
   expect_identical(dist_sample(list(1:3)) == dist_sample(list(1:3, 1:4)), c(TRUE, FALSE))
 })
 
