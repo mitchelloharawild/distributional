@@ -11,7 +11,9 @@
 #' times.
 #'
 #' @param size The number of draws from the Categorical distribution.
-#' @param prob The probability of an event occurring from each draw.
+#' @param prob The probability of each category: a vector for one
+#'   distribution, or a matrix with one row (or a list with one vector) for
+#'   each distribution.
 #'
 #' @details
 #'
@@ -96,10 +98,12 @@
 #' @name dist_multinomial
 #' @export
 dist_multinomial <- function(size, prob){
-  size <- vec_cast(size, double())
-  prob <- lapply(prob, function(x) x/sum(x))
-  prob <- as_list_of(prob, .ptype = double())
-  new_dist(s = size, p = prob, class = "dist_multinomial")
+  size <- as_param_array(size, 0L, double())
+  prob <- as_param_array(prob, 1L, double(), ragged = "list")
+  if (is.list(prob)) return(dist_by_shape(dist_multinomial, size = size, prob = prob))
+  args <- vec_recycle_common(size = size, prob = prob)
+  vars <- param_variates(prob = prob)
+  new_dist(s = args$size, p = unname(args$prob / rowSums(args$prob)), dimnames = vars, class = "dist_multinomial")
 }
 
 #' @export
@@ -107,7 +111,7 @@ format.dist_multinomial <- function(x, digits = 2, ...){
   sprintf(
     "Multinomial(%s)[%s]",
     format(x[["s"]], digits = digits, ...),
-    format(lengths(field(x, "p")), digits = digits, ...)
+    rep_len(ncol(x[["p"]]), nrow(x[["p"]]))
   )
 }
 
@@ -115,19 +119,6 @@ format.dist_multinomial <- function(x, digits = 2, ...){
 multi_row <- function(at, i) {
   at <- as.matrix(at)
   at[if (nrow(at) == 1L) 1L else i, ]
-}
-
-# Combine per-distribution vectors into a matrix with one row each. The
-# number of categories can differ between distributions, in which case the
-# shorter rows are padded with `NA`.
-bind_ragged_rows <- function(x) {
-  k <- lengths(x)
-  m <- matrix(NA_real_, nrow = length(x), ncol = max(k, 0L))
-  for (i in seq_along(x)) m[i, seq_len(k[i])] <- x[[i]]
-  if (length(x) && !is.null(names(x[[1L]])) && all(k == k[1L])) {
-    colnames(m) <- names(x[[1L]])
-  }
-  m
 }
 
 # Zero probability (rather than an error) outside of the support
@@ -142,7 +133,7 @@ multinomial_density <- function(at, size, prob, log = FALSE) {
 density.dist_multinomial <- function(x, at, ...){
   if(is.list(at)) return(vapply(at, density, numeric(1L), x = x, ...))
   vapply(seq_along(x[["s"]]), function(i) {
-    multinomial_density(multi_row(at, i), x[["s"]][i], field(x, "p")[[i]])
+    multinomial_density(multi_row(at, i), x[["s"]][i], x[["p"]][i, ])
   }, numeric(1L))
 }
 
@@ -150,26 +141,23 @@ density.dist_multinomial <- function(x, at, ...){
 log_density.dist_multinomial <- function(x, at, ...){
   if(is.list(at)) return(vapply(at, log_density, numeric(1L), x = x, ...))
   vapply(seq_along(x[["s"]]), function(i) {
-    multinomial_density(multi_row(at, i), x[["s"]][i], field(x, "p")[[i]], log = TRUE)
+    multinomial_density(multi_row(at, i), x[["s"]][i], x[["p"]][i, ], log = TRUE)
   }, numeric(1L))
 }
 
 #' @export
 generate.dist_multinomial <- function(x, times, ...){
   lapply(seq_along(x[["s"]]), function(i) {
-    t(stats::rmultinom(times[i], x[["s"]][i], field(x, "p")[[i]]))
+    t(stats::rmultinom(times[i], x[["s"]][i], x[["p"]][i, ]))
   })
 }
 
 #' @export
 support.dist_multinomial <- function(x, ...) {
-  p <- field(x, "p")
-  n <- length(p)
+  p <- x[["p"]]
+  n <- nrow(p)
   new_support_region(
-    lapply(p, function(p) {
-      matrix(integer(), nrow = 0L, ncol = length(p),
-             dimnames = if (!is.null(names(p))) list(NULL, names(p)))
-    }),
+    rep_len(list(matrix(integer(), nrow = 0L, ncol = ncol(p))), n),
     lapply(x[["s"]], function(s) c(0, s)),
     rep_len(list(c(TRUE, TRUE)), n)
   )
@@ -177,22 +165,23 @@ support.dist_multinomial <- function(x, ...) {
 
 #' @export
 mean.dist_multinomial <- function(x, ...){
-  bind_ragged_rows(.mapply(function(s, p) s * p, list(x[["s"]], field(x, "p")), NULL))
+  x[["s"]] * x[["p"]]
 }
 
 #' @export
 quantile.dist_multinomial <- function(x, p, ..., tail = "lower"){
   # Marginal quantiles, as each category count is Binomial(size, prob[i])
-  n <- vec_size(x)
-  p <- vec_recycle(p, n)
-  bind_ragged_rows(lapply(seq_len(n), function(i) {
-    stats::qbinom(p[i], x[["s"]][i], field(x, "p")[[i]], lower.tail = tail == "lower")
-  }))
+  prob <- x[["p"]]
+  p <- vec_recycle(p, nrow(prob))
+  out <- prob
+  out[] <- stats::qbinom(p, x[["s"]], prob, lower.tail = tail == "lower")
+  out
 }
 
 #' @export
 variance.dist_multinomial <- function(x, ...){
-  bind_ragged_rows(.mapply(function(s, p) s * p * (1 - p), list(x[["s"]], field(x, "p")), NULL))
+  p <- x[["p"]]
+  x[["s"]] * p * (1 - p)
 }
 
 #' @export
@@ -201,12 +190,12 @@ covariance.dist_multinomial <- function(x, ...){
     v <- -s * tcrossprod(p)
     diag(v) <- s * p * (1 - p)
     v
-  }, list(x[["s"]], field(x, "p")), NULL)
+  }, list(x[["s"]], lapply(seq_len(nrow(x[["p"]])), param_slice, x = x[["p"]])), NULL)
 }
 
 #' @export
 dim.dist_multinomial <- function(x){
-  lengths(field(x, "p"))[1L]
+  ncol(x[["p"]])
 }
 
 multinomial_cdf <- function(size, prob, q) {
@@ -250,7 +239,7 @@ multinomial_cdf <- function(size, prob, q) {
 cdf.dist_multinomial <- function(x, q, ..., tail = "lower") {
   q <- as.matrix(q)
   result <- vapply(seq_along(x[["s"]]), function(i) {
-    multinomial_cdf(x[["s"]][i], field(x, "p")[[i]], multi_row(q, i))
+    multinomial_cdf(x[["s"]][i], x[["p"]][i, ], multi_row(q, i))
   }, numeric(1L))
 
   # The upper tail of a multivariate distribution is the complement 1 - F(q)
