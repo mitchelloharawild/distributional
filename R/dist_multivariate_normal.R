@@ -119,21 +119,6 @@ mv_support <- function(mu){
   )
 }
 
-# The list of `n` parameter vectors/matrices of a multivariate distribution.
-# `x[["mu"]]` unwraps a size 1 list field, so the field is read directly.
-mv_field <- function(x, name){
-  as.list(vctrs::field(x, name))
-}
-
-# Stack vectors as the rows of a matrix. Distributions of different
-# dimensionality are padded with `NA` up to the largest dimension.
-mv_stack <- function(rows){
-  k <- max(lengths(rows), 0L)
-  out <- matrix(NA_real_, nrow = length(rows), ncol = k)
-  for (i in seq_along(rows)) out[i, seq_along(rows[[i]])] <- rows[[i]]
-  out
-}
-
 #' @export
 density.dist_mvnorm <- function(x, at, ..., na.rm = FALSE){
   require_package("mvtnorm")

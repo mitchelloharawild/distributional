@@ -335,3 +335,8 @@ skewness.dist_degenerate <- function(x, ...) rep(NA_real_, vctrs::vec_size(x))
 
 #' @export
 kurtosis.dist_degenerate <- function(x, ...) rep(NA_real_, vctrs::vec_size(x))
+
+# The list of `n` parameter vectors of a multivariate degenerate distribution.
+mv_field <- function(x, name){
+  as.list(vctrs::field(x, name))
+}
