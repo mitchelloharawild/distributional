@@ -117,7 +117,21 @@ test_that("Dirichlet distribution with different numbers of categories", {
   dist <- dist_dirichlet(alpha = list(c(1, 2), c(2, 3, 4)))
 
   expect_equal(format(dist), c("Dirichlet[2]", "Dirichlet[3]"))
-  expect_equal(mean(dist), rbind(c(1/3, 2/3, NA), c(2, 3, 4) / 9))
+  expect_equal(mean(dist), list(rbind(c(1/3, 2/3)), rbind(c(2, 3, 4) / 9)))
   expect_equal(vapply(covariance(dist), nrow, integer(1)), c(2L, 3L))
   expect_equal(vapply(generate(dist, list(c(2, 3))), ncol, integer(1)), c(2L, 3L))
+})
+
+test_that("dist_dirichlet() takes a vector, matrix or list", {
+  alpha <- rbind(c(a = 1, b = 2), c(a = 3, b = 1))
+  dist <- dist_dirichlet(alpha)
+  expect_length(dist, 2L)
+  expect_identical(variates(dist), c("a", "b"))
+  expect_equal(mean(dist), alpha / rowSums(alpha))
+  expect_identical(dist_dirichlet(list(c(a = 1, b = 2), c(3, 1))), dist)
+  # A vector is one distribution
+  expect_identical(format(dist_dirichlet(c(1, 2, 3))), "Dirichlet[3]")
+  expect_equal(variance(dist_dirichlet(c(1, 2, 3))), variance(dist_dirichlet(list(c(1, 2, 3)))))
+  expect_length(dist_dirichlet(list()), 0L)
+  expect_identical(is.na(dist_dirichlet(list(c(1, 2), NA))), c(FALSE, TRUE))
 })

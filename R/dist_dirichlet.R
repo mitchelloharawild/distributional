@@ -9,7 +9,9 @@
 #' \eqn{(k-1)}-simplex — the set of \eqn{k}-dimensional vectors whose
 #' components are non-negative and sum to one.
 #'
-#' @param alpha A list of positive numeric concentration vectors.
+#' @param alpha The concentration vector of each distribution: a vector for
+#'   one distribution, or a matrix with one row (or a list with one vector) for
+#'   each distribution.
 #'
 #' @details
 #'
@@ -72,24 +74,25 @@
 #' @name dist_dirichlet
 #' @export
 dist_dirichlet <- function(alpha) {
-  alpha <- as_list_of(as.list(alpha), .ptype = double())
-  new_dist(alpha = alpha, class = "dist_dirichlet")
+  alpha <- as_param_array(alpha, 1L, double(), ragged = "list")
+  if (is.list(alpha)) return(dist_by_shape(dist_dirichlet, alpha = alpha))
+  vars <- param_variates(alpha = alpha)
+  new_dist(alpha = unname(alpha), dimnames = vars, class = "dist_dirichlet")
 }
 
 #' @export
 format.dist_dirichlet <- function(x, digits = 2, ...) {
-  sprintf(
-    "Dirichlet[%i]",
-    lengths(field(x, "alpha"))
-  )
+  alpha <- x[["alpha"]]
+  sprintf("Dirichlet[%i]", rep_len(ncol(alpha), nrow(alpha)))
 }
 
 #' @export
 density.dist_dirichlet <- function(x, at, ..., na.rm = FALSE) {
   require_package("LaplacesDemon")
   if (is.list(at)) return(vapply(at, density, numeric(1L), x = x, ...))
-  vapply(seq_along(field(x, "alpha")), function(i) {
-    LaplacesDemon::ddirichlet(as.numeric(multi_row(at, i)), field(x, "alpha")[[i]])
+  alpha <- x[["alpha"]]
+  vapply(seq_len(nrow(alpha)), function(i) {
+    LaplacesDemon::ddirichlet(as.numeric(multi_row(at, i)), alpha[i, ])
   }, numeric(1L))
 }
 
@@ -97,46 +100,49 @@ density.dist_dirichlet <- function(x, at, ..., na.rm = FALSE) {
 log_density.dist_dirichlet <- function(x, at, ..., na.rm = FALSE) {
   require_package("LaplacesDemon")
   if (is.list(at)) return(vapply(at, log_density, numeric(1L), x = x, ...))
-  vapply(seq_along(field(x, "alpha")), function(i) {
-    LaplacesDemon::ddirichlet(as.numeric(multi_row(at, i)), field(x, "alpha")[[i]], log = TRUE)
+  alpha <- x[["alpha"]]
+  vapply(seq_len(nrow(alpha)), function(i) {
+    LaplacesDemon::ddirichlet(as.numeric(multi_row(at, i)), alpha[i, ], log = TRUE)
   }, numeric(1L))
 }
 
 #' @export
 generate.dist_dirichlet <- function(x, times, ..., na.rm = FALSE) {
   require_package("LaplacesDemon")
-  lapply(seq_along(field(x, "alpha")), function(i) {
-    LaplacesDemon::rdirichlet(times[i], field(x, "alpha")[[i]])
+  alpha <- x[["alpha"]]
+  lapply(seq_len(nrow(alpha)), function(i) {
+    LaplacesDemon::rdirichlet(times[i], alpha[i, ])
   })
 }
 
 #' @export
 mean.dist_dirichlet <- function(x, ...) {
-  bind_ragged_rows(lapply(field(x, "alpha"), function(alpha) alpha / sum(alpha)))
+  alpha <- x[["alpha"]]
+  alpha / rowSums(alpha)
 }
 
 #' @export
 quantile.dist_dirichlet <- function(x, p, ..., tail = "lower") {
   # Marginal quantiles, as each component is Beta(alpha[i], alpha_0 - alpha[i])
-  n <- vec_size(x)
-  p <- vec_recycle(p, n)
-  bind_ragged_rows(lapply(seq_len(n), function(i) {
-    alpha <- field(x, "alpha")[[i]]
-    stats::qbeta(p[i], alpha, sum(alpha) - alpha, lower.tail = tail == "lower")
-  }))
+  alpha <- x[["alpha"]]
+  p <- vec_recycle(p, nrow(alpha))
+  out <- alpha
+  out[] <- stats::qbeta(p, alpha, rowSums(alpha) - alpha, lower.tail = tail == "lower")
+  out
 }
 
 #' @export
 variance.dist_dirichlet <- function(x, ...) {
-  bind_ragged_rows(lapply(field(x, "alpha"), function(alpha) {
-    alpha_0 <- sum(alpha)
-    alpha * (alpha_0 - alpha) / (alpha_0^2 * (alpha_0 + 1))
-  }))
+  alpha <- x[["alpha"]]
+  alpha_0 <- rowSums(alpha)
+  alpha * (alpha_0 - alpha) / (alpha_0^2 * (alpha_0 + 1))
 }
 
 #' @export
 covariance.dist_dirichlet <- function(x, ...) {
-  lapply(field(x, "alpha"), function(alpha) {
+  alpha <- x[["alpha"]]
+  lapply(seq_len(nrow(alpha)), function(i) {
+    alpha <- alpha[i, ]
     alpha_0 <- sum(alpha)
     sigma <- -tcrossprod(alpha) / (alpha_0^2 * (alpha_0 + 1))
     diag(sigma) <- alpha * (alpha_0 - alpha) / (alpha_0^2 * (alpha_0 + 1))
@@ -146,15 +152,16 @@ covariance.dist_dirichlet <- function(x, ...) {
 
 #' @export
 support.dist_dirichlet <- function(x, ...) {
-  alpha <- field(x, "alpha")
+  alpha <- x[["alpha"]]
+  n <- nrow(alpha)
   new_support_region(
-    lapply(alpha, function(a) matrix(rep(0, length(a)), nrow = 1)),
-    rep_len(list(c(0, 1)), length(alpha)),
-    rep_len(list(c(TRUE, TRUE)), length(alpha))
+    rep_len(list(matrix(0, nrow = 1, ncol = ncol(alpha))), n),
+    rep_len(list(c(0, 1)), n),
+    rep_len(list(c(TRUE, TRUE)), n)
   )
 }
 
 #' @export
 dim.dist_dirichlet <- function(x) {
-  lengths(field(x, "alpha"))[1L]
+  ncol(x[["alpha"]])
 }
