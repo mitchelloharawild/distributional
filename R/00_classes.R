@@ -53,9 +53,10 @@ vecvec_c <- function(...) utils::getS3method("c", "vecvec::vecvec")(...)
 
 # vecvec only merges adjacent slots of the same type, so a vector alternating
 # between families would have one slot per element. Merge every slot with the
-# same class and attributes (other than the field names) into the first of them, and remap the index `i`
-# (which locates distributions in the concatenation of the slots, `NA`
-# staying `NA`).
+# same class, attributes (other than the field names), fields and shape of
+# array fields (their dimensions after the first, such as the number of
+# variates) into the first of them, and remap the index `i` (which locates
+# distributions in the concatenation of the slots, `NA` staying `NA`).
 merge_slots <- function(x, i) {
   n <- length(x)
   key <- vapply(x, function(s) paste(class(s), collapse = "/"), character(1L))
@@ -66,11 +67,12 @@ merge_slots <- function(x, i) {
     a <- attributes(s)
     a[names(a) != "names"]
   })
+  shapes <- lapply(x, function(s) lapply(unclass(s), function(f) dim(f)[-1L]))
   group <- integer(n)
   firsts <- integer()
   for (k in seq_len(n)) {
     for (f in firsts[key[firsts] == key[k]]) {
-      if (identical(attrs[[k]], attrs[[f]]) && identical(vctrs::fields(x[[k]]), vctrs::fields(x[[f]]))) {
+      if (identical(attrs[[k]], attrs[[f]]) && identical(shapes[[k]], shapes[[f]])) {
         group[k] <- group[f]
         break
       }

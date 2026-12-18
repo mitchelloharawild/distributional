@@ -277,6 +277,18 @@ test_that("same-family slots are merged, even when not adjacent", {
   expect_equal(mean(nm), c(0.5, 10.5))
 })
 
+test_that("slots with array fields of different shapes are kept apart", {
+  a <- new_dist(mu = matrix(c(1, 2), 1), class = "dist_test")
+  b <- new_dist(mu = matrix(c(1, 2, 3), 1), class = "dist_test")
+  x <- c(a, b, a, b)
+  expect_length(x, 4L)
+  expect_length(x@x, 2L)
+  expect_identical(dim(vctrs::field(x@x[[1L]], "mu")), c(2L, 2L))
+  expect_identical(dim(vctrs::field(x@x[[2L]], "mu")), c(2L, 3L))
+  expect_identical(vctrs::field(x[3]@x[[1L]], "mu"), matrix(c(1, 2), 1))
+  expect_identical(vctrs::field(x[4]@x[[1L]], "mu"), matrix(c(1, 2, 3), 1))
+})
+
 test_that("all.equal() compares distributions by family and parameters", {
   x <- c(dist_normal(1:2), dist_poisson(3))
   expect_true(all.equal(x, c(dist_normal(1:2), dist_poisson(3))))
