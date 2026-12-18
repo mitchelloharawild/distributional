@@ -2,6 +2,8 @@
 
 ## Improvements
 
+* `dist_degenerate()` now accepts values of any vector type (e.g. character),
+  and a list of vectors for multivariate degenerate distributions (#169).
 * Distributions are now stored and computed on in a vectorised way using the
   vecvec package. A vector of distributions is held as one record vector per
   family, and every method (`density()`, `cdf()`, `quantile()`, `generate()`,
