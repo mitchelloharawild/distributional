@@ -8,7 +8,8 @@ dist_degenerate(x)
 }
 \arguments{
 \item{x}{The value of the distribution: a vector of any type (e.g. numeric
-or character).}
+or character), or a list of equal-length atomic vectors for multivariate
+distributions (variates are named by the first vector).}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -77,6 +78,10 @@ an error for others such as character values.
 }
 
 \examples{
+# Multivariate degenerate distributions from a list of vectors
+dist_degenerate(list(c(a = 1, b = 2), c(a = 3, b = 4)))
+mean(dist_degenerate(list(c(a = "x", b = "y"))))
+
 dist <- dist_degenerate(x = 1:5)
 
 dist

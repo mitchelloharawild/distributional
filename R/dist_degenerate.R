@@ -8,7 +8,8 @@
 #' by the distribution.
 #'
 #' @param x The value of the distribution: a vector of any type (e.g. numeric
-#'   or character).
+#'   or character), or a list of equal-length atomic vectors for multivariate
+#'   distributions (variates are named by the first vector).
 #'
 #' @section Types of values:
 #' The mean (and median and quantiles) of a degenerate distribution is its
@@ -70,6 +71,10 @@
 #' @seealso [stats::Distributions]
 #'
 #' @examples
+#' # Multivariate degenerate distributions from a list of vectors
+#' dist_degenerate(list(c(a = 1, b = 2), c(a = 3, b = 4)))
+#' mean(dist_degenerate(list(c(a = "x", b = "y"))))
+#'
 #' dist <- dist_degenerate(x = 1:5)
 #'
 #' dist
@@ -89,7 +94,149 @@
 #'
 #' @export
 dist_degenerate <- function(x){
+  # A plain list gives multivariate distributions, as `mu` of
+  # `dist_multivariate_normal()`
+  if (is.list(x) && !is.object(x)) {
+    return(dist_degenerate_mv(x))
+  }
   new_dist(x = x, class = "dist_degenerate")
+}
+
+# Multivariate degenerate distributions are stored with each point as a vector
+# in a list field, as `mu` of `dist_multivariate_normal()`. The points can be
+# of any atomic type that can be held in an array, but share a single type.
+dist_degenerate_mv <- function(x){
+  type_ok <- function(z) is.atomic(z) && !is.object(z) && !is.null(z) && !is.raw(z)
+  if (!all(vapply(x, type_ok, logical(1L)))) {
+    abort("The values of a multivariate degenerate distribution must be atomic vectors (such as numeric, logical, character or complex), not factors, dates or other classes.")
+  }
+  if (length(unique(lengths(x))) > 1L) {
+    abort("All values of a multivariate degenerate distribution must have the same length.")
+  }
+  vars <- if (length(x)) names(x[[1L]])
+  common <- vctrs::vec_ptype_common(!!!unname(x))
+  x <- lapply(unname(x), function(z) {
+    z <- vctrs::vec_cast(z, common)
+    names(z) <- NULL
+    z
+  })
+  new_dist(x = x, dimnames = vars, class = "dist_degenerate_mv")
+}
+
+# Stack vectors as the rows of a matrix of their common type
+degen_stack <- function(rows){
+  k <- max(lengths(rows), 0L)
+  ptype <- vctrs::vec_ptype_common(!!!rows, .ptype = logical())
+  out <- matrix(vctrs::vec_init(ptype), nrow = length(rows), ncol = k)
+  for (i in seq_along(rows)) out[i, ] <- rows[[i]]
+  out
+}
+
+# The c.d.f is defined for values with an ordering
+degen_mv_ordered <- function(x){
+  is.numeric(x) || is.logical(x)
+}
+
+#' @export
+format.dist_degenerate_mv <- function(x, digits = 3, ...){
+  pts <- mv_field(x, "x")
+  vapply(pts, function(z) {
+    if (length(z) <= 3L) {
+      z <- if (is.character(z)) ifelse(is.na(z), "NA", z) else format(z, digits = digits, trim = TRUE, ...)
+      paste0("(", paste(z, collapse = ", "), ")")
+    } else {
+      sprintf("Degen[%i]", length(z))
+    }
+  }, character(1L))
+}
+
+#' @export
+density.dist_degenerate_mv <- function(x, at, ...){
+  pts <- mv_field(x, "x")
+  at <- mv_arg_rows(at, length(pts))
+  vapply(seq_along(pts), function(i) {
+    if (anyNA(pts[[i]]) || anyNA(at[[i]])) return(NA_real_)
+    as.numeric(all(at[[i]] == pts[[i]]))
+  }, numeric(1L))
+}
+
+#' @export
+cdf.dist_degenerate_mv <- function(x, q, ..., tail = "lower"){
+  pts <- mv_field(x, "x")
+  if (length(pts) && !degen_mv_ordered(pts[[1L]])) {
+    abort("The c.d.f of a multivariate degenerate distribution is only defined for numeric or logical values.")
+  }
+  q <- mv_arg_rows(q, length(pts))
+  p <- vapply(seq_along(pts), function(i) {
+    if (anyNA(pts[[i]]) || anyNA(q[[i]])) return(NA_real_)
+    as.numeric(all(q[[i]] >= pts[[i]]))
+  }, numeric(1L))
+  # The upper tail of a multivariate distribution is the complement 1 - F(q)
+  if (tail == "lower") p else 1 - p
+}
+
+#' @export
+quantile.dist_degenerate_mv <- function(x, p, kind = c("marginal", "equicoordinate"),
+                                        ..., tail = "lower"){
+  kind <- match.arg(kind)
+  out <- degen_stack(mv_field(x, "x"))
+  p <- rep_len(p, nrow(out))
+  # Out of range probabilities are undefined (`NaN` for numbers)
+  out[!is.na(p) & (p < 0 | p > 1), ] <- if (is.double(out)) NaN else NA
+  out
+}
+
+#' @export
+generate.dist_degenerate_mv <- function(x, times, ...){
+  pts <- mv_field(x, "x")
+  times <- rep_len(times, length(pts))
+  lapply(seq_along(pts), function(i) {
+    matrix(pts[[i]], nrow = times[i], ncol = length(pts[[i]]), byrow = TRUE)
+  })
+}
+
+#' @export
+support.dist_degenerate_mv <- function(x, ...) {
+  pts <- mv_field(x, "x")
+  new_support_region(
+    lapply(pts, function(m) matrix(m[0L], nrow = 0L, ncol = length(m))),
+    lapply(pts, function(m) matrix(rep(m, each = 2L), nrow = 2L, ncol = length(m))),
+    rep(list(c(TRUE, TRUE)), length(pts))
+  )
+}
+
+#' @export
+mean.dist_degenerate_mv <- function(x, ...){
+  degen_stack(mv_field(x, "x"))
+}
+
+#' @export
+median.dist_degenerate_mv <- mean.dist_degenerate_mv
+
+#' @export
+covariance.dist_degenerate_mv <- function(x, ...){
+  lapply(mv_field(x, "x"), function(z) matrix(0, length(z), length(z)))
+}
+
+#' @export
+variance.dist_degenerate_mv <- function(x, ...){
+  out <- degen_stack(mv_field(x, "x"))
+  matrix(0, nrow(out), ncol(out))
+}
+
+#' @export
+skewness.dist_degenerate_mv <- function(x, ...) {
+  out <- variance.dist_degenerate_mv(x)
+  out[] <- NA_real_
+  out
+}
+
+#' @export
+kurtosis.dist_degenerate_mv <- skewness.dist_degenerate_mv
+
+#' @export
+dim.dist_degenerate_mv <- function(x){
+  length(mv_field(x, "x")[[1L]])
 }
 
 # Whether the value has a numeric interpretation (so has a mean and variance)

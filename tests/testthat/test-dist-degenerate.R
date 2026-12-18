@@ -96,3 +96,71 @@ test_that("Degenerate distribution holds values of any type", {
   expect_equal(mean(dd), d)
   expect_equal(cdf(dd, as.Date("2020-01-01")), c(1, 0, NA))
 })
+
+test_that("Multivariate degenerate distribution", {
+  pts <- list(c(a = 1, b = 4), c(a = 2, b = 5), c(NA, NA))
+  m <- cbind(a = c(1, 2, NA), b = c(4, 5, NA))
+  dist <- dist_degenerate(pts)
+
+  expect_equal(length(dist), 3)
+  expect_equal(variates(dist), c("a", "b"))
+  expect_equal(format(dist), c("(1, 4)", "(2, 5)", "(NA, NA)"))
+  expect_equal(format(dist_degenerate(list(1:8))), "Degen[8]")
+
+  # round trip, including NA rows
+  expect_equal(mean(dist), m)
+  expect_equal(median(dist), m)
+  expect_equal(mean(dist_degenerate(list(1:2, 3:4))), matrix(c(1, 3, 2, 4), 2))
+
+  # stats
+  expect_equal(variance(dist), `[<-`(m, TRUE, 0))
+  expect_equal(covariance(dist), rep(list(matrix(0, 2, 2, dimnames = list(NULL, c("a", "b")))), 3))
+
+  # density and cdf
+  expect_equal(density(dist, cbind(1, 4)), c(1, 0, NA))
+  expect_equal(density(dist, rbind(c(1, 4), c(2, 5), c(0, 0))), list(c(1, 0, 0), c(0, 1, 0), rep(NA_real_, 3)))
+  expect_equal(cdf(dist, cbind(2, 4)), c(1, 0, NA))
+  expect_equal(cdf(dist, cbind(2, 4), tail = "upper"), c(0, 1, NA))
+
+  # quantile
+  expect_equal(quantile(dist, 0.5), m)
+  expect_equal(quantile(dist, 0.5, kind = "equicoordinate"), m)
+
+  # generate
+  g <- generate(dist, 3)
+  expect_equal(unname(g[[2]]), matrix(c(2, 5), 3, 2, byrow = TRUE))
+  expect_equal(dim(g[[1]]), c(3L, 2L))
+
+  # support, subsetting and combining
+  expect_s3_class(support(dist), "support_region")
+  expect_equal(mean(dist[2]), m[2, , drop = FALSE])
+  expect_equal(mean(c(dist, dist_degenerate(list(c(a = 7, b = 8)))))[4, ], c(a = 7, b = 8))
+  expect_error(dist_degenerate(list(1:2, 1:3)), "same length")
+})
+
+test_that("Multivariate degenerate distribution holds any array type", {
+  chr <- dist_degenerate(list(c(x = "a", y = "b"), c("c", NA)))
+  expect_equal(variates(chr), c("x", "y"))
+  expect_equal(format(chr), c("(a, b)", "(c, NA)"))
+  expect_equal(mean(chr), matrix(c("a", "c", "b", NA), 2, dimnames = list(NULL, c("x", "y"))))
+  expect_equal(unname(median(chr)), matrix(c("a", "c", "b", NA), 2))
+  expect_equal(unname(quantile(chr, 0.5)), matrix(c("a", "c", "b", NA), 2))
+  expect_equal(unname(variance(chr)), matrix(0, 2, 2))
+  expect_equal(density(chr, cbind("a", "b")), c(1, NA))
+  expect_equal(unname(generate(chr, 2)[[1]]), matrix(c("a", "b"), 2, 2, byrow = TRUE))
+  expect_error(cdf(chr, cbind("a", "b")), "numeric or logical")
+
+  # a common type is used
+  expect_equal(unname(mean(dist_degenerate(list(1:2, c(1.5, 2))))), matrix(c(1, 1.5, 2, 2), 2))
+  expect_type(mean(dist_degenerate(list(c(TRUE, FALSE)))), "logical")
+  expect_error(dist_degenerate(list(c(1, 2), c("a", "b"))))
+
+  # types that are not preserved in arrays
+  expect_error(dist_degenerate(list(factor(c("a", "b")))), "atomic")
+  expect_error(dist_degenerate(list(as.Date(c("2020-01-01", "2020-01-02")))), "atomic")
+})
+
+test_that("Matrix input to dist_degenerate() is unchanged", {
+  expect_equal(length(dist_degenerate(matrix(1:6, 3))), 3L)
+  expect_null(variates(dist_degenerate(matrix(1:6, 3))))
+})
