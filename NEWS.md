@@ -2,6 +2,12 @@
 
 ## Improvements
 
+* Parameters of multivariate distributions (`dist_multivariate_normal()`,
+  `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
+  `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
+  distribution per row (such as an n x k matrix `mu` and an n x k x k array
+  `sigma`) as well as lists, and are stored as arrays. Variate names are taken
+  from the parameters' names (#170).
 * `dist_degenerate()` now accepts values of any vector type (e.g. character),
   and a list of vectors for multivariate degenerate distributions (#169).
 * Distributions are now stored and computed on in a vectorised way using the
@@ -64,6 +70,13 @@
 
 ## Breaking changes
 
+* A vector parameter of a multivariate distribution is now one distribution,
+  so `dist_dirichlet(c(1, 2, 3))` is one 3-variate distribution rather than
+  three 1-variate ones. A matrix is one distribution per row, so
+  `dist_degenerate(<matrix>)` is multivariate (and `dist_sample(<matrix>)` a
+  sample per row). Distributions of different dimensions from one call are
+  kept apart as `c()` does, so their moments are listed rather than padded
+  with `NA` (#170).
 * Points (`at`, `q`) for multivariate distributions must now be a matrix with
   one column for each variate (such as `cdf(x, cbind(4, 4))`), or a list of
   such matrices. Bare vectors, deprecated in 0.9.0, are now an error, as is a
