@@ -82,6 +82,7 @@ reference:
     - dist_exponential
     - dist_f
     - dist_gamma
+    - dist_generalised_gamma
     - dist_gev
     - dist_gh
     - dist_gk
