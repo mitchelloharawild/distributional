@@ -118,6 +118,8 @@
   intersected with `[lower, upper]`), `dist_inflated()` (the base support
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
+* Added `dist_power_exponential()`, the generalised normal (or generalised
+  error) distribution, which has a parameter for the weight of its tails.
 
 ## Breaking changes
 
