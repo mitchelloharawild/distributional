@@ -118,6 +118,8 @@
   intersected with `[lower, upper]`), `dist_inflated()` (the base support
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
+* Added `dist_skew_normal()`, a normal distribution with a parameter for
+  skewness.
 
 ## Breaking changes
 
