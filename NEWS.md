@@ -13,6 +13,8 @@
   `dist_chisq()`, `dist_cauchy()` (including differences),
   `dist_binomial()` and `dist_negative_binomial()` with the same probability,
   and `dist_gamma()` and `dist_exponential()` with the same rate.
+* Products and ratios of independent `dist_lognormal()` distributions are now
+  supported, giving log-normal distributions.
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate

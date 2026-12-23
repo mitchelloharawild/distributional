@@ -60,6 +60,13 @@ test_that("sums and differences of Cauchy distributions are Cauchy", {
   )
 })
 
+test_that("products and ratios of log-normal distributions are log-normal", {
+  x <- dist_normal(1:2, 3)
+  y <- dist_normal(1, 4)
+  expect_equal(exp(x) * exp(y), exp(x + y))
+  expect_equal(exp(x) / exp(y), exp(x - y))
+})
+
 test_that("near() compares parameters relative to their scale", {
   expect_true(near(1e6, 1e6 * (1 + 1e-14)))
   expect_false(near(1e6, 1e6 * (1 + 1e-3)))

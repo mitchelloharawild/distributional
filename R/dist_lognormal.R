@@ -178,3 +178,10 @@ Math.dist_lognormal <- function(x, ...) {
     NextMethod()
   )
 }
+
+S7::method(`*`, list(class_dist_lognormal, class_dist_lognormal)) <- function(e1, e2) {
+  dist_lognormal(e1$mu + e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
+}
+S7::method(`/`, list(class_dist_lognormal, class_dist_lognormal)) <- function(e1, e2) {
+  dist_lognormal(e1$mu - e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
+}
