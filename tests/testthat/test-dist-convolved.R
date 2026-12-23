@@ -308,7 +308,7 @@ test_that("dist_convolved: mixed discrete and continuous sums are correct", {
 })
 
 test_that("dist_convolved: discrete convolution doesn't warn about non-integers", {
-  expect_no_warning(density(dist_poisson(2) + dist_poisson(3), 5))
+  expect_no_warning(density(dist_convolved(dist_poisson(2), dist_poisson(3)), 5))
   expect_no_warning(cdf(dist_poisson(3) + dist_normal(0, 1), 3))
 })
 
