@@ -118,6 +118,7 @@ reference:
     - dist_multinomial
     - dist_negative_binomial
     - dist_poisson
+    - dist_poisson_binomial
     - dist_poisson_inverse_gaussian
 
 - subtitle: Empirical distributions
