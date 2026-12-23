@@ -163,6 +163,8 @@ interp_density <- function(x, p, at, ...) {
 }
 
 interp_quantile <- function(x, p, at) {
+  # Snap probabilities within rounding error of the grid's limits to them
+  for (lim in range(p, na.rm = TRUE)) at[which(abs(at - lim) < 1e-12)] <- lim
   out <- x[match(at, p)]
   out[is.na(out)] <- stats::approx(x = p, y = x, xout = at[is.na(out)])$y
   out

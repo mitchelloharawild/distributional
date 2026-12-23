@@ -40,3 +40,18 @@ test_that("Percentile distributions with grids of different lengths", {
   expect_equal(lengths(g), c(2, 6))
   expect_true(all(g[[2]] >= 0 & g[[2]] <= 2))
 })
+
+test_that("quantile() at the outermost probabilities with rounding error", {
+  p <- seq(0.1, 0.9, by = 0.1)
+  x <- stats::qnorm(p, 100, 10)
+  for (dist in list(dist_quantile(list(x), list(p)), dist_cdf(list(x), list(p)))) {
+    expect_equal(quantile(dist, (1 - 0.8) / 2), x[1])
+    expect_equal(quantile(dist, 0.9, tail = "upper"), x[1])
+    expect_equal(quantile(dist, 0.1, tail = "upper"), x[9])
+    expect_equal(quantile(dist, c(0.05, 0.1 - 1e-9, NA, 0.95))[[1]], rep(NA_real_, 4))
+
+    h <- hilo(-dist, 80)
+    expect_equal(vctrs::field(h, "lower"), -x[9])
+    expect_equal(vctrs::field(h, "upper"), -x[1])
+  }
+})
