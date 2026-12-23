@@ -85,6 +85,7 @@ reference:
     - dist_gev
     - dist_gh
     - dist_gk
+    - dist_gompertz
     - dist_gpd
     - dist_gumbel
     - dist_horseshoe
