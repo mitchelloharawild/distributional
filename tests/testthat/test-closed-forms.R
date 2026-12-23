@@ -41,6 +41,25 @@ test_that("sums of gamma and exponential distributions with the same rate", {
   expect_equal(cdf(x[1], z)[[1]], integrated_cdf(dist_gamma(1, 1), dist_gamma(2, 1), z), tolerance = 1e-5)
 })
 
+test_that("sums of chi-squared distributions are chi-squared", {
+  expect_equal(dist_chisq(3:4) + dist_chisq(5, 2), dist_chisq(8:9, 2))
+  z <- c(3, 8, 15)
+  expect_equal(
+    cdf(dist_chisq(3, 1) + dist_chisq(5, 2), z)[[1]],
+    integrated_cdf(dist_chisq(3, 1), dist_chisq(5, 2), z), tolerance = 1e-5
+  )
+})
+
+test_that("sums and differences of Cauchy distributions are Cauchy", {
+  expect_equal(dist_cauchy(0:1, 1) + dist_cauchy(2, 3), dist_cauchy(2:3, 4))
+  expect_equal(dist_cauchy(0:1, 1) - dist_cauchy(2, 3), dist_cauchy(-2:-1, 4))
+  z <- c(-3, 0, 4)
+  expect_equal(
+    cdf(dist_cauchy(0, 1) + dist_cauchy(1, 2), z)[[1]],
+    integrated_cdf(dist_cauchy(0, 1), dist_cauchy(1, 2), z), tolerance = 1e-5
+  )
+})
+
 test_that("near() compares parameters relative to their scale", {
   expect_true(near(1e6, 1e6 * (1 + 1e-14)))
   expect_false(near(1e6, 1e6 * (1 + 1e-3)))

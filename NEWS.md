@@ -10,6 +10,7 @@
   from the parameters' names (#170).
 * Sums of independent distributions from these families now give their closed
   form rather than a numerical convolution: `dist_poisson()`,
+  `dist_chisq()`, `dist_cauchy()` (including differences),
   `dist_binomial()` and `dist_negative_binomial()` with the same probability,
   and `dist_gamma()` and `dist_exponential()` with the same rate.
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
