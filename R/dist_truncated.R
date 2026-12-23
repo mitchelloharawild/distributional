@@ -273,7 +273,8 @@ mean.dist_truncated <- function(x, ...) {
   fam <- family(dist)
   is_sample <- fam %in% "sample"
   is_normal <- fam %in% "normal"
-  is_other <- !(is_sample | is_normal)
+  is_discrete <- !is_sample & is_lattice(dist)
+  is_other <- !(is_sample | is_normal | is_discrete)
 
   out <- numeric(vec_size(x))
   if (any(is_sample)) {
@@ -289,8 +290,60 @@ mean.dist_truncated <- function(x, ...) {
     b <- (upper[is_normal] - par$mu) / par$sigma
     out[is_normal] <- par$mu + (stats::dnorm(a) - stats::dnorm(b))/(stats::pnorm(b) - stats::pnorm(a))*par$sigma
   }
+  if (any(is_discrete)) {
+    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$mean
+    # Use the default when the points can't be enumerated
+    is_other <- is_other | (is_discrete & is.na(out))
+  }
   if (any(is_other)) {
     out[is_other] <- mean.dist_default(vec_slice(x, is_other), ...)
   }
   out
+}
+
+#' @export
+covariance.dist_truncated <- function(x, ...) {
+  out <- rep(NA_real_, vec_size(x))
+  is_discrete <- !(family(x[["dist"]]) %in% "sample") & is_lattice(x[["dist"]])
+  if (any(is_discrete)) {
+    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$variance
+  }
+  is_other <- is.na(out)
+  if (any(is_other)) {
+    out[is_other] <- covariance.dist_default(vec_slice(x, is_other), ...)
+  }
+  out
+}
+
+# The default `variance()` computes one distribution at a time
+#' @export
+variance.dist_truncated <- covariance.dist_truncated
+
+# `lattice_moments()` of truncated distributions on the integers, finding the
+# points of every distribution together
+truncated_lattice_moments <- function(x, max_points = 1e6) {
+  limit <- function(p, tail) {
+    out <- as.double(suppressWarnings(quantile(x, p, tail = tail)))
+    inf <- which(is.infinite(out))
+    if (length(inf)) {
+      # An unbounded tail is cut where its probability is negligible
+      out[inf] <- as.double(suppressWarnings(quantile(vec_slice(x, inf), 1e-15, tail = tail)))
+    }
+    out
+  }
+  from <- limit(0, "lower")
+  to <- limit(0, "upper")
+  size <- to - from + 1
+  size[!is.finite(size) | size > max_points] <- 0
+
+  # Limit how many points are held in memory at once
+  chunk <- cumsum(size) %/% max_points
+  res <- lapply(split(vec_seq_along(x), chunk), function(i) {
+    points <- .mapply(function(from, size) from + seq_len(size) - 1, list(from[i], size[i]), NULL)
+    lattice_moments(vec_slice(x, i), points)
+  })
+  list(
+    mean = unlist(lapply(res, `[[`, "mean"), use.names = FALSE),
+    variance = unlist(lapply(res, `[[`, "variance"), use.names = FALSE)
+  )
 }
