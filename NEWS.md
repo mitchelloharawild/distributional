@@ -118,6 +118,8 @@
   intersected with `[lower, upper]`), `dist_inflated()` (the base support
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
+* Added `dist_asymmetric_laplace()`, a Laplace distribution whose tails decay at
+  different rates.
 
 ## Breaking changes
 
