@@ -21,8 +21,8 @@ distribution when \code{alpha = 0}.}
 
 The skew normal distribution generalises the normal distribution with a
 parameter \code{alpha} for skewness. It suits data and forecast errors that are
-mildly asymmetric, with tails no heavier than those of the normal
-distribution. See \code{\link[=dist_skew_t]{dist_skew_t()}} for heavier tails.
+mildly asymmetric, without heavy tails. See \code{\link[=dist_skew_t]{dist_skew_t()}} for heavier
+tails.
 }
 \details{
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_skew_normal.html}{pkgdown} which renders math nicely.
@@ -108,5 +108,5 @@ Azzalini, A. (1985). A class of distributions which includes the normal
 ones. \emph{Scandinavian Journal of Statistics}, 12(2), 171-178.
 }
 \seealso{
-\code{\link[=dist_normal]{dist_normal()}}
+\code{\link[=dist_normal]{dist_normal()}}, \code{\link[=dist_skew_t]{dist_skew_t()}}
 }

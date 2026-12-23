@@ -5,7 +5,8 @@
 #'
 #' The skew normal distribution generalises the normal distribution with a
 #' parameter `alpha` for skewness. It suits data and forecast errors that are
-#' mildly asymmetric, without heavy tails.
+#' mildly asymmetric, without heavy tails. See [dist_skew_t()] for heavier
+#' tails.
 #'
 #' @param xi The location parameter. This is not the mean, unless `alpha = 0`.
 #' @param omega The positive scale parameter. This is not the standard
@@ -78,7 +79,7 @@
 #'   Azzalini, A. (1985). A class of distributions which includes the normal
 #'   ones. *Scandinavian Journal of Statistics*, 12(2), 171-178.
 #'
-#' @seealso [dist_normal()]
+#' @seealso [dist_normal()], [dist_skew_t()]
 #'
 #' @examples
 #' dist <- dist_skew_normal(xi = 0, omega = 1, alpha = c(-2, 0, 5))
@@ -197,23 +198,31 @@ has_symmetry.dist_skew_normal <- function(x, ...) {
   x[["alpha"]] == 0
 }
 
-# Shifting and scaling by numbers only changes the parameters
+# Shifting and scaling skew normal and skew t distributions by numbers only
+# changes their parameters
+skew_affine <- function(op, x, const, dist_first) {
+  args <- vctrs::vec_recycle_common(x = x, const = unname(const))
+  x <- args$x
+  const <- args$const
+  scale <- switch(op, `*` = const, `/` = 1 / const, `-` = if (dist_first) 1 else -1, `+` = 1)
+  shift <- switch(op, `+` = const, `-` = if (dist_first) -const else const, 0)
+  # The distribution is degenerate when scaled by 0
+  if (any(scale == 0 | is.infinite(scale) | is.infinite(const), na.rm = TRUE)) {
+    return(transform_constant(op, x, const, dist_first))
+  }
+  x$xi <- x$xi * scale + shift
+  x$omega <- x$omega * abs(scale)
+  x$alpha <- x$alpha * sign(scale)
+  wrap_dist(list(x))
+}
+
 for (op in c("+", "-", "*", "/")) local({
   op <- op
-  affine <- function(x, const, dist_first) {
-    scale <- switch(op, `*` = const, `/` = 1 / const, `-` = if (dist_first) 1 else -1, `+` = 1)
-    shift <- switch(op, `+` = const, `-` = if (dist_first) -const else const, 0)
-    # The distribution is degenerate when scaled by 0
-    if (any(scale == 0 | is.infinite(scale) | is.infinite(const), na.rm = TRUE)) {
-      return(transform_constant(op, x, const, dist_first))
-    }
-    dist_skew_normal(x$xi * scale + shift, x$omega * abs(scale), x$alpha * sign(scale))
-  }
   S7::`method<-`(get(op, baseenv()), list(class_dist_skew_normal, S7::class_numeric),
-    value = function(e1, e2) affine(e1, e2, TRUE))
+    value = function(e1, e2) skew_affine(op, e1, e2, TRUE))
   if (op != "/") {
     S7::`method<-`(get(op, baseenv()), list(S7::class_numeric, class_dist_skew_normal),
-      value = function(e1, e2) affine(e2, e1, FALSE))
+      value = function(e1, e2) skew_affine(op, e2, e1, FALSE))
   }
 })
 rm(op)
