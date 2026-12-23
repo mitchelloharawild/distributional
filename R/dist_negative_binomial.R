@@ -165,3 +165,14 @@ skewness.dist_negbin <- function(x, ...) {
 kurtosis.dist_negbin <- function(x, ...) {
   6 / x[["n"]] + x[["p"]]^2 / (x[["n"]] * (1 - x[["p"]]))
 }
+
+S7::method(`+`, list(class_dist_negbin, class_dist_negbin)) <- function(e1, e2) {
+  same <- near(e1$p, e2$p, 1e-12) %|% FALSE
+  out <- dist_negative_binomial(e1$n[same] + e2$n[same], e1$p[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}

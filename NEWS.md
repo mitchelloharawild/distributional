@@ -9,7 +9,8 @@
   `sigma`) as well as lists, and are stored as arrays. Variate names are taken
   from the parameters' names (#170).
 * Sums of independent distributions from these families now give their closed
-  form rather than a numerical convolution: `dist_poisson()`.
+  form rather than a numerical convolution: `dist_poisson()`, and
+  `dist_binomial()` and `dist_negative_binomial()` with the same probability.
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate
