@@ -98,6 +98,7 @@ reference:
     - dist_multivariate_t
     - dist_normal
     - dist_pareto
+    - dist_skew_normal
     - dist_student_t
     - dist_studentized_range
     - dist_tweedie
