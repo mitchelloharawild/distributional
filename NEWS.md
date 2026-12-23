@@ -118,6 +118,8 @@
   intersected with `[lower, upper]`), `dist_inflated()` (the base support
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
+* Added `dist_generalised_gamma()`, which includes the Gamma, Weibull,
+  half-normal, Rayleigh, Maxwell and chi distributions.
 
 ## Breaking changes
 
