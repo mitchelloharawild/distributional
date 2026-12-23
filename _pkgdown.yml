@@ -109,6 +109,7 @@ reference:
     Discrete probability distributions.
   contents:
     - dist_bernoulli
+    - dist_beta_binomial
     - dist_binomial
     - dist_categorical
     - dist_geometric
