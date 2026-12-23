@@ -282,25 +282,3 @@ Math.dist_sample <- function(x, ...) {
   xs <- x[["x"]]
   sample_from_list(lapply(seq_len(nrow(xs)), function(i) f(param_slice(xs, i), ...)))
 }
-
-#' @method Ops dist_sample
-#' @export
-Ops.dist_sample <- function(e1, e2) {
-  f <- get(.Generic)
-  if (missing(e2)) {
-    xs <- e1[["x"]]
-    return(sample_from_list(lapply(seq_len(nrow(xs)), function(i) f(param_slice(xs, i)))))
-  }
-  n <- max(vctrs::vec_size(e1), vctrs::vec_size(e2))
-  as_samples <- function(e) {
-    if (inherits(e, "dist_sample")) {
-      xs <- e[["x"]]
-      lapply(seq_len(nrow(xs)), param_slice, x = xs)[rep_len(seq_len(nrow(xs)), n)]
-    } else {
-      vctrs::vec_chop(vctrs::vec_recycle(e, if (vctrs::vec_size(e) == 1L) 1L else n))[rep_len(seq_len(vctrs::vec_size(e)), n)]
-    }
-  }
-  e1 <- as_samples(e1)
-  e2 <- as_samples(e2)
-  sample_from_list(lapply(seq_len(n), function(i) f(e1[[i]], e2[[i]])))
-}

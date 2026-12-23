@@ -51,7 +51,7 @@ Imports:
     cli,
     lifecycle,
     pillar,
-    S7,
+    S7 (>= 1.0.0),
     vecvec (>= 2.0.0)
 Suggests: 
     testthat (>= 2.1.0),

@@ -8,6 +8,12 @@
   distribution per row (such as an n x k matrix `mu` and an n x k x k array
   `sigma`) as well as lists, and are stored as arrays. Variate names are taken
   from the parameters' names (#170).
+* Arithmetic with `dist_degenerate()` now treats it as a constant, so
+  `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
+  convolution. Values which aren't numbers are treated as degenerate
+  distributions, so `dist_normal(1) + TRUE` is `dist_normal(2)`.
+* Arithmetic with a missing value now gives a missing distribution, so
+  `dist_normal() + NA` is no longer an error.
 * `dist_degenerate()` now accepts values of any vector type (e.g. character),
   and a list of vectors for multivariate degenerate distributions (#169).
 * Distributions are now stored and computed on in a vectorised way using the
@@ -118,14 +124,21 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   `lapply(x, ...)` no longer give the parameters.
 * `generate()` methods are called with a vector of `n` sizes in `times`, and
   must return a list of `n` vectors.
-* `Ops` and `Math` methods for a family receive whole records, with any numeric
-  operand as a vector paired with the distributions by position, and must
-  return a record.
+* `Math` methods for a family receive and must return whole records.
+* Arithmetic between distributions now uses S7 methods of the operators, such as
+  ``S7::method(`+`, list(class_foo, class_foo))`` where `class_foo` is
+  `S7::new_S3_class("dist_foo")`. They dispatch on both operands, so closed
+  forms can be added for any pair of families. Methods receive whole records
+  (or a numeric vector) paired by position, and return a distribution vector.
+  S3 `Ops` methods for a family continue to work. See `?Ops.distribution`.
 * Families which wrap other distributions now store a `distribution` vector in
   their `dist` field, rather than a single `dist_*` object.
 
 ## Bug fixes
 
+* Arithmetic with `dist_sample()` as the left operand and a distribution of
+  another family as the right operand no longer fails.
+* `+x` now returns the distributions unchanged, rather than transforming them.
 * `hdr()` of distributions on the integers (or logicals) is now the smallest
   set of points with probability of at least `size`, rather than interpolated
   on a grid of `n` quantiles as for a continuous density. `hdr(dist_poisson(3))`
