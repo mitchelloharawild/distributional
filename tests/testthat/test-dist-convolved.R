@@ -54,13 +54,12 @@ test_that("dist_convolved: variance is exact sum of component variances", {
 })
 
 test_that("dist_convolved: normal sum via + uses closed-form, not convolution", {
-  # dist_normal has Ops.dist_normal which returns an exact dist_normal
   d <- dist_normal(0, 1) + dist_normal(0, 1)
   expect_s3_class(distributional:::dist_elem(d, 1), "dist_normal")
 })
 
 test_that("dist_convolved: + operator creates dist_convolved for other families", {
-  d <- dist_gamma(2, 2) + dist_gamma(2, 2)
+  d <- dist_gamma(2, 2) + dist_gamma(2, 3)
   expect_s3_class(distributional:::dist_elem(d, 1), "dist_convolved")
 })
 
@@ -139,7 +138,7 @@ test_that("dist_convolved: requires at least two distributions", {
 })
 
 test_that("dist_convolved: k-way chaining produces a flat dist_convolved", {
-  d3 <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d3 <- dist_gamma(2, 2) + dist_gamma(3, 1) + dist_lognormal(0, 1)
   raw <- distributional:::dist_elem(d3, 1L)
   expect_s3_class(raw, "dist_convolved")
   # Flattening happens at construction: 3 components, not a nested 2+1
@@ -147,13 +146,13 @@ test_that("dist_convolved: k-way chaining produces a flat dist_convolved", {
 })
 
 test_that("dist_convolved: k-way format lists all components", {
-  d3 <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d3 <- dist_convolved(dist_gamma(2, 2), dist_gamma(2, 2), dist_gamma(2, 2))
   expect_match(format(d3), "Gamma\\(2, 2\\) \\+ Gamma\\(2, 2\\) \\+ Gamma\\(2, 2\\)")
 })
 
 test_that("dist_convolved: 3-way density matches Gamma(6,2) analytically", {
   # Gamma(2,2) + Gamma(2,2) + Gamma(2,2) = Gamma(6,2)
-  d_conv  <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d_conv  <- dist_convolved(dist_gamma(2, 2), dist_gamma(2, 2), dist_gamma(2, 2))
   d_exact <- dist_gamma(6, 2)
 
   x <- c(1, 2, 3, 4, 5)
@@ -161,7 +160,7 @@ test_that("dist_convolved: 3-way density matches Gamma(6,2) analytically", {
 })
 
 test_that("dist_convolved: 3-way CDF matches Gamma(6,2) analytically", {
-  d_conv  <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d_conv  <- dist_convolved(dist_gamma(2, 2), dist_gamma(2, 2), dist_gamma(2, 2))
   d_exact <- dist_gamma(6, 2)
 
   q <- c(1, 2, 3, 4, 5)
@@ -170,7 +169,7 @@ test_that("dist_convolved: 3-way CDF matches Gamma(6,2) analytically", {
 
 test_that("dist_convolved: k-way mean is exact sum of all component means", {
   # E[Gamma(2,2)] = 1; three of them => mean = 3
-  d3 <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d3 <- dist_convolved(dist_gamma(2, 2), dist_gamma(2, 2), dist_gamma(2, 2))
   expect_equal(mean(d3), 3, tolerance = 1e-10)
 
   skip_unless_r(">= 4.3.0")
@@ -183,14 +182,14 @@ test_that("dist_convolved: k-way mean is exact sum of all component means", {
 
 test_that("dist_convolved: k-way variance is exact sum of component variances", {
   # Var[Gamma(2,2)] = 2/4 = 0.5; three of them => var = 1.5
-  d3 <- dist_gamma(2, 2) + dist_gamma(2, 2) + dist_gamma(2, 2)
+  d3 <- dist_convolved(dist_gamma(2, 2), dist_gamma(2, 2), dist_gamma(2, 2))
   expect_equal(variance(d3), 1.5, tolerance = 1e-10)
 })
 
 test_that("dist_convolved: chaining is associative in output", {
   # (d1 + d2) + d3 vs d1 + (d2 + d3) should give the same mean and density
-  d_left  <- (dist_gamma(2, 2) + dist_gamma(2, 2)) + dist_gamma(2, 2)
-  d_right <- dist_gamma(2, 2) + (dist_gamma(2, 2) + dist_gamma(2, 2))
+  d_left  <- (dist_gamma(2, 2) + dist_gamma(3, 1)) + dist_lognormal(0, 1)
+  d_right <- dist_gamma(2, 2) + (dist_gamma(3, 1) + dist_lognormal(0, 1))
 
   expect_equal(mean(d_left), mean(d_right), tolerance = 1e-10)
   expect_equal(density(d_left, 3), density(d_right, 3), tolerance = 1e-3)

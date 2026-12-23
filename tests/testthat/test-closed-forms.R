@@ -25,6 +25,22 @@ test_that("sums of (negative) binomial distributions with the same probability",
   }
 })
 
+test_that("sums of gamma and exponential distributions with the same rate", {
+  expect_equal(dist_gamma(1:2, 2) + dist_gamma(3, 2), dist_gamma(4:5, 2))
+  expect_equal(dist_gamma(1:2, 2) + dist_exponential(2), dist_gamma(2:3, 2))
+  expect_equal(dist_exponential(2) + dist_gamma(1:2, 2), dist_gamma(2:3, 2))
+  expect_equal(dist_exponential(1:2) + dist_exponential(1:2), dist_gamma(2, 1:2))
+  # Rates within rounding error
+  expect_equal(family(dist_exponential(1:100) + dist_gamma(1, 1:100)), rep("gamma", 100))
+
+  x <- dist_gamma(1:3, c(1, 2, 1)) + dist_gamma(2, 1)
+  expect_equal(family(x), c("gamma", "convolved", "gamma"))
+  expect_equal(mean(x), c(3, 3, 5))
+  expect_equal(is.na(c(dist_gamma(1, 1), NA) + dist_gamma(1, 1)), c(FALSE, TRUE))
+  z <- c(0.5, 2, 5)
+  expect_equal(cdf(x[1], z)[[1]], integrated_cdf(dist_gamma(1, 1), dist_gamma(2, 1), z), tolerance = 1e-5)
+})
+
 test_that("near() compares parameters relative to their scale", {
   expect_true(near(1e6, 1e6 * (1 + 1e-14)))
   expect_false(near(1e6, 1e6 * (1 + 1e-3)))
@@ -37,4 +53,11 @@ test_that("near() compares parameters relative to their scale", {
   expect_false(near(Inf, 0))
   expect_false(near(Inf, -Inf))
   expect_equal(near(c(1, 2, 1), 1), c(TRUE, FALSE, TRUE))
+})
+
+test_that("sums fall back to convolution when parameters differ", {
+  expect_equal(family(dist_exponential(1:3) + dist_exponential(4:6)), rep("convolved", 3))
+  # A missing parameter cannot match, so it is convolved rather than erroring
+  expect_equal(family(c(dist_gamma(1, NA), dist_gamma(1, 2)) + dist_gamma(1, 2)),
+               c("convolved", "gamma"))
 })
