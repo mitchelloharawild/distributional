@@ -118,6 +118,9 @@
   intersected with `[lower, upper]`), `dist_inflated()` (the base support
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
+* Added `dist_loglogistic()`. The `exp()` of a `dist_logistic()` is now a
+  log-logistic distribution rather than a transformed distribution, and the
+  `log()` of a log-logistic distribution is a `dist_logistic()`.
 
 ## Breaking changes
 
