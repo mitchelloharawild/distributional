@@ -74,6 +74,7 @@ reference:
   desc: >
     Continuous probability distributions.
   contents:
+    - dist_asymmetric_laplace
     - dist_beta
     - dist_burr
     - dist_cauchy
