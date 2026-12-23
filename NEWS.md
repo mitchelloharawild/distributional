@@ -120,6 +120,8 @@
   inflating at an integer) and `dist_missing()`.
 * Added `dist_beta_binomial()`, for counts of successes that vary more than a
   `dist_binomial()` allows.
+* Added `dist_poisson_binomial()`, for the number of successes in trials with
+  different probabilities.
 
 ## Breaking changes
 
