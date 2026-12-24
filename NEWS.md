@@ -196,6 +196,12 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `variance()` of `dist_quantile()`, `dist_percentile()` and `dist_cdf()` is now
+  calculated exactly from the interpolated distribution. It was previously
+  estimated from random draws, so it changed each time and could be very wrong
+  or negative when the mean was large compared to the spread. This also fixes
+  the `mean()` and `variance()` of transformations of these distributions, such
+  as `exp(dist_quantile(x, p))`.
 * `density()` and `cdf()` of transformations which are only monotonic where the
   distribution has mass, such as `dist_normal(10, 1)^2`, are no longer 0. Both
   limits of its support were `Inf`, and are now 0 and `Inf`.

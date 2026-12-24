@@ -57,3 +57,10 @@ test_that("CDF distributions with grids of different lengths", {
     vctrs::field(support(dist), "lim"), list(c(-3, 3), c(0, 2))
   )
 })
+
+test_that("Variance of a CDF distribution matches the quantile distribution", {
+  x <- c(8.9, 9, 9.2)
+  p <- c(0.1, 0.5, 0.9)
+  expect_equal(variance(dist_cdf(list(x), list(p))), variance(dist_quantile(list(x), list(p))))
+  expect_equal(variance(dist_cdf(list(c(2, 5)), list(c(0, 1)))), 9 / 12)
+})

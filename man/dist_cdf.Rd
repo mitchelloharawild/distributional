@@ -49,9 +49,13 @@ numerical integration:
     E(X) ≈ integral_0^1 Q(u) du
   }
 
-  where \eqn{Q(u)} is a spline function interpolating the values.
+where \eqn{Q(u)} is a spline function interpolating the values.
 
-\strong{Variance}: Approximated numerically.
+\strong{Variance}: Calculated from the linearly interpolated values, for which
+\eqn{X} is uniformly distributed between neighbouring values. Any
+probability below \eqn{p_1} or above \eqn{p_n} is placed at \eqn{x_1} or
+\eqn{x_n}, so the variance is too small when the tails aren't covered. See
+\code{\link[=dist_quantile]{dist_quantile()}} for details.
 
 \strong{Probability density function (p.d.f)}: Approximated numerically using
 kernel density estimation from generated samples.
@@ -69,7 +73,7 @@ interpolation:
     F(t) = p_i + (t - x_i)(p_{i+1} - p_i) / (x_{i+1} - x_i) for x_i ≤ t < x_{i+1}
   }
 
-  \strong{Quantile function}: Defined by linear interpolation:
+\strong{Quantile function}: Defined by linear interpolation:
 
 \deqn{
     Q(u) = x_i + \frac{(u - p_i)(x_{i+1} - x_i)}{p_{i+1} - p_i}

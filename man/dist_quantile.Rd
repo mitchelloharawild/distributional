@@ -51,9 +51,23 @@ numerical integration:
     E(X) ≈ integral_0^1 Q(u) du
   }
 
-  where \eqn{Q(u)} is a spline function interpolating the quantile values.
+where \eqn{Q(u)} is a spline function interpolating the quantile values.
 
-\strong{Variance}: Approximated numerically.
+\strong{Variance}: Calculated from the linearly interpolated quantiles, for which
+\eqn{X} is uniformly distributed between neighbouring values:
+
+\deqn{
+    \text{Var}(X) = \sum_i (q_{i+1} - q_i) \frac{(x_i - \mu)^2 + (x_i - \mu)(x_{i+1} - \mu) + (x_{i+1} - \mu)^2}{3}
+  }{
+    Var(X) = sum_i (q_{i+1} - q_i) ((x_i - \mu)^2 + (x_i - \mu)(x_{i+1} - \mu) + (x_{i+1} - \mu)^2) / 3
+  }
+
+where \eqn{\mu} is the mean of the interpolated distribution. Any
+probability below \eqn{q_1} or above \eqn{q_n} is placed at \eqn{x_1} or
+\eqn{x_n}, since nothing is known about the distribution beyond them. The
+variance is therefore too small when the quantiles don't cover the tails.
+For example, quantiles of a normal distribution from 10\% to 90\% give a
+variance that is about 30\% too small.
 
 \strong{Probability density function (p.d.f)}: Approximated numerically using
 kernel density estimation from generated samples.
@@ -71,7 +85,7 @@ interpolation:
     F(t) = q_i + (t - x_i)(q_{i+1} - q_i) / (x_{i+1} - x_i) for x_i ≤ t < x_{i+1}
   }
 
-  \strong{Quantile function}: Defined by linear interpolation:
+\strong{Quantile function}: Defined by linear interpolation:
 
 \deqn{
     Q(u) = x_i + \frac{(u - q_i)(x_{i+1} - x_i)}{q_{i+1} - q_i}
