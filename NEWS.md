@@ -113,6 +113,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* Fixed `cdf()` of transformed distributions for values outside of a closed
+  support. For example, `cdf(1 / dist_uniform(1, 2), -1)` was 1 rather than 0.
 * `hdr()` of distributions on the integers (or logicals) is now the smallest
   set of points with probability of at least `size`, rather than interpolated
   on a grid of `n` quantiles as for a continuous density. `hdr(dist_poisson(3))`
