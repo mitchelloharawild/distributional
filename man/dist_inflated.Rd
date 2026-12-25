@@ -42,15 +42,13 @@ probability mass at \eqn{c}
     E(Y) = p * c + (1-p) * E(X)
   }
 
-\strong{Variance}: (when \code{x = 0})
+\strong{Variance}:
 
 \deqn{
-    \text{Var}(Y) = (1-p) \cdot \text{Var}(X) + p(1-p) \cdot [E(X)]^2
+    \text{Var}(Y) = (1-p) \cdot \text{Var}(X) + p(1-p) \cdot [E(X) - c]^2
   }{
-    Var(Y) = (1-p) * Var(X) + p(1-p) * [E(X)]^2
+    Var(Y) = (1-p) * Var(X) + p(1-p) * [E(X) - c]^2
   }
-
-For non-zero inflation values, the variance is not computed in closed form.
 
 \strong{Probability mass/density function (p.m.f/p.d.f)}:
 
