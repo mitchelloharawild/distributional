@@ -336,6 +336,9 @@ quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
   dist_q <- dist_paired(quantile, parts$flat, p = mixture_arg(p, parts$idx), ..., tail = tail)
   dist_q <- split(dist_q, factor(parts$idx, seq_len(parts$n)))
 
+  # The cdf of a mixture of distributions on the integers is a step function
+  lattice <- vapply(split(is_lattice(parts$flat), parts$idx), all, logical(1L))
+
   vapply(seq_len(parts$n), function(i) {
     dq <- unname(dist_q[[i]])
     pi <- p[i]
@@ -347,6 +350,20 @@ quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
     # Search the cdf() for appropriate quantile
     comps <- parts$comps[[i]]
     w <- parts$w_list[[i]]
+    if (lattice[i]) {
+      # Bisect for the smallest integer that reaches `pi`, allowing for rounding
+      # error in the sum as in R's discrete quantile functions
+      lo <- min(dq)
+      hi <- max(dq)
+      eps <- 64 * .Machine$double.eps
+      while (lo < hi) {
+        mid <- floor((lo + hi) / 2)
+        cdf_mid <- sum(w * dist_paired(cdf, comps, q = mid, ..., tail = tail))
+        reached <- if (tail == "lower") cdf_mid >= pi * (1 - eps) else cdf_mid <= pi * (1 + eps)
+        if (reached) hi <- mid else lo <- mid + 1
+      }
+      return(lo)
+    }
     stats::uniroot(
       function(pos) pi - sum(w * dist_paired(cdf, comps, q = pos, ..., tail = tail)),
       interval = c(min(dq), max(dq)),
