@@ -142,7 +142,7 @@ test_that("Inflated distributions are vectorised over mixed families", {
   }
   expect_equal(mean(dist), c(0.67 * 6, 0.3 + 0.7 * 0, 0.2 * 2 + 0.8 * 4))
   expect_equal(variance(dist)[1], 0.67 * 6 + (0.33 / 0.67) * (0.67 * 6)^2)
-  expect_true(all(is.na(variance(dist)[2:3])))
+  expect_equal(variance(dist)[2:3], c(0.7 + 0.3 * 0.7 * 1^2, 0.8 * 4 + 0.2 * 0.8 * 2^2))
   expect_equal(field(support(dist), "lim")[[2]], c(-Inf, Inf))
 })
 

@@ -33,15 +33,13 @@
 #'     E(Y) = p * c + (1-p) * E(X)
 #'   }
 #'
-#'   **Variance**: (when `x = 0`)
+#'   **Variance**:
 #'
 #'   \deqn{
-#'     \text{Var}(Y) = (1-p) \cdot \text{Var}(X) + p(1-p) \cdot [E(X)]^2
+#'     \text{Var}(Y) = (1-p) \cdot \text{Var}(X) + p(1-p) \cdot [E(X) - c]^2
 #'   }{
-#'     Var(Y) = (1-p) * Var(X) + p(1-p) * [E(X)]^2
+#'     Var(Y) = (1-p) * Var(X) + p(1-p) * [E(X) - c]^2
 #'   }
-#'
-#'   For non-zero inflation values, the variance is not computed in closed form.
 #'
 #'   **Probability mass/density function (p.m.f/p.d.f)**:
 #'
@@ -241,18 +239,9 @@ mean.dist_inflated <- function(x, ...){
 
 #' @export
 covariance.dist_inflated <- function(x, ...){
-  out <- rep(NA_real_, vec_size(x))
   # Can't compute if inflation value is not numeric
-  if(!vec_is(x[["x"]], numeric())) return(out)
-  # Can't (easily) compute if inflation value is not zero
-  zero <- which(x[["x"]] == 0)
-  if (!length(zero)) return(out)
+  if(!vec_is(x[["x"]], numeric())) return(rep(NA_real_, vec_size(x)))
 
-  dist <- vec_slice(x[["dist"]], zero)
-  m1 <- mean(dist)
-  v <- variance(dist)
-  m2 <- v + m1^2
-  p <- x[["p"]][zero]
-  out[zero] <- (1-p)*v + p*(1-p)*m1^2
-  out
+  p <- x[["p"]]
+  (1-p)*variance(x[["dist"]]) + p*(1-p)*(mean(x[["dist"]]) - x[["x"]])^2
 }
