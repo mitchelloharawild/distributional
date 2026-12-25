@@ -535,3 +535,14 @@ test_that("odd roots of a normal use R's x^(1/3) forward transform", {
   expect_equal(cdf(y, 1.7), pnorm(1.7^3, 5, 1))
   expect_equal(density(y, 1.7), dnorm(1.7^3, 5, 1) * 3 * 1.7^2, tolerance = 1e-5)
 })
+
+test_that("cdf() is 0 or 1 outside of a closed transformed support", {
+  y <- 1 / dist_uniform(1, 2)
+  expect_equal(cdf(y, c(-1, 0.4, 0.5, 1, 2))[[1]], c(0, 0, 0, 1, 1))
+  expect_equal(cdf(y, c(-1, 2), tail = "upper")[[1]], c(1, 0))
+  expect_equal(cdf(1 / dist_uniform(-2, -1), 1), 1)
+
+  # The mass at the limits is kept
+  b <- 0.1 * (dist_binomial(2, 0.5) + 3)
+  expect_equal(cdf(b, c(0.29, 0.3, 0.5))[[1]], c(0, 0.25, 1))
+})
