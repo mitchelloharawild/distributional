@@ -2,6 +2,9 @@
 
 ## Improvements
 
+* `mean()` and `variance()` now use point masses instead of a grid of quantiles
+  when the integer support can be enumerated, improving accuracy for truncated
+  discrete distributions (@mvanhorn, #175).
 * `dist_degenerate()` now accepts values of any vector type (e.g. character),
   and a list of vectors for multivariate degenerate distributions (#169).
 * Distributions are now stored and computed on in a vectorised way using the

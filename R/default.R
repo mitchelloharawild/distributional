@@ -197,6 +197,20 @@ has_symmetry.dist_default <- function(x, ...){
   )
 }
 
+# Fall back to quantiles if the support is too large to enumerate or the
+# distribution doesn't provide point masses.
+moment_lattice <- function(x, variance = FALSE) {
+  pts <- tryCatch(lattice_points(x), error = function(e) NULL)
+  if (!length(pts)) return(NULL)
+  mass <- tryCatch(
+    point_mass(vctrs::vec_rep(x, length(pts)), pts),
+    error = function(e) NULL
+  )
+  if (!isTRUE(near(sum(mass), 1))) return(NULL)
+  mu <- stats::weighted.mean(pts, mass)
+  if (variance) stats::weighted.mean((pts - mu)^2, mass) else mu
+}
+
 #' @export
 mean.dist_default <- function(x, ...){
   if (vctrs::vec_size(x) != 1L) {
@@ -213,7 +227,8 @@ mean.dist_default <- function(x, ...){
       error = function(e) NA_real_
     )
   } else {
-    mean(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
+    moment_lattice(x) %||%
+      mean(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
 }
 #' @export
@@ -243,7 +258,8 @@ covariance.dist_default <- function(x, ...){
       error = function(e) NA_real_
     ) - mean(x)^2
   } else {
-    stats::var(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
+    moment_lattice(x, variance = TRUE) %||%
+      stats::var(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
 }
 
