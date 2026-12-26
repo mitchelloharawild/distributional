@@ -130,6 +130,23 @@ test_that("Truncated discrete distributions keep the mass at the lower bound", {
   expect_equal(quantile(dist, 0), 3)
 })
 
+test_that("Truncated discrete moments use the probability of each point", {
+  dist <- dist_truncated(dist_poisson(1), upper = 3)
+  x <- 0:3
+  p <- dpois(x, 1) / ppois(3, 1)
+  mu <- sum(x * p)
+  expect_equal(mean(dist), mu)
+  expect_equal(variance(dist), sum((x - mu)^2 * p))
+})
+
+test_that("Truncated discrete variance includes the upper tail", {
+  skip_if_not_installed("actuar")
+  dist <- dist_truncated(dist_logarithmic(0.95), lower = 2)
+  x <- 2:5000
+  p <- density(dist, x)[[1]]
+  expect_equal(variance(dist), sum((x - sum(x * p))^2 * p))
+})
+
 test_that("Truncated continuous distributions are unaffected by the lower bound mass", {
   dist <- dist_truncated(dist_normal(0, 1), lower = 0)
   expect_equal(cdf(dist, 0), 0)
