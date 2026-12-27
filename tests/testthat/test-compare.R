@@ -33,6 +33,7 @@ test_that("== and != compare the family and parameters", {
   mv <- dist_multivariate_normal(list(1:2), list(diag(2)))
   expect_true(mv == mv)
   expect_false(mv == dist_multivariate_normal(list(1:2), list(diag(2) * 2)))
+  expect_false(mv == dist_multivariate_normal(1:3, diag(3)))
   expect_identical(dist_sample(list(1:3)) == dist_sample(list(1:3, 1:4)), c(TRUE, FALSE))
 })
 
@@ -280,7 +281,7 @@ test_that("point_mass() builds the support of one distribution per family", {
 
 test_that("point_mass() checks the data type of each convolved or wrapped distribution", {
   # One storage slot holding both a lattice and a continuous distribution
-  x <- c(dist_poisson(3) + dist_gamma(2, 1), dist_poisson(1) + dist_poisson(2))
+  x <- c(dist_poisson(3) + dist_gamma(2, 1), dist_convolved(dist_poisson(1), dist_poisson(2)))
   expect_equal(point_mass(x, 2), c(0, dpois(2, 3)))
   expect_equal(prob(x >= 2)[2], ppois(1, 3, lower.tail = FALSE))
 

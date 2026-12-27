@@ -7,7 +7,9 @@
 dist_dirichlet(alpha)
 }
 \arguments{
-\item{alpha}{A list of positive numeric concentration vectors.}
+\item{alpha}{The concentration vector of each distribution: a vector for
+one distribution, or a matrix with one row (or a list with one vector) for
+each distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

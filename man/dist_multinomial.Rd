@@ -9,7 +9,9 @@ dist_multinomial(size, prob)
 \arguments{
 \item{size}{The number of draws from the Categorical distribution.}
 
-\item{prob}{The probability of an event occurring from each draw.}
+\item{prob}{The probability of each category: a vector for one
+distribution, or a matrix with one row (or a list with one vector) for
+each distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
