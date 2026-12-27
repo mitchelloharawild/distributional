@@ -72,9 +72,120 @@ test_that("LogNormal distributions", {
   # F(Finv(a)) ~= a
   expect_equal(cdf(dist, quantile(dist, 0.372)), 0.372, tolerance = 1e-3)
 
-  # stats (approximate due to bias adjustment method)
-  expect_equal(mean(dist), exp(0.25/2), tolerance = 0.01)
-  expect_equal(variance(dist), (exp(0.25) - 1)*exp(0.25), tolerance = 0.1)
+  # stats (computed by numerical integration)
+  expect_equal(mean(dist), exp(0.25/2), tolerance = 1e-8)
+  expect_equal(variance(dist), (exp(0.25) - 1)*exp(0.25), tolerance = 1e-8)
+})
+
+test_that("mean() of transformed distributions is E[g(X)]", {
+  # Lognormal: E[exp(X)] = exp(mu + s^2/2), Var = (exp(s^2) - 1) exp(2mu + s^2)
+  mu <- c(-1, 0, 1)
+  s <- c(0.5, 1, 2)
+  x <- dist_transformed(dist_normal(mu, s), exp, log)
+  expect_equal(mean(x), exp(mu + s^2/2), tolerance = 1e-8)
+  expect_equal(variance(x), (exp(s^2) - 1) * exp(2*mu + s^2), tolerance = 1e-8)
+
+  # Squared normal: chi-squared(1) when standard
+  expect_equal(mean(dist_normal()^2), 1)
+  expect_equal(variance(dist_normal()^2), 2)
+  expect_equal(mean(dist_normal(2, 3)^2), 2^2 + 3^2)
+
+  # Linear transformations of distant/narrow distributions
+  expect_equal(mean(2*dist_normal(1e6, 1) + 1), 2e6 + 1)
+  expect_equal(variance(2*dist_normal(1e6, 1) + 1), 4)
+  expect_equal(mean(exp(dist_normal(10, 0.01))), exp(10 + 0.01^2/2))
+
+  # Other bases
+  expect_equal(mean(exp(dist_uniform(0, 1))), exp(1) - 1)
+  expect_equal(mean(1/dist_gamma(2, 1)), 1)
+  expect_equal(mean(dist_student_t(3)^2), 3)
+})
+
+test_that("mean() of non-monotonic transformations", {
+  # Non-monotonic transformations need no inverse
+  expect_equal(mean(sin(dist_normal(1, 1))), sin(1)*exp(-1/2), tolerance = 1e-8)
+  expect_equal(mean(abs(dist_normal())), sqrt(2/pi), tolerance = 1e-8)
+  expect_equal(mean(dist_normal(0.5, 1)^2), 1.25)
+  expect_equal(variance(abs(dist_normal())), 1 - 2/pi, tolerance = 1e-8)
+})
+
+test_that("mean() of transformed discrete distributions", {
+  # Summed exactly over the support (Poisson MGF)
+  expect_equal(mean(exp(dist_poisson(3))), exp(3*(exp(1) - 1)))
+  expect_equal(mean(dist_poisson(3)^2), 3 + 3^2)
+  expect_equal(variance(dist_poisson(3)^2), 309 - 12^2)
+  expect_equal(variance(2*dist_poisson(3)), 12)
+  # Finite support (binomial MGF)
+  expect_equal(mean(exp(dist_binomial(5, 0.3))), (0.7 + 0.3*exp(1))^5)
+  expect_equal(mean(3*dist_bernoulli(0.3)), 0.9)
+  # Geometric MGF exists for t < -log(1 - p)
+  expect_equal(mean(exp(dist_geometric(0.8))), 0.8/(1 - 0.2*exp(1)))
+  expect_equal(mean(exp(dist_geometric(0.5))), Inf)
+  # Mixed discrete/continuous base distributions
+  expect_equal(
+    mean(exp(dist_inflated(dist_poisson(2), 0.3, 0))),
+    0.3 + 0.7*exp(2*(exp(1) - 1))
+  )
+  expect_equal(
+    mean(exp(dist_inflated(dist_normal(), 0.3, 0))),
+    0.3 + 0.7*exp(1/2), tolerance = 1e-6
+  )
+})
+
+test_that("mean() of finite but numerically awkward transformations", {
+  # Most of E[g(X)] comes from far in the tails of X, beyond the probabilities
+  # that can be resolved near p = 1.
+  s <- c(2, 3, 4, 5)
+  x <- dist_transformed(dist_normal(0, s), exp, log)
+  expect_equal(variance(x), (exp(s^2) - 1) * exp(s^2), tolerance = 1e-8)
+  expect_equal(mean(exp(dist_normal(0, 8))), exp(8^2/2), tolerance = 1e-8)
+  # Heavy (polynomial) tails that are only just integrable
+  expect_equal(mean(dist_student_t(2.2)^2), 2.2/0.2, tolerance = 1e-8)
+  expect_equal(variance(dist_student_t(2.5) + 0), 2.5/0.5, tolerance = 1e-8)
+  expect_equal(mean(1/dist_gamma(1.1, 1)), 1/0.1, tolerance = 1e-8)
+  expect_equal(mean(-log(dist_beta(1, 1))), 1, tolerance = 1e-8)
+})
+
+test_that("mean() returns NA with a warning when it cannot be computed", {
+  # The tail of this mixture is discrete, so has no density to integrate
+  x <- exp(dist_mixture(dist_normal(), dist_poisson(2), weights = c(0.5, 0.5)))
+  expect_warning(m <- mean(x), "Could not accurately compute")
+  expect_equal(m, NA_real_)
+})
+
+test_that("mean() of divergent or undefined transformations", {
+  # Diverges in one direction
+  expect_equal(mean(exp(dist_cauchy(0, 1))), Inf)
+  expect_equal(mean(-exp(dist_cauchy(0, 1))), -Inf)
+  expect_equal(mean(dist_cauchy(0, 1)^2), Inf)
+  expect_equal(mean(dist_student_t(2)^2), Inf)
+  expect_equal(mean(1/dist_gamma(1, 1)), Inf)
+  expect_equal(mean(1/dist_gamma(0.5, 1)), Inf)
+  expect_equal(mean(1/dist_beta(1, 1)), Inf)
+  expect_equal(mean(exp(exp(dist_normal()))), Inf)
+  expect_equal(variance(dist_student_t(2) + 0), Inf)
+  # Diverges in both directions
+  expect_equal(mean(dist_cauchy(0, 1) + 1), NA_real_)
+  expect_equal(
+    mean(dist_transformed(dist_normal(), function(x) 1/x, function(x) 1/x)),
+    NA_real_
+  )
+  # The variance is undefined when the mean is infinite
+  expect_equal(variance(exp(dist_cauchy(0, 1))), NA_real_)
+  # g(X) is undefined with positive probability
+  expect_equal(mean(log(dist_normal())), NA_real_)
+})
+
+test_that("mean() of nested transformations", {
+  expect_equal(mean(exp(log(dist_gamma(2, 3)))), 2/3)
+  expect_equal(mean(log(exp(dist_normal(1, 2)))), 1)
+  # Directly nested dist_transformed(), with a non-monotonic inner transform
+  x <- dist_transformed(
+    dist_transformed(dist_normal(), function(x) x^2, sqrt),
+    function(x) x + 1, function(x) x - 1
+  )
+  expect_equal(mean(x), 2)
+  expect_equal(variance(x), 2)
 })
 
 test_that("inverses are applied automatically", {
