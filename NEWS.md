@@ -151,6 +151,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   without their own methods, are now summed over the probability masses rather
   than approximated from 1000 quantiles. This is also much faster for vectors of
   truncated distributions (#175).
+* `quantile()` of `dist_logarithmic()` no longer runs forever for very small
+  upper tail probabilities, such as
+  `quantile(dist_logarithmic(0.95), 1e-15, tail = "upper")`. This also fixes
+  `hdr()` of these distributions truncated to their upper tail. The upper tail
+  `cdf()` of `dist_logarithmic()` is now precise for small probabilities (#175).
 * `hdr()` of distributions on the integers (or logicals) is now the smallest
   set of points with probability of at least `size`, rather than interpolated
   on a grid of `n` quantiles as for a continuous density. `hdr(dist_poisson(3))`
