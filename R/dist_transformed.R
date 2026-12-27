@@ -517,8 +517,12 @@ cdf.dist_transformed <- function(x, q, ..., tail = "lower"){
     hi <- lim[c(FALSE, TRUE)]
     closed <- vec_c(!!!field(sup, "closed"))
     valid <- !is.na(lo) & !is.na(hi)
-    p[which(valid & q <= lo & !closed[c(TRUE, FALSE)])] <- if (tail == "lower") 0 else 1
-    p[which(valid & q >= hi & !closed[c(FALSE, TRUE)])] <- if (tail == "lower") 1 else 0
+    # A closed limit can have mass, so as in `transformed_preimage()` values
+    # within rounding error of it are not outside of the support
+    below <- ifelse(closed[c(TRUE, FALSE)], q < lo - 1e-12 * abs(lo), q <= lo)
+    above <- ifelse(closed[c(FALSE, TRUE)], q > hi + 1e-12 * abs(hi), q >= hi)
+    p[which(valid & below)] <- if (tail == "lower") 0 else 1
+    p[which(valid & above)] <- if (tail == "lower") 1 else 0
     p
   })
 }
