@@ -1,0 +1,151 @@
+---
+title: "Unfurling multivariate distributions"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Unfurling multivariate distributions}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(width = 80)
+library(distributional)
+library(subvec)
+```
+
+A distribution vector holds one distribution in each position, regardless of how many variates that distribution has. A bivariate normal takes up a single position, just like a univariate normal. This is the *furled* form of the distributions. Unfurling the vector gives each variate a position of its own, so a multivariate distribution takes up as many positions as it has variates.
+
+The two forms hold the same distributions, but they have different shapes. The shape of the vector also sets the shape of the statistics computed from it.
+
+## At a glance
+
+```{r}
+dist <- c(
+  dist_normal(mu = 1, sigma = 2),
+  dist_multivariate_normal(
+    mu = list(c(1, 2)),
+    sigma = list(matrix(c(4, 2, 2, 3), 2))
+  )
+)
+dist
+```
+
+| Form | Created by | Positions | Statistics |
+|---|---|---|---|
+| Furled | `c()`, `dist_*()`, `furl()` | One per distribution | A matrix row per distribution, a `list` if the numbers of variates differ |
+| Unfurled | `unfurl()` | One per variate | An atomic vector, one value per variate |
+
+```{r}
+mean(dist)          # furled
+mean(unfurl(dist))  # unfurled
+```
+
+## Furled and unfurled vectors
+
+`unfurl()` (from the [subvec](https://github.com/mitchelloharawild/subvec) package) turns a vector of distributions into a vector of their variates. `furl()` reverses this, giving back the distributions.
+
+![Unfurling gives each variate of a multivariate distribution its own position, and furling gives back the distributions.](diagrams/unfurl.svg){width=80%}
+
+```{r}
+variates <- unfurl(dist)
+variates
+```
+
+The furled vector has two distributions, while the unfurled vector has three variates: one from the univariate normal and two from the bivariate normal.
+
+```{r}
+length(dist)
+length(variates)
+```
+
+Unfurling doesn't separate the variates into their marginal distributions. Each position still refers to its variate of the *joint* distribution, so the dependence between the variates is kept. Subsetting or reordering the positions keeps the joint distribution, which is why `furl()` can always recover it:
+
+```{r}
+furl(variates[2:3])
+```
+
+A multivariate distribution can only be furled with all of its variates, in their original order. Furling a single variate would need its marginal distribution, which is never taken implicitly:
+
+```{r, error = TRUE}
+furl(variates[3])
+```
+
+When the marginal distributions are needed, ask for them explicitly with `marginalise()`:
+
+```{r}
+marginalise(variates[3])
+marginalise(dist)
+```
+
+## Shapes of statistics
+
+### Furled statistics follow the distributions
+
+Statistics of a furled vector give one result per distribution. The result of a multivariate distribution has a column for each of its variates, so distributions with different numbers of variates can't share a matrix. Here the univariate normal gives a single value and the bivariate normal gives a 1-row matrix, so the result is a `list`:
+
+![Statistics of furled distributions have a result for each distribution, with a column for each variate.](diagrams/unfurl-mean.svg){width=80%}
+
+```{r}
+mean(dist)
+```
+
+When all distributions have the same number of variates, the result is a matrix with a row per distribution and a column per variate:
+
+```{r}
+mvn <- dist_multivariate_normal(
+  mu = list(c(0, 0), c(3, 3)),
+  sigma = list(diag(2), 2 * diag(2))
+)
+mean(mvn)
+```
+
+### Unfurled statistics follow the variates
+
+Statistics of an unfurled vector give one value per position, so the result is always an atomic vector of the same length as the variates. This is the second row of the diagram above:
+
+```{r}
+mean(variates)
+variance(variates)
+mean(unfurl(mvn))
+```
+
+The values are the same as the furled result, flattened in order of the variates. The same applies to `median()`, `skewness()`, `kurtosis()`, `hilo()` and other statistics:
+
+```{r}
+hilo(variates)
+```
+
+### Evaluating statistics at points
+
+Statistics evaluated at points, such as `density()`, `cdf()` and `quantile()`, take their points aligned with the positions. A furled multivariate distribution is evaluated at a point with a value for each variate (a row of a matrix, see `vignette("broadcasting")`). An unfurled vector instead evaluates each variate at its own point, given as a vector with one point per position:
+
+![Each position of an unfurled vector is evaluated at its own point.](diagrams/unfurl-density.svg){width=100%}
+
+```{r}
+density(variates, at = c(0, 1, 2))
+```
+
+This gives the density of `N(1, 4)` at `0`, and the densities of the first and second variates of the bivariate normal at `1` and `2`. These are the densities of each variate alone (that of its marginal distribution), not the joint density of the bivariate normal at `(1, 2)`:
+
+```{r}
+density(dist[2], cbind(1, 2))
+```
+
+A scalar is recycled to every position, while a vector of any other length is an error rather than being mapped across the positions. As with furled distributions, a list of points gives a data frame with a column for each element:
+
+```{r}
+quantile(variates, p = list(lower = 0.1, upper = 0.9))
+```
+
+### Generating values
+
+Draws from an unfurled vector are taken from the joint distributions, so the draws of variates from the same distribution keep their dependence. The result has one element per position:
+
+```{r}
+set.seed(1)
+draws <- generate(variates, 1000)
+cor(draws[[2]], draws[[3]])
+```
+
+The sample correlation is close to the correlation of the two variates, $2 / \sqrt{4 \times 3} \approx 0.58$.
