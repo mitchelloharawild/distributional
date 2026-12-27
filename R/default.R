@@ -511,24 +511,34 @@ dist_is_multivariate <- function(x) {
 
 # Group the positions of a list of functions `fns` by `identical()` functions,
 # returning a group id for each position (in order of first appearance).
+#
+# There can be many different functions (such as the back-transformations of
+# forecasts from thousands of models), so comparing each function with every
+# other is avoided. Positions which share a function object are found by its
+# address, and the objects are only compared with those having the same key: the
+# environment and the code of the function.
 fn_group_id <- function(fns) {
-  id <- integer(length(fns))
-  reps <- list()
-  for (i in seq_along(fns)) {
-    k <- 0L
-    for (j in seq_along(reps)) {
-      if (identical(fns[[i]], fns[[reps[[j]]]])) {
-        k <- j
-        break
+  address <- vapply(fns, rlang::obj_address, character(1L), USE.NAMES = FALSE)
+  object <- match(address, unique(address))
+  fns <- fns[!duplicated(object)]
+  if (length(fns) <= 1L) return(object)
+  key <- vapply(fns, function(f) {
+    if (is.primitive(f)) return("primitive")
+    code <- deparse(body(f), control = c("keepInteger", "digits17"))
+    paste(c(rlang::obj_address(environment(f)), code), collapse = "\n")
+  }, character(1L), USE.NAMES = FALSE)
+  id <- seq_along(fns)
+  for (i in split(id, match(key, key))) {
+    for (k in seq_along(i)[-1L]) {
+      for (j in unique(id[i[seq_len(k - 1L)]])) {
+        if (identical(fns[[i[k]]], fns[[j]])) {
+          id[i[k]] <- j
+          break
+        }
       }
     }
-    if (k == 0L) {
-      reps[[length(reps) + 1L]] <- i
-      k <- length(reps)
-    }
-    id[i] <- k
   }
-  id
+  match(id, unique(id))[object]
 }
 
 # Build one function with `.f(i)` for each group of positions sharing the same

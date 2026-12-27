@@ -189,3 +189,12 @@ test_that("S3 Ops methods of other packages' families work with S7 methods", {
   expect_equal(x + dist_normal(), dist_degenerate(99))
   expect_equal(family(dist_normal() + x), "convolved")
 })
+
+test_that("fn_group_id() groups identical functions", {
+  env <- environment()
+  f <- lapply(c(1, 2, 1), function(k) eval(bquote(function(x) x + .(k)), env))
+  g <- lapply(1:2, function(i) local(function(x) x + i))
+  expect_equal(fn_group_id(list()), integer())
+  expect_equal(fn_group_id(c(f, g, exp, log, f[2], exp)), c(1, 2, 1, 3, 4, 5, 6, 2, 5))
+  expect_equal(fn_group_id(list(function(x) x, function(y) y, function(x = 1) x)), 1:3)
+})

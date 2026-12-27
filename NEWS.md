@@ -32,6 +32,8 @@
   expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
   that can't be computed accurately return `NA` with a warning. The returned
   values change for any non-linear transformation (#180).
+* Improved the performance of transformed distributions with many different
+  transformations, such as the forecasts of many models.
 * Distributions are now stored and computed on in a vectorised way using the
   vecvec package. A vector of distributions is held as one record vector per
   family, and every method (`density()`, `cdf()`, `quantile()`, `generate()`,
