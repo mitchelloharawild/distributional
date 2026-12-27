@@ -107,7 +107,7 @@ dist_truncated <- function(dist, lower = -Inf, upper = Inf){
   vec_is(dist, new_dist())
   vec_is(lower, numeric())
   vec_is(upper, numeric())
-  if(any(lower >= upper)){
+  if(any(lower >= upper, na.rm = TRUE)){
     abort("The `lower` truncation bound must be lower than the `upper` bound.")
   }
   new_dist(dist = dist, lower = lower, upper = upper,

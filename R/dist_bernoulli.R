@@ -101,7 +101,7 @@
 #' @export
 dist_bernoulli <- function(prob){
   prob <- vec_cast(prob, double())
-  if(any((prob < 0) | (prob > 1))){
+  if(any((prob < 0) | (prob > 1), na.rm = TRUE)){
     abort("The probability of success must be between 0 and 1.")
   }
   new_dist(p = prob, class = "dist_bernoulli")

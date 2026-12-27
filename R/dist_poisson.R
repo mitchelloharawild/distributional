@@ -95,7 +95,7 @@
 #' @export
 dist_poisson <- function(lambda){
   lambda <- vec_cast(lambda, double())
-  if(any(lambda < 0)){
+  if(any(lambda < 0, na.rm = TRUE)){
     abort("The lambda parameter of an Poisson distribution must be non-negative.")
   }
   new_dist(l = lambda, class = "dist_poisson")

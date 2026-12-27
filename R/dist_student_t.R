@@ -148,7 +148,7 @@
 #' @export
 dist_student_t <- function(df, mu = 0, sigma = 1, ncp = NULL){
   df <- vec_cast(df, numeric())
-  if(any(df <= 0)){
+  if(any(df <= 0, na.rm = TRUE)){
     abort("The degrees of freedom parameter of a Student t distribution must be strictly positive.")
   }
   mu <- vec_cast(mu, double())

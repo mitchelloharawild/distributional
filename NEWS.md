@@ -143,6 +143,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* Missing parameters are now accepted by all but a few families, such as
+  `dist_poisson(NA)` and `dist_uniform(0, NA)`, rather than failing with
+  "missing value where TRUE/FALSE needed". Their statistics are missing, as for
+  `dist_normal(NA)`.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

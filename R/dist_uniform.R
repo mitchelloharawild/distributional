@@ -80,7 +80,7 @@
 dist_uniform <- function(min, max){
   min <- vec_cast(min, double())
   max <- vec_cast(max, double())
-  if(any(min > max)){
+  if(any(min > max, na.rm = TRUE)){
     abort("The min of a Uniform distribution must be less than max.")
   }
   new_dist(l = min, u = max, class = "dist_uniform")

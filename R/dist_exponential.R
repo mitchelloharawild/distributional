@@ -71,7 +71,7 @@
 #' @export
 dist_exponential <- function(rate){
   rate <- vec_cast(rate, double())
-  if(any(rate < 0)){
+  if(any(rate < 0, na.rm = TRUE)){
     abort("The rate parameter of an Exponential distribution must be non-negative.")
   }
   new_dist(rate = rate, class = "dist_exponential")

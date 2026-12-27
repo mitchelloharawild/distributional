@@ -74,13 +74,13 @@
 dist_burr <- function(shape1, shape2, rate = 1, scale = 1/rate){
   shape1 <- vec_cast(shape1, double())
   shape2 <- vec_cast(shape2, double())
-  if(any(shape1 <= 0)){
+  if(any(shape1 <= 0, na.rm = TRUE)){
     abort("The shape1 parameter of a Burr distribution must be strictly positive.")
   }
-  if(any(shape2 <= 0)){
+  if(any(shape2 <= 0, na.rm = TRUE)){
     abort("The shape2 parameter of a Burr distribution must be strictly positive.")
   }
-  if(any(rate <= 0)){
+  if(any(rate <= 0, na.rm = TRUE)){
     abort("The rate parameter of a Burr distribution must be strictly positive.")
   }
   new_dist(s1 = shape1, s2 = shape2, r = 1/scale, class = "dist_burr")
