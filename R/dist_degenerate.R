@@ -156,6 +156,13 @@ quantile.dist_degenerate_mv <- function(x, p, kind = c("marginal", "equicoordina
                                         ..., tail = "lower"){
   kind <- match.arg(kind)
   out <- x[["x"]]
+  if (kind == "equicoordinate") {
+    if (!degen_mv_ordered(out)) {
+      abort("Equicoordinate quantiles of a multivariate degenerate distribution are only defined for numeric or logical values.")
+    }
+    # The smallest value which all variates are at or below
+    out[] <- apply(out, 1L, max)
+  }
   p <- rep_len(p, nrow(out))
   # Out of range probabilities are undefined (`NaN` for numbers)
   out[!is.na(p) & (p < 0 | p > 1), ] <- if (is.double(out)) NaN else NA

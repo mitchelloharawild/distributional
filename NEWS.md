@@ -183,6 +183,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `cdf()` of multivariate `dist_sample()` is now the proportion of draws with
   every variate at or below `q`. It was the average of the `cdf()` of each
   variate.
+* Equicoordinate `quantile()` of multivariate `dist_degenerate()` is now the
+  largest variate, rather than the marginal quantiles.
 * `hilo()` of `dist_multivariate_t()` now gives the marginal interval of each
   variate, as for other multivariate distributions. It used equicoordinate
   quantiles, giving every variate the same interval without the coverage of
