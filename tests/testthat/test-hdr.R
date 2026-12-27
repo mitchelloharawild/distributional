@@ -121,3 +121,40 @@ test_that("hdr() of a multivariate family with one variate is supported", {
     tolerance = 0.01
   )
 })
+
+test_that("hdr() of point masses is the point", {
+  # Their skewness is undefined, so `has_symmetry()` is missing
+  expect_equal(hdr(dist_degenerate(2)), new_hdr(list(2), list(2), 95))
+  expect_equal(hdr(dist_degenerate(2), size = 80), new_hdr(list(2), list(2), 80))
+  expect_equal(hdr(dist_degenerate(c(2, 5))), new_hdr(list(2, 5), list(2, 5), 95))
+  expect_equal(hdr(dist_sample(list(c(3, 3, 3)))), new_hdr(list(3), list(3), 95))
+
+  # Regions are numeric
+  expect_error(hdr(dist_degenerate("a")), "<character>")
+  expect_error(hdr(dist_degenerate(as.Date("2020-01-01"))), "<Date>")
+})
+
+test_that("hdr() of missing distributions is missing", {
+  na <- list(NA_real_)
+  expect_equal(hdr(dist_missing(1)), new_hdr(na, na, 95))
+  expect_equal(hdr(dist_missing(2)), new_hdr(c(na, na), c(na, na), 95))
+  expect_equal(
+    hdr(dist_missing(1), size = c(50, 80)),
+    list(new_hdr(c(na, na), c(na, na), c(50, 80)))
+  )
+  # Including missing values and parameters
+  expect_equal(hdr(dist_degenerate(NA)), new_hdr(na, na, 95))
+  expect_equal(hdr(dist_gamma(NA, 1)), new_hdr(na, na, 95))
+
+  expect_equal(
+    hdr(c(dist_normal(0, 1), dist_degenerate(2), dist_missing(1))),
+    c(hdr(dist_normal(0, 1)), hdr(dist_degenerate(2)), hdr(dist_missing(1)))
+  )
+})
+
+test_that("hdr() of distributions with undefined skewness", {
+  # The density is decreasing, so the region starts from the lower limit of 0
+  h <- hdr(dist_f(2, 4), n = 4096)
+  expect_equal(field(h, "lower")[[1]], 0, tolerance = 1e-3)
+  expect_equal(field(h, "upper")[[1]], qf(0.95, 2, 4), tolerance = 1e-2)
+})

@@ -298,8 +298,9 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
     out <- hdr_lattice(x, size)
     if (!is.null(out)) return(out)
   }
-  # Use exact quantiles for symmetric distributions
-  if (has_symmetry(x)) {
+  # Use exact quantiles for symmetric distributions. `has_symmetry()` is `NA` if
+  # the skewness is undefined (such as for a point mass, or heavy tails).
+  if (isTRUE(has_symmetry(x))) {
     return(
       new_hdr(
         lower = list(quantile(x, (100 - size)/200)),
@@ -316,6 +317,18 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
   dist_x <- quantile(dx, seq(0.5/n, 1 - 0.5/n, length.out = n))[[1L]]
   # Remove duplicate values of dist_x from less continuous distributions
   dist_x <- unique(dist_x)
+  if (!is.numeric(dist_x) && !is.logical(dist_x)) {
+    cli::cli_abort(
+      "Highest density regions of {.cls {class(dist_x)[1L]}} values are not supported.",
+      call = NULL
+    )
+  }
+  # The region of a point mass is its point, and it is missing if the quantiles
+  # are. There are no other points to interpolate the density between.
+  if (length(dist_x) == 1L) {
+    pt <- list(as.double(dist_x))
+    return(new_hdr(lower = pt, upper = pt, size = size))
+  }
   dist_y <- density(dx, dist_x)[[1L]]
   alpha <- quantile(dist_y, probs = 1-size/100)
 
