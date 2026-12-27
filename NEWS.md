@@ -143,6 +143,12 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `density()`, `cdf()`, `quantile()`, `generate()` and `mean()` of distributions
+  truncated to their upper tail, such as `dist_truncated(dist_normal(), lower = 9)`,
+  now use the upper tail probabilities of the base distribution. The c.d.f. is
+  1 at these bounds, which gave infinite densities.
+* `mean()`, `variance()` and `support()` of truncated missing distributions are
+  now missing, rather than an error.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

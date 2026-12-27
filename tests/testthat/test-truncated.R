@@ -293,3 +293,40 @@ test_that("Moments of truncated discrete distributions with long tails (#175)", 
   upper <- 99 + which(cumsum(p) >= 0.95 * sum(p))[1]
   expect_equal(unlist(vctrs::field(hdr(x), "upper")), upper)
 })
+
+test_that("Distributions truncated to a far tail keep their precision", {
+  # Reflected about 0, so that each tail is used
+  mass <- stats::pnorm(9, lower.tail = FALSE)
+  for (s in c(1, -1)) {
+    x <- if (s == 1) dist_truncated(dist_normal(), lower = 9) else dist_truncated(dist_normal(), upper = -9)
+    tails <- if (s == 1) c("lower", "upper") else c("upper", "lower")
+    p <- stats::pnorm(9.1, lower.tail = FALSE) / mass
+    expect_equal(density(x, s * 9.1), stats::dnorm(9.1) / mass)
+    expect_equal(cdf(x, s * 9.1, tail = tails[1]), 1 - p)
+    expect_equal(cdf(x, s * 9.1, tail = tails[2]), p)
+    expect_equal(quantile(x, 1 - p, tail = tails[1]), s * 9.1)
+    expect_equal(quantile(x, p, tail = tails[2]), s * 9.1)
+    expect_equal(mean(x), s * stats::dnorm(9) / mass)
+    expect_true(all(is.finite(generate(x, 10)[[1]])))
+  }
+
+  k <- 30:80
+  p <- stats::dpois(k, 3) / sum(stats::dpois(k, 3))
+  x <- dist_truncated(dist_poisson(3), lower = 30)
+  expect_equal(density(x, k)[[1]], p)
+  expect_equal(cdf(x, 31), sum(p[1:2]))
+  expect_equal(quantile(x, c(0.5, 0.95))[[1]], c(30, 31))
+
+  # Alongside distributions which aren't truncated to a tail
+  x <- dist_truncated(dist_normal(), lower = c(9, -1), upper = c(Inf, 1))
+  expect_equal(cdf(x, 0), c(0, 0.5))
+  expect_equal(cdf(x, 9.1), c(cdf(x[1], 9.1), 1))
+  expect_equal(quantile(x, 0.5), c(quantile(x[1], 0.5), 0))
+})
+
+test_that("Truncated missing distributions are missing", {
+  x <- dist_truncated(c(dist_missing(1), dist_normal()), -1, 1)
+  expect_equal(mean(x), c(NA, 0))
+  expect_equal(is.na(variance(x)), c(TRUE, FALSE))
+  expect_equal(density(x, 0)[1], NA_real_)
+})
