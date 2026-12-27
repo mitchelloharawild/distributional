@@ -165,11 +165,17 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   is now [0, 6], where it was [0, 9.5] (and [0, 11.4] with `n = 1e4`).
   Multimodal distributions give several intervals, and transformations of
   counts (including non-monotonic ones) enumerate the points of their base.
-* `hdr()` of a multivariate distribution is now an error, rather than silently
-  giving a univariate region found from the quantiles of all of its variates
-  at once (such as `[-0.95, 2.95]` for a bivariate standard normal) or an
-  empty region (such as for `dist_multinomial()`). Use `hilo()` for the
-  marginal intervals of each variate (#179).
+* `hdr()` of a multivariate distribution now gives the highest density region
+  of each variate, as `hilo()` does for intervals (#179). It silently gave a
+  univariate region found from the quantiles of all of its variates at once
+  (such as `[-0.95, 2.95]` for a bivariate standard normal) or an empty region
+  (such as for `dist_multinomial()`). As for `quantile()` and `hilo()`,
+  `kind = "marginal"` (the default) uses the marginal distribution of each
+  variate, and `kind = "equicoordinate"` gives the same region for every
+  variate, which is that of the largest variate.
+* `quantile()` and `hilo()` of `dist_multinomial()` and multivariate
+  `dist_sample()` now support `kind = "equicoordinate"`, and it is an error for
+  `dist_dirichlet()`. The `kind` was ignored, giving marginal quantiles.
 * `hilo()` of `dist_multivariate_t()` now gives the marginal interval of each
   variate, as for other multivariate distributions. It used equicoordinate
   quantiles, giving every variate the same interval without the coverage of

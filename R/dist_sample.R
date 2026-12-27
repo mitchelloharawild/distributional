@@ -155,13 +155,22 @@ density.dist_sample <- function(x, at, ..., na.rm = TRUE){
 }
 
 #' @export
-quantile.dist_sample <- function(x, p, type = 7, ..., na.rm = TRUE, tail = "lower"){
+quantile.dist_sample <- function(x, p, type = 7, kind = c("marginal", "equicoordinate"), ..., na.rm = TRUE, tail = "lower"){
+  kind <- match.arg(kind)
   xs <- x[["x"]]
   n <- nrow(xs)
   p <- vctrs::vec_recycle(p, n)
   if(tail == "upper") p <- 1 - p
   # Apply independently over sample variates
   if(sample_is_mv(x)) {
+    if (kind == "equicoordinate") {
+      # All variates are below the quantiles of the largest
+      q <- vapply(seq_len(n), function(i) {
+        largest <- apply(param_slice(xs, i), 1L, max)
+        stats::quantile(largest, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
+      }, numeric(1L))
+      return(matrix(q, n, dim(xs)[3L]))
+    }
     # Marginal quantiles
     out <- lapply(seq_len(n), function(i) {
       apply(param_slice(xs, i), 2, stats::quantile, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)

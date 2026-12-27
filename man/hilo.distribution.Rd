@@ -11,7 +11,7 @@
 
 \item{size}{The size of the interval (between 0 and 100).}
 
-\item{...}{Additional arguments used by methods.}
+\item{...}{Additional arguments used by methods, such as \code{kind}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -20,6 +20,21 @@ Returns a \code{hilo} central probability interval with probability coverage of
 \code{size}. By default, the distribution's \code{\link[=quantile]{quantile()}} will be used to compute
 the lower and upper bound for a centered interval
 }
+\section{Multivariate distributions}{
+
+
+There is an interval for each variate, given as the columns of a data frame.
+The \code{kind} argument is that of \code{\link[=quantile]{quantile()}}:
+\itemize{
+\item \code{kind = "marginal"} (the default) gives the interval of each variate
+separately. The probability that all variates are within their intervals is
+usually less than \code{size}.
+\item \code{kind = "equicoordinate"} gives the same interval for every variate. Its
+limits are the equicoordinate quantiles, so it has the largest of the
+variates with probability \code{size}.
+}
+}
+
 \seealso{
 \code{\link[=hdr.distribution]{hdr.distribution()}}
 }

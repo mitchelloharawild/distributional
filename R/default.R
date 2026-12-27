@@ -274,23 +274,27 @@ hilo.dist_default <- function(x, size = 95, ...){
 }
 
 #' @export
-hdr.dist_default <- function(x, size = 95, n = 4096, ...){
+hdr.dist_default <- function(x, size = 95, n = 4096, kind = c("marginal", "equicoordinate"), ...){
+  kind <- match.arg(kind)
   # This implementation is inherently scalar (it works on one distribution's
   # density grid at a time); loop when this default is used by a vectorised
   # (ported) family with more than one element sharing the call. See
   # `_dev/vecvec.md` section 3.4.
   if (vctrs::vec_size(x) != 1L) {
-    return(per_dist(x, hdr, size, n = n, ..., .combine = bind_c))
+    return(per_dist(x, hdr, size, n = n, kind = kind, ..., .combine = bind_c))
   }
-  # The quantiles and densities below are for one variate
+  # Multivariate distributions have a column of regions for each variate, as for
+  # `hilo()`. The quantiles and densities below are for one variate.
   if (dist_is_multivariate(x)) {
-    cli::cli_abort(
-      c(
-        "Highest density regions of multivariate distributions are not yet supported.",
-        "i" = "Use {.fn hilo} for the marginal intervals of each variate."
-      ),
-      call = NULL
-    )
+    d <- dim(x)
+    out <- if (kind == "marginal") {
+      margins <- dist_marginals_of(x, seq_len(d))
+      lapply(seq_len(d), function(j) hdr(margins[j], size, n = n))
+    } else {
+      rep(list(hdr_equicoordinate(x, size, n = n)), d)
+    }
+    names(out) <- seq_len(d)
+    return(vctrs::new_data_frame(out))
   }
   # Distributions on the integers have their HDR found from their point
   # masses, rather than by interpolating a density
@@ -378,6 +382,11 @@ hdr_lattice <- function(x, size, max_points = 1e6) {
   if (is.null(pts) || !length(pts)) return(NULL)
   mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
   if (anyNA(mass)) return(NULL)
+  hdr_masses(pts, mass, size)
+}
+
+# The HDR of sorted points `pts` with probabilities `mass`
+hdr_masses <- function(pts, mass, size) {
   keep <- mass > 0
   pts <- pts[keep]
   mass <- mass[keep]
