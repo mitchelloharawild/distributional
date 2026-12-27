@@ -7,10 +7,11 @@
 dist_sample(x)
 }
 \arguments{
-\item{x}{A list of sampled values. For univariate distributions, each
-element should be a numeric vector. For multivariate distributions, each
-element should be a matrix where columns represent variables and rows
-represent observations.}
+\item{x}{The sampled values of each distribution. For univariate
+distributions, a vector (one distribution), a matrix with a row of draws
+for each distribution, or a list of vectors. For multivariate
+distributions, an n x m x k array (m draws of k variates for each of n
+distributions), or a list of m x k matrices.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

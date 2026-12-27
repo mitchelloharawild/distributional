@@ -4,12 +4,16 @@
 \alias{dist_multivariate_normal}
 \title{The multivariate normal distribution}
 \usage{
-dist_multivariate_normal(mu = 0, sigma = list(diag(1)))
+dist_multivariate_normal(mu = 0, sigma = diag(1))
 }
 \arguments{
-\item{mu}{A list of numeric vectors for the distribution's mean.}
+\item{mu}{The mean vector of each distribution: a vector for one
+distribution, or a matrix with one row (or a list with one vector) for
+each distribution.}
 
-\item{sigma}{A list of matrices for the distribution's variance-covariance matrix.}
+\item{sigma}{The variance-covariance matrix of each distribution: a matrix
+for one distribution, or an n x k x k array (or a list of matrices) for n
+distributions.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

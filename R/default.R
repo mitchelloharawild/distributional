@@ -117,7 +117,13 @@ log_likelihood.dist_default <- function(x, sample, ...){
 #' @export
 parameters.dist_default <- function(x, ...) {
   flds <- vctrs::fields(x)
-  cols <- lapply(flds, function(f) vctrs::field(x, f))
+  cols <- lapply(flds, function(f) {
+    col <- vctrs::field(x, f)
+    # Array parameters (such as the n x k matrix `mu`) are listed, with the
+    # vector or array of each distribution
+    if (length(dim(col)) > 1L) col <- lapply(seq_len(nrow(col)), param_slice, x = col)
+    col
+  })
   names(cols) <- flds
   vctrs::new_data_frame(cols, n = vctrs::vec_size(x))
 }
@@ -566,78 +572,8 @@ Math.dist_default <- function(x, ...) {
   dist_record(dist_transformed(wrap_dist(list(x)), trans, inverse))
 }
 
-#' @method Ops dist_default
-#' @export
-Ops.dist_default <- function(e1, e2) {
-  if(.Generic %in% c("-", "+") && missing(e2)){
-    e2 <- e1
-    e1 <- if(.Generic == "+") 1 else -1
-    .Generic <- "*"
-  }
-  is_dist <- c(inherits(e1, "dist_default"), inherits(e2, "dist_default"))
-  if(any(vapply(list(e1, e2)[is_dist], dist_is_multivariate, logical(1L)))){
-    stop("Transformations of multivariate distributions are not yet supported.")
-  }
-
-  # The operands are paired by position (a size 1 operand is recycled)
-  n <- max(vctrs::vec_size(e1), vctrs::vec_size(e2))
-  e1 <- vctrs::vec_recycle(e1, n)
-  e2 <- vctrs::vec_recycle(e2, n)
-
-  # For + and - between two independent distributions use numerical convolution
-  if (all(is_dist) && .Generic %in% c("+", "-")) {
-    d1 <- wrap_dist(list(e1))
-    d2 <- wrap_dist(list(e2))
-    if (.Generic == "-") {
-      d2 <- -d2
-    }
-    return(dist_record(dist_convolved(d1, d2)))
-  }
-
-  if(all(is_dist)) {
-    # Transformations of the same distributions can be combined. The
-    # distributions are compared one at a time as their raw records, since
-    # `identical()` doesn't compare the storage of `distribution` vectors.
-    same <- inherits(e1, "dist_transformed") && inherits(e2, "dist_transformed") &&
-      all(vapply(seq_len(n), function(i) {
-        identical(dist_elem(e1[["dist"]], i), dist_elem(e2[["dist"]], i))
-      }, logical(1L)))
-    if (!same) {
-      stop(sprintf("The %s operation is not supported for <%s> and <%s>", .Generic, class(e1)[1], class(e2)[1]))
-    }
-    tf1 <- e1[["transform"]]
-    tf2 <- e2[["transform"]]
-    trans <- fns_by_group(function(i) {
-      new_function(exprs(x = ), expr((!!sym(.Generic))((!!tf1[[i]])(x), (!!tf2[[i]])(x))))
-    }, fn_group_id(tf1), fn_group_id(tf2))
-    return(dist_record(dist_transformed(e1[["dist"]], trans, list(invert_fail))))
-  }
-
-  # Ops between distributions and constants, with one transformation (and
-  # inverse) for each unique constant
-  generic <- .Generic
-  if (is_dist[1]) {
-    dist <- e1
-    constant <- e2
-    trans_i <- function(i) {
-      new_function(exprs(x = ), body = expr((!!sym(generic))(x, !!constant[[i]])))
-    }
-    inverse_i <- function(i) get_binary_inverse_1(generic, constant[[i]])
-  } else {
-    dist <- e2
-    constant <- e1
-    trans_i <- function(i) {
-      new_function(exprs(x = ), body = expr((!!sym(generic))(!!constant[[i]], x)))
-    }
-    inverse_i <- function(i) get_binary_inverse_2(generic, constant[[i]])
-  }
-  constant <- unname(constant)
-  dist_record(dist_transformed(
-    wrap_dist(list(dist)), fns_by_group(trans_i, constant), fns_by_group(inverse_i, constant)
-  ))
-}
-
-# If there are mix of Ops with default, then use the default method.
+# Families from other packages may have their own S3 `Ops` method, which conflicts
+# with the S7 methods for arithmetic (see R/arithmetic.R) of other families.
 # `chooseOpsMethod()` only exists in R >= 4.3.0, so this method is registered
 # conditionally in `.onLoad()` (R/zzz.R) rather than in the NAMESPACE.
 # `@exportS3Method NULL` tells roxygen that it isn't exported on purpose.

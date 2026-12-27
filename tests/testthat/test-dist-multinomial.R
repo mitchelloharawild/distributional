@@ -96,12 +96,22 @@ test_that("Multinomial distribution with different numbers of categories", {
   dist <- dist_multinomial(size = c(3, 4), prob = list(c(.3, .7), c(.2, .3, .5)))
 
   expect_equal(format(dist), c("Multinomial(3)[2]", "Multinomial(4)[3]"))
-  expect_equal(
-    mean(dist),
-    rbind(c(.9, 2.1, NA), c(.8, 1.2, 2))
-  )
-  expect_equal(variance(dist)[2, ], c(.64, .84, 1))
+  expect_equal(mean(dist), list(rbind(c(.9, 2.1)), rbind(c(.8, 1.2, 2))))
+  expect_equal(variance(dist)[[2]][1, ], c(.64, .84, 1))
   expect_equal(lengths(generate(dist, list(c(2, 1)))), c(4L, 3L))
   expect_equal(vapply(covariance(dist), nrow, integer(1)), c(2L, 3L))
   expect_equal(ncol(generate(dist, list(c(2, 1)))[[2]]), 3L)
+})
+
+test_that("dist_multinomial() takes a vector, matrix or list of probabilities", {
+  prob <- rbind(c(a = 1, b = 3), c(a = 1, b = 1))
+  dist <- dist_multinomial(c(4, 2), prob)
+  expect_length(dist, 2L)
+  expect_identical(variates(dist), c("a", "b"))
+  expect_equal(mean(dist), rbind(c(a = 1, b = 3), c(a = 1, b = 1)))
+  expect_identical(dist_multinomial(c(4, 2), list(c(a = 1, b = 3), c(1, 1))), dist)
+  # A vector is one distribution
+  expect_identical(format(dist_multinomial(4, c(.5, .5))), "Multinomial(4)[2]")
+  expect_equal(unname(quantile(dist, 0.5)), rbind(c(1, 3), c(1, 1)))
+  expect_identical(is.na(dist_multinomial(4, list(c(.5, .5), NA))), c(FALSE, TRUE))
 })

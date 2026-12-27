@@ -606,60 +606,6 @@ Math.dist_transformed <- function(x, ...) {
   dist_record(dist_transformed(x[["dist"]], trans, inverse))
 }
 
-#' @method Ops dist_transformed
-#' @export
-Ops.dist_transformed <- function(e1, e2) {
-  if(.Generic %in% c("-", "+") && missing(e2)){
-    e2 <- e1
-    e1 <- if(.Generic == "+") 1 else -1
-    .Generic <- "*"
-  }
-  is_dist <- c(inherits(e1, "dist_default"), inherits(e2, "dist_default"))
-
-  if(all(is_dist)) {
-    # Fall back to default distribution Ops
-    return(NextMethod())
-  }
-
-  # The operands are paired by position (a size 1 operand is recycled)
-  n <- max(vec_size(e1), vec_size(e2))
-  e1 <- vec_recycle(e1, n)
-  e2 <- vec_recycle(e2, n)
-
-  generic <- .Generic
-  if (is_dist[1]) {
-    x <- e1
-    constant <- unname(e2)
-  } else {
-    x <- e2
-    constant <- unname(e1)
-  }
-  tf <- x[["transform"]]
-  inv <- x[["inverse"]]
-
-  # Compose the operation with each distinct transformation (and inverse) and
-  # constant
-  key_tf <- fn_group_id(tf)
-  key_inv <- fn_group_id(inv)
-  trans <- fns_by_group(function(i) {
-    if (is_dist[1]) {
-      new_function(exprs(x = ), body = expr((!!sym(generic))((!!tf[[i]])(x), !!constant[[i]])))
-    } else {
-      new_function(exprs(x = ), body = expr((!!sym(generic))(!!constant[[i]], (!!tf[[i]])(x))))
-    }
-  }, key_tf, key_inv, constant)
-  inverse <- fns_by_group(function(i) {
-    inverse_fun <- if (is_dist[1]) {
-      get_binary_inverse_1(generic, constant[[i]])
-    } else {
-      get_binary_inverse_2(generic, constant[[i]])
-    }
-    new_function(exprs(x = ), body = expr((!!inv[[i]])((!!inverse_fun)(x))))
-  }, key_tf, key_inv, constant)
-
-  dist_record(dist_transformed(x[["dist"]], trans, inverse))
-}
-
 # Direction of a transformation `f`, judged by probing it at quantiles of the
 # base distribution `dist`:
 #    1L = increasing, -1L = decreasing, 0L = non-monotonic over the probed region.
