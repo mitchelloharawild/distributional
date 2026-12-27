@@ -42,7 +42,7 @@ both univariate and multivariate samples."><meta property="og:image" content="ht
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/broadcasting.html">Broadcasting rules</a>
     </li>
   </ul></li>
@@ -90,10 +90,11 @@ both univariate and multivariate samples.</p>
 
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>A list of sampled values. For univariate distributions, each
-element should be a numeric vector. For multivariate distributions, each
-element should be a matrix where columns represent variables and rows
-represent observations.</p></dd>
+<dd><p>The sampled values of each distribution. For univariate
+distributions, a vector (one distribution), a matrix with a row of draws
+for each distribution, or a list of vectors. For multivariate
+distributions, an n x m x k array (m draws of k variates for each of n
+distributions), or a list of m x k matrices.</p></dd>
 
 </dl></div>
     <div id="details">

@@ -38,7 +38,7 @@ continuous random variables."><meta property="og:image" content="https://pkg.mit
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/broadcasting.html">Broadcasting rules</a>
     </li>
   </ul></li>
@@ -74,7 +74,7 @@ continuous random variables.</p>
     </div>
 
     <div id="ref-usage">
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">dist_multivariate_normal</span><span class="op">(</span>mu <span class="op">=</span> <span class="fl">0</span>, sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">dist_multivariate_normal</span><span class="op">(</span>mu <span class="op">=</span> <span class="fl">0</span>, sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div id="arguments">
@@ -82,11 +82,15 @@ continuous random variables.</p>
 
 
 <dl><dt id="arg-mu">mu<a class="anchor" aria-label="anchor" href="#arg-mu"></a></dt>
-<dd><p>A list of numeric vectors for the distribution's mean.</p></dd>
+<dd><p>The mean vector of each distribution: a vector for one
+distribution, or a matrix with one row (or a list with one vector) for
+each distribution.</p></dd>
 
 
 <dt id="arg-sigma">sigma<a class="anchor" aria-label="anchor" href="#arg-sigma"></a></dt>
-<dd><p>A list of matrices for the distribution's variance-covariance matrix.</p></dd>
+<dd><p>The variance-covariance matrix of each distribution: a matrix
+for one distribution, or an n x k x k array (or a list of matrices) for n
+distributions.</p></dd>
 
 </dl></div>
     <div id="details">

@@ -34,7 +34,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/broadcasting.html">Broadcasting rules</a>
     </li>
   </ul></li>
@@ -64,7 +64,12 @@
 <h2 class="page-header" data-toc-text="development version" id="distributional-development-version">distributional (development version)<a class="anchor" aria-label="anchor" href="#distributional-development-version"></a></h2>
 <div class="section level3">
 <h3 id="improvements-development-version">Improvements<a class="anchor" aria-label="anchor" href="#improvements-development-version"></a></h3>
-<ul><li>
+<ul><li>Parameters of multivariate distributions (<code><a href="../reference/dist_multivariate_normal.html">dist_multivariate_normal()</a></code>, <code><a href="../reference/dist_multivariate_t.html">dist_multivariate_t()</a></code>, <code><a href="../reference/dist_dirichlet.html">dist_dirichlet()</a></code>, <code><a href="../reference/dist_multinomial.html">dist_multinomial()</a></code>, <code><a href="../reference/dist_degenerate.html">dist_degenerate()</a></code> and <code><a href="../reference/dist_sample.html">dist_sample()</a></code>) can be given as arrays with one distribution per row (such as an n x k matrix <code>mu</code> and an n x k x k array <code>sigma</code>) as well as lists, and are stored as arrays. Variate names are taken from the parameters’ names (<a href="https://github.com/mitchelloharawild/distributional/issues/170" class="external-link">#170</a>).</li>
+<li>Sums of independent distributions from these families now give their closed form rather than a numerical convolution: <code><a href="../reference/dist_poisson.html">dist_poisson()</a></code>, <code><a href="../reference/dist_chisq.html">dist_chisq()</a></code>, <code><a href="../reference/dist_cauchy.html">dist_cauchy()</a></code> (including differences), <code><a href="../reference/dist_binomial.html">dist_binomial()</a></code> and <code><a href="../reference/dist_negative_binomial.html">dist_negative_binomial()</a></code> with the same probability, and <code><a href="../reference/dist_gamma.html">dist_gamma()</a></code> and <code><a href="../reference/dist_exponential.html">dist_exponential()</a></code> with the same rate.</li>
+<li>Products and ratios of independent <code><a href="../reference/dist_lognormal.html">dist_lognormal()</a></code> distributions are now supported, giving log-normal distributions.</li>
+<li>Arithmetic with <code><a href="../reference/dist_degenerate.html">dist_degenerate()</a></code> now treats it as a constant, so <code>dist_normal(1) + dist_degenerate(3)</code> is <code>dist_normal(4)</code> rather than a convolution. Values which aren’t numbers are treated as degenerate distributions, so <code>dist_normal(1) + TRUE</code> is <code>dist_normal(2)</code>.</li>
+<li>Arithmetic with a missing value now gives a missing distribution, so <code>dist_normal() + NA</code> is no longer an error.</li>
+<li>
 <code><a href="../reference/dist_degenerate.html">dist_degenerate()</a></code> now accepts values of any vector type (e.g. character), and a list of vectors for multivariate degenerate distributions (<a href="https://github.com/mitchelloharawild/distributional/issues/169" class="external-link">#169</a>).</li>
 <li>Distributions are now stored and computed on in a vectorised way using the vecvec package. A vector of distributions is held as one record vector per family, and every method (<code><a href="https://rdrr.io/r/stats/density.html" class="external-link">density()</a></code>, <code><a href="../reference/cdf.html">cdf()</a></code>, <code><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile()</a></code>, <code><a href="https://generics.r-lib.org/reference/generate.html" class="external-link">generate()</a></code>, <code><a href="https://rdrr.io/r/base/format.html" class="external-link">format()</a></code>, moments, <code><a href="../reference/support.html">support()</a></code>, arithmetic, and so on) handles all distributions of a family in one call rather than looping over them one at a time. This makes working with long vectors of distributions much faster. This requires vecvec (&gt;= 2.0.0).</li>
 <li>Arithmetic and mathematical functions on distributions (such as <code>x + 1</code>, <code>x * y</code> and <code>exp(x)</code>) are computed once for each family rather than once for each distribution.</li>
@@ -88,7 +93,8 @@
 </ul></div>
 <div class="section level3">
 <h3 id="breaking-changes-development-version">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-development-version"></a></h3>
-<ul><li>Points (<code>at</code>, <code>q</code>) for multivariate distributions must now be a matrix with one column for each variate (such as <code>cdf(x, cbind(4, 4))</code>), or a list of such matrices. Bare vectors, deprecated in 0.9.0, are now an error, as is a matrix with the wrong number of columns or points for distributions with different numbers of variates.</li>
+<ul><li>A vector parameter of a multivariate distribution is now one distribution, so <code>dist_dirichlet(c(1, 2, 3))</code> is one 3-variate distribution rather than three 1-variate ones. A matrix is one distribution per row, so <code>dist_degenerate(&lt;matrix&gt;)</code> is multivariate (and <code>dist_sample(&lt;matrix&gt;)</code> a sample per row). Distributions of different dimensions from one call are kept apart as <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code> does, so their moments are listed rather than padded with <code>NA</code> (<a href="https://github.com/mitchelloharawild/distributional/issues/170" class="external-link">#170</a>).</li>
+<li>Points (<code>at</code>, <code>q</code>) for multivariate distributions must now be a matrix with one column for each variate (such as <code>cdf(x, cbind(4, 4))</code>), or a list of such matrices. Bare vectors, deprecated in 0.9.0, are now an error, as is a matrix with the wrong number of columns or points for distributions with different numbers of variates.</li>
 <li>The class of a distribution is now an S7 class, so <code>class(x)</code> is <code>c("distributional::distribution", "distribution", "vecvec::vecvec", "S7_object")</code>. <code>inherits(x, "distribution")</code> and <code><a href="../reference/is-distribution.html">is_distribution()</a></code> still work, but code that compares the whole class vector should be checked.</li>
 <li>
 <code><a href="https://vctrs.r-lib.org/reference/vec_data.html" class="external-link">vctrs::vec_data()</a></code> and <code><a href="https://rdrr.io/r/base/class.html" class="external-link">unclass()</a></code> no longer give a list with one object for each distribution. Use <code><a href="https://rdrr.io/r/base/list.html" class="external-link">as.list()</a></code> to get the distributions individually.</li>
@@ -107,13 +113,17 @@
 <li>
 <code><a href="https://generics.r-lib.org/reference/generate.html" class="external-link">generate()</a></code> methods are called with a vector of <code>n</code> sizes in <code>times</code>, and must return a list of <code>n</code> vectors.</li>
 <li>
-<code>Ops</code> and <code>Math</code> methods for a family receive whole records, with any numeric operand as a vector paired with the distributions by position, and must return a record.</li>
+<code>Math</code> methods for a family receive and must return whole records.</li>
+<li>Arithmetic between distributions now uses S7 methods of the operators, such as <code>S7::method(`+`, list(class_foo, class_foo))</code> where <code>class_foo</code> is <code>S7::new_S3_class("dist_foo")</code>. They dispatch on both operands, so closed forms can be added for any pair of families. Methods receive whole records (or a numeric vector) paired by position, and return a distribution vector. S3 <code>Ops</code> methods for a family continue to work. See <code><a href="../reference/Ops.distribution.html">?Ops.distribution</a></code>.</li>
 <li>Families which wrap other distributions now store a <code>distribution</code> vector in their <code>dist</code> field, rather than a single <code>dist_*</code> object.</li>
 </ul></div>
 </div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
-<ul><li>
+<ul><li>Arithmetic with <code><a href="../reference/dist_sample.html">dist_sample()</a></code> as the left operand and a distribution of another family as the right operand no longer fails.</li>
+<li>
+<code>+x</code> now returns the distributions unchanged, rather than transforming them.</li>
+<li>
 <code><a href="../reference/hdr.html">hdr()</a></code> of distributions on the integers (or logicals) is now the smallest set of points with probability of at least <code>size</code>, rather than interpolated on a grid of <code>n</code> quantiles as for a continuous density. <code>hdr(dist_poisson(3))</code> is now [0, 6], where it was [0, 9.5] (and [0, 11.4] with <code>n = 1e4</code>). Multimodal distributions give several intervals, and transformations of counts (including non-monotonic ones) enumerate the points of their base.</li>
 <li>The <code><a href="../reference/skewness.html">skewness()</a></code> of <code><a href="../reference/dist_beta.html">dist_beta()</a></code> now uses the correct formula.</li>
 <li>

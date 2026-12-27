@@ -37,7 +37,7 @@ modeling heavy-tailed multivariate data and in robust statistics."><meta propert
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/broadcasting.html">Broadcasting rules</a>
     </li>
   </ul></li>
@@ -84,11 +84,15 @@ modeling heavy-tailed multivariate data and in robust statistics.</p>
 
 
 <dt id="arg-mu">mu<a class="anchor" aria-label="anchor" href="#arg-mu"></a></dt>
-<dd><p>A list of numeric vectors for the distribution location parameter.</p></dd>
+<dd><p>The location vector of each distribution: a vector for one
+distribution, or a matrix with one row (or a list with one vector) for
+each distribution.</p></dd>
 
 
 <dt id="arg-sigma">sigma<a class="anchor" aria-label="anchor" href="#arg-sigma"></a></dt>
-<dd><p>A list of matrices for the distribution scale matrix.</p></dd>
+<dd><p>The scale matrix of each distribution: a matrix for one
+distribution, or an n x k x k array (or a list of matrices) for n
+distributions.</p></dd>
 
 </dl></div>
     <div id="details">
