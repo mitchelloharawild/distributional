@@ -8,8 +8,12 @@
 #' statistics and describes the joint distribution of multiple correlated
 #' continuous random variables.
 #'
-#' @param mu A list of numeric vectors for the distribution's mean.
-#' @param sigma A list of matrices for the distribution's variance-covariance matrix.
+#' @param mu The mean vector of each distribution: a vector for one
+#'   distribution, or a matrix with one row (or a list with one vector) for
+#'   each distribution.
+#' @param sigma The variance-covariance matrix of each distribution: a matrix
+#'   for one distribution, or an n x k x k array (or a list of matrices) for n
+#'   distributions.
 #'
 #' @details
 #'
@@ -82,20 +86,21 @@
 #' quantile(dist, 0.7, kind = "marginal")
 #'
 #' @export
-dist_multivariate_normal <- function(mu = 0, sigma = list(diag(1))){
-  new_dist(mu = mu, sigma = sigma,
-           dimnames = colnames(sigma[[1]]), class = "dist_mvnorm")
+dist_multivariate_normal <- function(mu = 0, sigma = diag(1)){
+  mu <- as_param_array(mu, 1L, double(), ragged = "list")
+  sigma <- as_param_array(sigma, 2L, double(), ragged = "list")
+  if (is.list(mu) || is.list(sigma)) {
+    return(dist_by_shape(dist_multivariate_normal, mu = mu, sigma = sigma))
+  }
+  args <- vec_recycle_common(mu = mu, sigma = sigma)
+  vars <- inject(param_variates(!!!args))
+  new_dist(!!!lapply(args, unname), dimnames = vars, class = "dist_mvnorm")
 }
 
 #' @export
 format.dist_mvnorm <- function(x, digits = 2, ...){
-  sprintf("MVN[%i]", lengths(mv_field(x, "mu")))
-}
-
-# The list of `n` parameter vectors/matrices of a multivariate distribution.
-# `x[["mu"]]` unwraps a size 1 list field, so the field is read directly.
-mv_field <- function(x, name){
-  as.list(vctrs::field(x, name))
+  mu <- x[["mu"]]
+  sprintf("MVN[%i]", rep_len(ncol(mu), nrow(mu)))
 }
 
 # Rows of a recycled argument (`n` rows, or 1 row to be shared by all)
@@ -104,45 +109,35 @@ mv_arg_rows <- function(arg, n){
   lapply(if (nrow(arg) == 1L) rep_len(1L, n) else seq_len(n), function(i) arg[i, ])
 }
 
-# Stack vectors as the rows of a matrix. Distributions of different
-# dimensionality are padded with `NA` up to the largest dimension.
-mv_stack <- function(rows){
-  k <- max(lengths(rows), 0L)
-  out <- matrix(NA_real_, nrow = length(rows), ncol = k)
-  for (i in seq_along(rows)) out[i, seq_along(rows[[i]])] <- rows[[i]]
-  out
-}
-
 mv_support <- function(mu){
+  n <- nrow(mu)
+  k <- ncol(mu)
   new_support_region(
-    lapply(mu, function(m) {
-      matrix(numeric(), nrow = 0L, ncol = length(m),
-             dimnames = if (!is.null(names(m))) list(NULL, names(m)))
-    }),
-    lapply(mu, function(m) matrix(c(-Inf, Inf), nrow = 2L, ncol = length(m))),
-    rep(list(c(FALSE, FALSE)), length(mu))
+    rep_len(list(matrix(numeric(), nrow = 0L, ncol = k)), n),
+    rep_len(list(matrix(c(-Inf, Inf), nrow = 2L, ncol = k)), n),
+    rep_len(list(c(FALSE, FALSE)), n)
   )
 }
 
 #' @export
 density.dist_mvnorm <- function(x, at, ..., na.rm = FALSE){
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
-  at <- mv_arg_rows(at, length(mu))
-  vapply(seq_along(mu), function(i) {
-    mvtnorm::dmvnorm(at[[i]], mu[[i]], sigma[[i]])
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
+  at <- mv_arg_rows(at, nrow(mu))
+  vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::dmvnorm(at[[i]], mu[i, ], param_slice(sigma, i))
   }, numeric(1L))
 }
 
 #' @export
 log_density.dist_mvnorm <- function(x, at, ..., na.rm = FALSE){
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
-  at <- mv_arg_rows(at, length(mu))
-  vapply(seq_along(mu), function(i) {
-    mvtnorm::dmvnorm(at[[i]], mu[[i]], sigma[[i]], log = TRUE)
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
+  at <- mv_arg_rows(at, nrow(mu))
+  vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::dmvnorm(at[[i]], mu[i, ], param_slice(sigma, i), log = TRUE)
   }, numeric(1L))
 }
 
@@ -159,12 +154,12 @@ quantile.dist_mvnorm <- function(x, p, kind = c("marginal", "equicoordinate"),
     kind <- type
   }
   kind <- match.arg(kind)
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
-  n <- length(mu)
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
+  n <- nrow(mu)
   if (kind == "marginal") {
     return(stats::qnorm(
-      p, mean = mv_stack(mu), sd = sqrt(mv_stack(lapply(sigma, diag))), ...,
+      p, mean = mu, sd = sqrt(param_diag(sigma)), ...,
       lower.tail = tail == "lower"
     ))
   }
@@ -174,19 +169,19 @@ quantile.dist_mvnorm <- function(x, p, kind = c("marginal", "equicoordinate"),
   q <- vapply(seq_len(n), function(i) {
     if (is.na(p[i])) return(NA_real_)
     if (p[i] == 0) return(-Inf) else if (p[i] == 1) return(Inf)
-    mvtnorm::qmvnorm(p[i], mean = mu[[i]], sigma = sigma[[i]], ...)$quantile
+    mvtnorm::qmvnorm(p[i], mean = mu[i, ], sigma = param_slice(sigma, i), ...)$quantile
   }, numeric(1L))
-  mv_stack(lapply(seq_len(n), function(i) rep(q[i], length(mu[[i]]))))
+  matrix(q, n, ncol(mu))
 }
 
 #' @export
 cdf.dist_mvnorm <- function(x, q, ..., na.rm = FALSE, tail = "lower"){
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
-  q <- mv_arg_rows(q, length(mu))
-  p <- vapply(seq_along(mu), function(i) {
-    mvtnorm::pmvnorm(upper = as.numeric(q[[i]]), mean = mu[[i]], sigma = sigma[[i]], ...)[1]
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
+  q <- mv_arg_rows(q, nrow(mu))
+  p <- vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::pmvnorm(upper = as.numeric(q[[i]]), mean = mu[i, ], sigma = param_slice(sigma, i), ...)[1]
   }, numeric(1L))
   # The upper tail of a multivariate distribution is the complement 1 - F(q)
   if (tail == "lower") p else 1 - p
@@ -195,22 +190,22 @@ cdf.dist_mvnorm <- function(x, q, ..., na.rm = FALSE, tail = "lower"){
 #' @export
 generate.dist_mvnorm <- function(x, times, ..., na.rm = FALSE){
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
-  times <- rep_len(times, length(mu))
-  lapply(seq_along(mu), function(i) {
-    mvtnorm::rmvnorm(times[i], mu[[i]], sigma[[i]], ...)
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
+  times <- rep_len(times, nrow(mu))
+  lapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::rmvnorm(times[i], mu[i, ], param_slice(sigma, i), ...)
   })
 }
 
 #' @export
 support.dist_mvnorm <- function(x, ...) {
-  mv_support(mv_field(x, "mu"))
+  mv_support(x[["mu"]])
 }
 
 #' @export
 mean.dist_mvnorm <- function(x, ...){
-  mv_stack(mv_field(x, "mu"))
+  x[["mu"]]
 }
 
 #' @export
@@ -218,15 +213,16 @@ median.dist_mvnorm <- mean.dist_mvnorm
 
 #' @export
 covariance.dist_mvnorm <- function(x, ...){
-  lapply(mv_field(x, "sigma"), unclass)
+  sigma <- x[["sigma"]]
+  lapply(seq_len(nrow(sigma)), param_slice, x = sigma)
 }
 
 #' @export
 variance.dist_mvnorm <- function(x, ...){
-  mv_stack(lapply(mv_field(x, "sigma"), diag))
+  param_diag(x[["sigma"]])
 }
 
 #' @export
 dim.dist_mvnorm <- function(x){
-  length(mv_field(x, "mu")[[1L]])
+  ncol(x[["mu"]])
 }

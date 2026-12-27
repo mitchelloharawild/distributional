@@ -8,8 +8,12 @@
 #' modeling heavy-tailed multivariate data and in robust statistics.
 #'
 #' @param df A numeric vector of degrees of freedom (must be positive).
-#' @param mu A list of numeric vectors for the distribution location parameter.
-#' @param sigma A list of matrices for the distribution scale matrix.
+#' @param mu The location vector of each distribution: a vector for one
+#'   distribution, or a matrix with one row (or a list with one vector) for
+#'   each distribution.
+#' @param sigma The scale matrix of each distribution: a matrix for one
+#'   distribution, or an n x k x k array (or a list of matrices) for n
+#'   distributions.
 #'
 #' @details
 #'
@@ -113,25 +117,25 @@
 #' @name dist_multivariate_t
 #' @export
 dist_multivariate_t <- function(df = 1, mu = 0, sigma = diag(1)) {
-  df <- vec_cast(df, double())
+  df <- as_param_array(df, 0L, double())
   if (any(df <= 0, na.rm = TRUE)) {
     abort("Degrees of freedom must be positive.")
   }
-  
-  new_dist(
-    df = df,
-    mu = mu,
-    sigma = sigma,
-    dimnames = colnames(sigma[[1]]),
-    class = "dist_mvt"
-  )
+  mu <- as_param_array(mu, 1L, double(), ragged = "list")
+  sigma <- as_param_array(sigma, 2L, double(), ragged = "list")
+  if (is.list(mu) || is.list(sigma)) {
+    return(dist_by_shape(dist_multivariate_t, df = df, mu = mu, sigma = sigma))
+  }
+  args <- vec_recycle_common(df = df, mu = mu, sigma = sigma)
+  vars <- inject(param_variates(!!!args[-1L]))
+  new_dist(!!!lapply(args, unname), dimnames = vars, class = "dist_mvt")
 }
 
 #' @export
 format.dist_mvt <- function(x, digits = 2, ...) {
   sprintf(
     "MVT[%i](%s)",
-    lengths(mv_field(x, "mu")),
+    rep_len(ncol(x[["mu"]]), nrow(x[["mu"]])),
     format(x[["df"]], digits = digits, ...)
   )
 }
@@ -139,24 +143,24 @@ format.dist_mvt <- function(x, digits = 2, ...) {
 #' @export
 density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  at <- mv_arg_rows(at, length(mu))
-  vapply(seq_along(mu), function(i) {
-    mvtnorm::dmvt(at[[i]], delta = mu[[i]], sigma = sigma[[i]], df = df[i], log = FALSE, ...)
+  at <- mv_arg_rows(at, nrow(mu))
+  vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::dmvt(at[[i]], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = FALSE, ...)
   }, numeric(1L))
 }
 
 #' @export
 log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  at <- mv_arg_rows(at, length(mu))
-  vapply(seq_along(mu), function(i) {
-    mvtnorm::dmvt(at[[i]], delta = mu[[i]], sigma = sigma[[i]], df = df[i], log = TRUE, ...)
+  at <- mv_arg_rows(at, nrow(mu))
+  vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::dmvt(at[[i]], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = TRUE, ...)
   }, numeric(1L))
 }
 
@@ -164,13 +168,13 @@ log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
 quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
                                ..., na.rm = FALSE, tail = "lower") {
   kind <- match.arg(kind)
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  n <- length(mu)
+  n <- nrow(mu)
   if (kind == "marginal") {
-    scale <- sqrt(mv_stack(lapply(sigma, diag)))
-    return(stats::qt(p, df = df, lower.tail = tail == "lower") * scale + mv_stack(mu))
+    scale <- sqrt(param_diag(sigma))
+    return(stats::qt(p, df = df, lower.tail = tail == "lower") * scale + mu)
   }
   require_package("mvtnorm")
   if (tail == "upper") p <- 1 - p
@@ -178,20 +182,20 @@ quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
   q <- vapply(seq_len(n), function(i) {
     if (is.na(p[i])) return(NA_real_)
     if (p[i] == 0) return(-Inf) else if (p[i] == 1) return(Inf)
-    mvtnorm::qmvt(p[i], delta = mu[[i]], sigma = sigma[[i]], df = df[i], ...)$quantile
+    mvtnorm::qmvt(p[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)$quantile
   }, numeric(1L))
-  mv_stack(lapply(seq_len(n), function(i) rep(q[i], length(mu[[i]]))))
+  matrix(q, n, ncol(mu))
 }
 
 #' @export
 cdf.dist_mvt <- function(x, q, ..., na.rm = FALSE, tail = "lower") {
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  q <- mv_arg_rows(q, length(mu))
-  p <- vapply(seq_along(mu), function(i) {
-    mvtnorm::pmvt(upper = as.numeric(q[[i]]), delta = mu[[i]], sigma = sigma[[i]], df = df[i], ...)[1]
+  q <- mv_arg_rows(q, nrow(mu))
+  p <- vapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::pmvt(upper = as.numeric(q[[i]]), delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)[1]
   }, numeric(1L))
   # The upper tail of a multivariate distribution is the complement 1 - F(q)
   if (tail == "lower") p else 1 - p
@@ -200,23 +204,23 @@ cdf.dist_mvt <- function(x, q, ..., na.rm = FALSE, tail = "lower") {
 #' @export
 generate.dist_mvt <- function(x, times, ..., na.rm = FALSE) {
   require_package("mvtnorm")
-  mu <- mv_field(x, "mu")
-  sigma <- mv_field(x, "sigma")
+  mu <- x[["mu"]]
+  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  times <- rep_len(times, length(mu))
-  lapply(seq_along(mu), function(i) {
-    mvtnorm::rmvt(times[i], delta = mu[[i]], sigma = sigma[[i]], df = df[i], ...)
+  times <- rep_len(times, nrow(mu))
+  lapply(seq_len(nrow(mu)), function(i) {
+    mvtnorm::rmvt(times[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)
   })
 }
 
 #' @export
 support.dist_mvt <- function(x, ...) {
-  mv_support(mv_field(x, "mu"))
+  mv_support(x[["mu"]])
 }
 
 #' @export
 mean.dist_mvt <- function(x, ...) {
-  out <- mv_stack(mv_field(x, "mu"))
+  out <- x[["mu"]]
   undefined <- x[["df"]] <= 1
   if (any(undefined, na.rm = TRUE)) {
     warning("Mean is undefined for df <= 1")
@@ -227,7 +231,7 @@ mean.dist_mvt <- function(x, ...) {
 
 #' @export
 median.dist_mvt <- function(x, ...) {
-  mv_stack(mv_field(x, "mu"))
+  x[["mu"]]
 }
 
 #' @export
@@ -236,8 +240,9 @@ covariance.dist_mvt <- function(x, ...) {
   if (any(df <= 2, na.rm = TRUE)) {
     warning("Covariance is undefined for df <= 2")
   }
+  sigma <- x[["sigma"]]
   lapply(seq_along(df), function(i) {
-    sigma <- unclass(mv_field(x, "sigma")[[i]])
+    sigma <- param_slice(sigma, i)
     if (is.na(df[i]) || df[i] <= 2) sigma[] <- NA_real_ else sigma <- df[i] / (df[i] - 2) * sigma
     sigma
   })
@@ -245,10 +250,15 @@ covariance.dist_mvt <- function(x, ...) {
 
 #' @export
 variance.dist_mvt <- function(x, ...) {
-  mv_stack(lapply(covariance(x, ...), diag))
+  df <- x[["df"]]
+  if (any(df <= 2, na.rm = TRUE)) {
+    warning("Covariance is undefined for df <= 2")
+  }
+  scale <- ifelse(is.na(df) | df <= 2, NA_real_, df / (df - 2))
+  param_diag(x[["sigma"]]) * scale
 }
 
 #' @export
 dim.dist_mvt <- function(x) {
-  length(mv_field(x, "mu")[[1L]])
+  ncol(x[["mu"]])
 }

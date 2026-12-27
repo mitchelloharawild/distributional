@@ -214,3 +214,7 @@ kurtosis.dist_chisq <- function(x, ...) {
   d <- df + 2 * ncp
   12 / d * ((df + 4 * ncp) / d)
 }
+
+S7::method(`+`, list(class_dist_chisq, class_dist_chisq)) <- function(e1, e2) {
+  dist_chisq(e1$df + e2$df, e1$ncp + e2$ncp)
+}

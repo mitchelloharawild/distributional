@@ -34,7 +34,7 @@ test_that("parameters() keeps the parameter names of named variates", {
   variates(dist) <- "y"
   expect_identical(names(parameters(dist)), "l")
 
-  dist <- dist_multivariate_normal(list(c(0, 0)))
+  dist <- dist_multivariate_normal(list(c(0, 0)), diag(2))
   variates(dist) <- c("a", "b")
   expect_identical(names(parameters(dist)), c("mu", "sigma"))
 })
@@ -275,6 +275,18 @@ test_that("same-family slots are merged, even when not adjacent", {
   m <- function(a) dist_mixture(dist_normal(a), dist_normal(a + 1), weights = c(0.5, 0.5))
   nm <- c(first = m(0), second = m(10))
   expect_equal(mean(nm), c(0.5, 10.5))
+})
+
+test_that("slots with array fields of different shapes are kept apart", {
+  a <- new_dist(mu = matrix(c(1, 2), 1), class = "dist_test")
+  b <- new_dist(mu = matrix(c(1, 2, 3), 1), class = "dist_test")
+  x <- c(a, b, a, b)
+  expect_length(x, 4L)
+  expect_length(x@x, 2L)
+  expect_identical(dim(vctrs::field(x@x[[1L]], "mu")), c(2L, 2L))
+  expect_identical(dim(vctrs::field(x@x[[2L]], "mu")), c(2L, 3L))
+  expect_identical(vctrs::field(x[3]@x[[1L]], "mu"), matrix(c(1, 2), 1))
+  expect_identical(vctrs::field(x[4]@x[[1L]], "mu"), matrix(c(1, 2, 3), 1))
 })
 
 test_that("all.equal() compares distributions by family and parameters", {

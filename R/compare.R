@@ -43,6 +43,29 @@
 #' probability 0, and `NA` gives a missing result. Distributions other than
 #' Bernoulli (or [dist_degenerate()] at 0 or 1) are an error.
 #'
+#' **Arithmetic.** Arithmetic between two distributions assumes that they are
+#' independent, and uses a closed form where one is known. Otherwise sums and
+#' differences give a [dist_convolved()], and other operations are an error
+#' (unless both are transformations of the same distribution). Arithmetic with a
+#' number gives the same family where possible (such as for [dist_normal()]) or
+#' a [dist_transformed()]. Other values (such as `TRUE`) are treated as
+#' [dist_degenerate()] distributions, which act as constants. Missing values
+#' give missing distributions.
+#'
+#' Closed forms are S7 methods of the operator, for the S3 classes of both
+#' operands. They are given the parameters of the paired distributions as
+#' vectors, and return a vector of distributions:
+#'
+#' ```r
+#' class_foo <- S7::new_S3_class("dist_foo")
+#' S7::method(`+`, list(class_foo, class_foo)) <- function(e1, e2) {
+#'   dist_foo(e1$mu + e2$mu)
+#' }
+#' ```
+#'
+#' Subtraction uses the methods for `+` and multiplication by -1, unless it has
+#' its own method.
+#'
 #' **Equality.** `x == y` is `TRUE` when `x` and `y` are the same family with
 #' the same parameters, and gives a logical vector. A number on either side is
 #' treated as a [dist_degenerate()] point mass, so `dist_degenerate(1) == 1` is
@@ -96,7 +119,8 @@
 Ops.distribution <- function(e1, e2) {
   if (missing(e2)) {
     if (.Generic == "!") return(new_bernoulli(1 - bernoulli_prob(e1, "!")))
-    return(NextMethod())
+    # Unary `+` and `-`
+    return(if (.Generic == "-") e1 * -1 else e1)
   }
   switch(
     .Generic,
@@ -109,6 +133,8 @@ Ops.distribution <- function(e1, e2) {
     `&` = ,
     `|` = dist_logic(e1, e2, .Generic),
     {
+      args <- arith_operands(e1, e2)
+      if (!is.null(args)) return(do.call(.Generic, args))
       # vecvec's binary arithmetic gives a new vector, without the variate
       # names of the operands, so the result takes the names of the first
       # distribution operand that has them (as before vecvec)
@@ -332,6 +358,9 @@ record_equal <- function(a, b) {
       dist_equal(fa, fb)
     } else if (vctrs::vec_is_list(fa)) {
       as.logical(unlist(.mapply(object_equal, list(fa, fb), NULL)))
+    } else if (!identical(dim(fa)[-1L], dim(fb)[-1L])) {
+      # Array parameters of different shapes (such as numbers of variates)
+      rep_len(FALSE, vctrs::vec_size(a))
     } else {
       vctrs::vec_equal(fa, fb)
     }

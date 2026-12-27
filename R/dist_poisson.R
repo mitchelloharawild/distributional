@@ -160,3 +160,7 @@ skewness.dist_poisson <- function(x, ...) 1 / sqrt(x[["l"]])
 
 #' @export
 kurtosis.dist_poisson <- function(x, ...) 1 / x[["l"]]
+
+S7::method(`+`, list(class_dist_poisson, class_dist_poisson)) <- function(e1, e2) {
+  dist_poisson(e1$l + e2$l)
+}

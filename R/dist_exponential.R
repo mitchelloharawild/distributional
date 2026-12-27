@@ -138,3 +138,14 @@ skewness.dist_exponential <- function(x, ...) rep_len(2, vctrs::vec_size(x))
 
 #' @export
 kurtosis.dist_exponential <- function(x, ...) rep_len(6, vctrs::vec_size(x))
+
+S7::method(`+`, list(class_dist_exponential, class_dist_exponential)) <- function(e1, e2) {
+  same <- near(e1$rate, e2$rate, 1e-12) %|% FALSE
+  out <- dist_gamma(2, e1$rate[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}

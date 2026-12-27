@@ -156,3 +156,34 @@ skewness.dist_gamma <- function(x, ...) 2 / sqrt(x[["shape"]])
 
 #' @export
 kurtosis.dist_gamma <- function(x, ...) 6 / x[["shape"]]
+
+S7::method(`+`, list(class_dist_gamma, class_dist_gamma)) <- function(e1, e2) {
+  same <- near(e1$rate, e2$rate, 1e-12) %|% FALSE
+  out <- dist_gamma(e1$shape[same] + e2$shape[same], e1$rate[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}
+S7::method(`+`, list(class_dist_gamma, class_dist_exponential)) <- function(e1, e2) {
+  same <- near(e1$rate, e2$rate, 1e-12) %|% FALSE
+  out <- dist_gamma(e1$shape[same] + 1, e2$rate[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}
+S7::method(`+`, list(class_dist_exponential, class_dist_gamma)) <- function(e1, e2) {
+  same <- near(e1$rate, e2$rate, 1e-12) %|% FALSE
+  out <- dist_gamma(e2$shape[same] + 1, e1$rate[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}
