@@ -149,6 +149,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `hdr()` of symmetric distributions which are less dense in the centre, such as
+  `dist_beta(0.5, 0.5)`, no longer gives the central (least dense) interval.
 * `hdr()` no longer errors for distributions with undefined skewness (such as
   `dist_f(2, 4)`), point masses (such as `dist_degenerate()`) and missing
   distributions. The region of a point mass is its point.

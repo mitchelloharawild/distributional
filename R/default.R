@@ -301,13 +301,22 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
   # Use exact quantiles for symmetric distributions. `has_symmetry()` is `NA` if
   # the skewness is undefined (such as for a point mass, or heavy tails).
   if (isTRUE(has_symmetry(x))) {
-    return(
-      new_hdr(
-        lower = list(quantile(x, (100 - size)/200)),
-        upper = list(quantile(x, (100 + size)/200)),
-        size = size
-      )
+    lower <- quantile(x, (100 - size)/200)
+    # The central interval isn't the most dense if the centre is less dense than
+    # its limits (such as for a U-shaped `dist_beta(0.5, 0.5)`)
+    dens <- tryCatch(
+      c(density(x, lower), density(x, quantile(x, 0.5))),
+      error = function(e) NA_real_
     )
+    if (!isTRUE(dens[1L] > dens[2L] * (1 + 1e-8))) {
+      return(
+        new_hdr(
+          lower = list(lower),
+          upper = list(quantile(x, (100 + size)/200)),
+          size = size
+        )
+      )
+    }
   }
 
   # `x` is a single raw distribution, whose methods only take arguments paired

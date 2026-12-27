@@ -168,3 +168,18 @@ test_that("hdr() with several sizes", {
     )
   }
 })
+
+test_that("hdr() of symmetric distributions which are least dense in the centre", {
+  bounds <- function(x, size) {
+    h <- hdr(x, size)
+    cbind(vctrs::field(h, "lower")[[1]], vctrs::field(h, "upper")[[1]])
+  }
+
+  # U-shaped, so the densest half is the outer quarter of each side
+  q <- stats::qbeta(c(0.25, 0.75), 0.5, 0.5)
+  expect_equal(bounds(dist_beta(0.5, 0.5), 50), rbind(c(0, q[1]), c(q[2], 1)), tolerance = 1e-3)
+
+  # Distributions which are densest (or as dense) in the centre are unchanged
+  expect_equal(bounds(dist_beta(2, 2), 50), t(stats::qbeta(c(0.25, 0.75), 2, 2)))
+  expect_equal(bounds(dist_uniform(0, 1), 50), cbind(0.25, 0.75))
+})
