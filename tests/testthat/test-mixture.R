@@ -356,3 +356,15 @@ test_that("Multivariate mixtures in one vector", {
   expect_equal(vapply(g, ncol, integer(1)), c(2L, 2L))
   expect_equal(format(field(support(x), "lim")[[1]]), format(matrix(c(-Inf, Inf), 2, 2)))
 })
+
+test_that("quantiles of a mixture of discrete distributions are exact", {
+  dist <- dist_mixture(dist_poisson(2), dist_binomial(20, 0.5), weights = c(0.4, 0.6))
+  p <- c(0, 0.05, 0.3, 0.5, 0.77, 0.95, 0.999)
+  Fx <- cdf(dist, 0:40)[[1]]
+  expected <- vapply(p, function(p) (0:40)[Fx >= p][1], numeric(1L))
+  expect_identical(quantile(dist, p)[[1]], expected)
+  expect_identical(quantile(dist, 1 - p[-1], tail = "upper")[[1]], expected[-1])
+
+  # The quantile function inverts the cdf at its steps
+  expect_identical(quantile(dist, Fx[1:12])[[1]], as.numeric(0:11))
+})
