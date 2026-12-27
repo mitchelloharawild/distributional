@@ -158,3 +158,13 @@ test_that("hdr() of distributions with undefined skewness", {
   expect_equal(field(h, "lower")[[1]], 0, tolerance = 1e-3)
   expect_equal(field(h, "upper")[[1]], qf(0.95, 2, 4), tolerance = 1e-2)
 })
+
+test_that("hdr() with several sizes", {
+  # Symmetric, continuous, discrete, and a mix of families
+  for (d in list(dist_normal(1:2), dist_gamma(c(2, 5), 1), dist_poisson(c(2, 5)), c(dist_normal(), dist_poisson(3)))) {
+    expect_equal(
+      hdr(d, c(50, 80)),
+      lapply(1:2, function(i) c(hdr(d[i], 50), hdr(d[i], 80)))
+    )
+  }
+})

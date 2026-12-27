@@ -280,7 +280,7 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
   # (ported) family with more than one element sharing the call. See
   # `_dev/vecvec.md` section 3.4.
   if (vctrs::vec_size(x) != 1L) {
-    return(per_dist(x, hdr, size = size, n = n, ..., .combine = bind_c))
+    return(per_dist(x, hdr, size, n = n, ..., .combine = bind_c))
   }
   # The quantiles and densities below are for one variate
   if (dist_is_multivariate(x)) {
