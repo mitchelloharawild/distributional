@@ -219,7 +219,7 @@ mean.dist_default <- function(x, ...){
       error = function(e) NA_real_
     )
   } else {
-    out <- lattice_moments(x, list(lattice_points(x)))$mean
+    out <- lattice_moments(x, x_sup)$mean
     if (!is.na(out)) return(out)
     mean(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
@@ -251,7 +251,7 @@ covariance.dist_default <- function(x, ...){
       error = function(e) NA_real_
     ) - mean(x)^2
   } else {
-    out <- lattice_moments(x, list(lattice_points(x)))$variance
+    out <- lattice_moments(x, x_sup)$variance
     if (!is.na(out)) return(out)
     stats::var(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
@@ -412,23 +412,68 @@ lattice_points.dist_transformed <- function(x, max_points = 1e6, ...) {
   sort(unique(pts))
 }
 
-# The mean and variance of distributions on the integers, summed over the masses
-# at their `points` (a list with the points of each distribution). These are `NA`
-# for distributions whose points are unknown (`NULL`) or miss some of the mass.
-lattice_moments <- function(x, points) {
+# The mean and variance of distributions `x` on the integers with support `sup`,
+# summed over their point masses. These are `NA` for distributions whose masses
+# within `max_points` don't sum to `total` (their known total mass), and the
+# variance is also `NA` if its sum hasn't converged by then (as for heavy tails).
+#
+# The points are added in blocks either side of `start`, which should be amongst
+# the likely values, until a block twice as wide as all those before it adds
+# nothing to the moments. This never uses tail quantiles, since these may be
+# slow, or never return, for families which find them by stepping through their
+# c.d.f. (such as those of `actuar`).
+lattice_moments <- function(x, sup, start = stats::median(x), total = 1, max_points = 3e5) {
   n <- vctrs::vec_size(x)
-  id <- factor(rep(seq_len(n), lengths(points)), levels = seq_len(n))
-  k <- as.double(unlist(points))
-  out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n))
-  if (!length(k)) return(out)
-  mass <- point_mass(vctrs::vec_slice(x, as.integer(id)), k)
-  sum_by_dist <- function(v) vapply(split(v, id), sum, numeric(1L), USE.NAMES = FALSE)
+  lim <- vapply(field(sup, "lim"), as.double, numeric(2L))
+  # Missing limits are unknown, rather than bounds
+  lwr <- ifelse(is.na(lim[1L, ]), -Inf, ceiling(lim[1L, ] - 1e-7))
+  upr <- ifelse(is.na(lim[2L, ]), Inf, floor(lim[2L, ] + 1e-7))
+  # Quantiles found numerically (such as of mixtures) may not be integers
+  start <- pmin(pmax(round(start), lwr), upr)
+  total <- vctrs::vec_recycle(total, n)
 
-  ok <- which(abs(sum_by_dist(mass) - 1) < 1e-8)
-  mean <- sum_by_dist(mass * k)
-  out$mean[ok] <- mean[ok]
-  out$variance[ok] <- sum_by_dist(mass * (k - mean[id])^2)[ok]
-  out
+  # The sums over the points of their mass multiplied by 1, d, and d^2, where `d`
+  # is the distance from `start` (rather than 0, to avoid cancellation)
+  sums <- matrix(0, n, 3L)
+  change <- rep_len(Inf, n)
+  todo <- which(is.finite(start) & is.finite(total))
+  inner <- 0
+  outer <- 32
+  while (length(todo) && outer <= max_points) {
+    # The points of the block are `inner` to `outer - 1` from `start`
+    l_from <- pmax(start[todo] - outer + 1, lwr[todo])
+    l_size <- pmax(start[todo] - max(inner, 1) - l_from + 1, 0)
+    r_from <- start[todo] + inner
+    r_size <- pmax(pmin(start[todo] + outer - 1, upr[todo]) - r_from + 1, 0)
+
+    block <- matrix(0, length(todo), 3L)
+    # Limit how many points are held in memory at once
+    chunk <- cumsum(l_size + r_size) %/% max_points
+    for (i in split(seq_along(todo), chunk)) {
+      id <- rep(c(i, i), c(l_size[i], r_size[i]))
+      if (!length(id)) next
+      k <- sequence(c(l_size[i], r_size[i]), c(l_from[i], r_from[i]))
+      d <- k - start[todo[id]]
+      mass <- point_mass(vctrs::vec_slice(x, todo[id]), k)
+      add <- rowsum(cbind(mass, mass * d, mass * d^2), id)
+      block[as.integer(rownames(add)), ] <- add
+    }
+    sums[todo, ] <- sums[todo, ] + block
+    change[todo] <- block[, 3L] / sums[todo, 3L]
+
+    exhausted <- l_from <= lwr[todo] & r_from + r_size > upr[todo]
+    change[todo[exhausted]] <- 0
+    complete <- abs(sums[todo, 1L] - total[todo]) < 1e-12 & change[todo] < 1e-12
+    todo <- todo[!(exhausted | complete %in% TRUE)]
+    inner <- outer
+    outer <- outer * 2
+  }
+
+  ok <- (abs(sums[, 1L] - total) < 1e-8 & sums[, 1L] > 0) %in% TRUE
+  mu <- ifelse(ok, sums[, 2L] / sums[, 1L], NA_real_)
+  # The variance is within around 1% if the last block was less than that
+  s2 <- ifelse(ok & change < 1e-2, sums[, 3L] / sums[, 1L] - mu^2, NA_real_)
+  list(mean = start + mu, variance = s2)
 }
 
 #' @export

@@ -253,3 +253,43 @@ test_that("Moments of truncated discrete distributions are exact", {
   p <- dpois(1:4, 3) / sum(dpois(1:4, 3))
   expect_equal(mean(x)[1], sum(1:4 * p))
 })
+
+test_that("Moments of truncated discrete distributions with long tails (#175)", {
+  exact <- function(density, k, ...) {
+    p <- density(k, ...)
+    mu <- sum(k * p) / sum(p)
+    c(mu, sum((k - mu)^2 * p) / sum(p))
+  }
+  moments <- function(x) c(mean(x), variance(x))
+
+  # Far from both 0 and the bounds
+  x <- dist_truncated(dist_poisson(1e6), lower = 0)
+  expect_equal(moments(x), c(1e6, 1e6), tolerance = 1e-9)
+
+  # Bounds far into either tail
+  x <- dist_truncated(dist_poisson(3), lower = 30)
+  expect_equal(moments(x), exact(dpois, 30:100, 3), tolerance = 1e-9)
+  x <- dist_truncated(dist_poisson(100), upper = 10)
+  expect_equal(moments(x), exact(dpois, 0:10, 100), tolerance = 1e-9)
+
+  # Most of the variance is from an unlikely tail
+  x <- dist_truncated(dist_negative_binomial(1e-6, 0.01), lower = 0)
+  expect_equal(moments(x), exact(dnbinom, 0:1e4, 1e-6, 0.01), tolerance = 1e-9)
+
+  skip_if_not_installed("actuar", "2.0.0")
+  for (lower in c(2, 100, 600)) {
+    x <- dist_truncated(dist_logarithmic(0.95), lower = lower)
+    expect_equal(
+      moments(x), exact(actuar::dlogarithmic, lower:5000, 0.95),
+      tolerance = 1e-9
+    )
+  }
+  # The example of #175, which was 105.9721
+  expect_equal(variance(dist_truncated(dist_logarithmic(0.95), lower = 2)), 107.4384975)
+
+  # The 95% most likely points of a decreasing mass
+  x <- dist_truncated(dist_logarithmic(0.95), lower = 100)
+  p <- actuar::dlogarithmic(100:5000, 0.95)
+  upper <- 99 + which(cumsum(p) >= 0.95 * sum(p))[1]
+  expect_equal(unlist(vctrs::field(hdr(x), "upper")), upper)
+})

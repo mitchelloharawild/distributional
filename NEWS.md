@@ -150,7 +150,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   `dist_truncated(dist_poisson(3), 1)`), and of other discrete distributions
   without their own methods, are now summed over the probability masses rather
   than approximated from 1000 quantiles. This is also much faster for vectors of
-  truncated distributions (#175).
+  truncated distributions. The approximation is still used when the sum doesn't
+  converge within a few hundred thousand points, as for the variance of very
+  heavy tailed distributions (#175).
 * `quantile()` of `dist_logarithmic()` no longer runs forever for very small
   upper tail probabilities, such as
   `quantile(dist_logarithmic(0.95), 1e-15, tail = "upper")`. This also fixes

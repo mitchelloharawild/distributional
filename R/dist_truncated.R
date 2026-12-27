@@ -319,31 +319,24 @@ covariance.dist_truncated <- function(x, ...) {
 #' @export
 variance.dist_truncated <- covariance.dist_truncated
 
-# `lattice_moments()` of truncated distributions on the integers, finding the
-# points of every distribution together
-truncated_lattice_moments <- function(x, max_points = 1e6) {
-  limit <- function(p, tail) {
-    out <- as.double(suppressWarnings(quantile(x, p, tail = tail)))
-    inf <- which(is.infinite(out))
-    if (length(inf)) {
-      # An unbounded tail is cut where its probability is negligible
-      out[inf] <- as.double(suppressWarnings(quantile(vec_slice(x, inf), 1e-15, tail = tail)))
-    }
-    out
+# `lattice_moments()` of truncated distributions on the integers. The masses of
+# the base distribution are summed within the bounds, so that the c.d.f. at the
+# bounds is only needed once per distribution.
+truncated_lattice_moments <- function(x) {
+  dist <- x[["dist"]]
+  lattice <- rep_len(TRUE, vec_size(x))
+  # Use whichever tail has the precision to describe the mass in the bounds
+  p_lwr <- cdf_truncated_lower(x, lattice)
+  p_upr <- dist_paired(cdf, dist, q = x[["upper"]])
+  mid <- p_lwr + (p_upr - p_lwr) / 2
+  start <- suppressWarnings(dist_paired(quantile, dist, p = mid))
+  total <- p_upr - p_lwr
+  i <- which(p_lwr > 0.5)
+  if (length(i)) {
+    S_lwr <- cdf_truncated_lower(vec_slice(x, i), lattice[i], tail = "upper")
+    S_upr <- dist_paired(cdf, dist[i], q = x[["upper"]][i], tail = "upper")
+    total[i] <- S_lwr - S_upr
+    start[i] <- suppressWarnings(dist_paired(quantile, dist[i], p = S_upr + total[i] / 2, tail = "upper"))
   }
-  from <- limit(0, "lower")
-  to <- limit(0, "upper")
-  size <- to - from + 1
-  size[!is.finite(size) | size > max_points] <- 0
-
-  # Limit how many points are held in memory at once
-  chunk <- cumsum(size) %/% max_points
-  res <- lapply(split(vec_seq_along(x), chunk), function(i) {
-    points <- .mapply(function(from, size) from + seq_len(size) - 1, list(from[i], size[i]), NULL)
-    lattice_moments(vec_slice(x, i), points)
-  })
-  list(
-    mean = unlist(lapply(res, `[[`, "mean"), use.names = FALSE),
-    variance = unlist(lapply(res, `[[`, "variance"), use.names = FALSE)
-  )
+  lattice_moments(dist, support(x), start, total)
 }
