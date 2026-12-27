@@ -143,6 +143,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `cdf()` and equicoordinate `quantile()` of `dist_multivariate_t()` with a
+  non-zero `mu` are now those of the distribution given by `density()` and
+  `generate()`, rather than of a noncentral t distribution.
 * `likelihood()` and `log_likelihood()` of multivariate distributions now use
   each row of a sample as a draw, rather than each value. This previously gave
   an error, or a likelihood of 0 for `dist_multinomial()`. A sample which isn't

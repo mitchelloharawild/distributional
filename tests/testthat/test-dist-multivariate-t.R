@@ -33,7 +33,7 @@ test_that("Multivariate t distribution", {
   # quantiles - equicoordinate
   expect_equivalent(
     quantile(dist, 0.1, kind = "equicoordinate"),
-    rep(mvtnorm::qmvt(0.1, delta = mu, sigma = sigma, df = df)$quantile, 2),
+    rep(mvtnorm::qmvt(0.1, delta = mu, sigma = sigma, df = df, type = "shifted")$quantile, 2),
     tolerance = 1e-3
   )
 
@@ -50,12 +50,12 @@ test_that("Multivariate t distribution", {
   # cdf
   expect_equivalent(
     cdf(dist, cbind(1, 2)),
-    as.numeric(mvtnorm::pmvt(upper = c(1, 2), delta = mu, sigma = sigma, df = df)),
+    as.numeric(mvtnorm::pmvt(upper = c(1, 2), delta = mu, sigma = sigma, df = df, type = "shifted")),
     tolerance = 1e-3
   )
   expect_equivalent(
     cdf(dist, cbind(-3, 4)),
-    as.numeric(mvtnorm::pmvt(upper = c(-3, 4), delta = mu, sigma = sigma, df = df)),
+    as.numeric(mvtnorm::pmvt(upper = c(-3, 4), delta = mu, sigma = sigma, df = df, type = "shifted")),
     tolerance = 1e-3
   )
 })
@@ -226,4 +226,23 @@ test_that("dist_multivariate_t() takes parameters as arrays or lists", {
   expect_error(dist_multivariate_t(-1, c(1, 2), diag(2)), "positive")
   # Missing distributions
   expect_identical(is.na(dist_multivariate_t(3, list(c(1, 2), NA), diag(2))), c(FALSE, TRUE))
+})
+
+test_that("cdf() and quantile() of the multivariate t agree with its density()", {
+  skip_if_not_installed("mvtnorm")
+  # Uncorrelated variates are each below `mu` with probability 1/4 together
+  dist <- dist_multivariate_t(3, mu = list(c(3, -1)), sigma = list(diag(2)))
+  expect_equal(cdf(dist, cbind(3, -1)), 0.25, tolerance = 1e-3)
+  # The marginal distributions are univariate t distributions
+  expect_equal(cdf(dist, cbind(2, Inf)), stats::pt(-1, 3), tolerance = 1e-3)
+
+  # `cdf()` integrates the density
+  f <- function(x, y) density(dist, cbind(x, y))
+  p <- stats::integrate(Vectorize(function(y) {
+    stats::integrate(Vectorize(function(x) f(x, y)), -Inf, 2, rel.tol = 1e-3)$value
+  }), -Inf, -2, rel.tol = 1e-3)$value
+  expect_equal(cdf(dist, cbind(2, -2)), p, tolerance = 5e-3)
+
+  q <- quantile(dist, 0.6, kind = "equicoordinate")
+  expect_equal(cdf(dist, q), 0.6, tolerance = 5e-3)
 })

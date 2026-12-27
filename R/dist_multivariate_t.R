@@ -164,6 +164,8 @@ log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
   }, numeric(1L))
 }
 
+# `density()` and `generate()` have location `mu`, which is `type = "shifted"` for
+# the probabilities and quantiles of mvtnorm (the default is a noncentral t)
 #' @export
 quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
                                ..., na.rm = FALSE, tail = "lower") {
@@ -182,7 +184,7 @@ quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
   q <- vapply(seq_len(n), function(i) {
     if (is.na(p[i])) return(NA_real_)
     if (p[i] == 0) return(-Inf) else if (p[i] == 1) return(Inf)
-    mvtnorm::qmvt(p[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)$quantile
+    mvtnorm::qmvt(p[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], type = "shifted", ...)$quantile
   }, numeric(1L))
   matrix(q, n, ncol(mu))
 }
@@ -195,7 +197,7 @@ cdf.dist_mvt <- function(x, q, ..., na.rm = FALSE, tail = "lower") {
   df <- x[["df"]]
   q <- mv_arg_rows(q, nrow(mu))
   p <- vapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::pmvt(upper = as.numeric(q[[i]]), delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)[1]
+    mvtnorm::pmvt(upper = as.numeric(q[[i]]), delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], type = "shifted", ...)[1]
   }, numeric(1L))
   # The upper tail of a multivariate distribution is the complement 1 - F(q)
   if (tail == "lower") p else 1 - p
