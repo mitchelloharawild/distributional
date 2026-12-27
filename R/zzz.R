@@ -72,3 +72,6 @@ register_s3_method <- function(pkg, generic, class, fun = NULL) {
   )
 }
 # nocov end
+
+# Remove the local copies of operators left by `S7::method<-`
+S7::S7_on_build()

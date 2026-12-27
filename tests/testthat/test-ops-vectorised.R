@@ -133,3 +133,59 @@ test_that("chooseOpsMethod() is registered for R >= 4.3.0 only", {
   expect_equal(format(dist_missing() + dist_normal()), "NA")
   expect_equal(format(dist_normal() + dist_missing()), "NA")
 })
+
+test_that("arithmetic with a missing value gives a missing distribution", {
+  for (x in list(dist_normal(1:2), dist_gamma(1:2, 1), dist_sample(list(1:3, 2:4)), dist_degenerate(1:2))) {
+    expect_equal(is.na(x + NA), c(TRUE, TRUE))
+    expect_equal(is.na(c(NA, 1) * x), c(TRUE, FALSE))
+    expect_equal(is.na(x[1] / c(NA, 1, NaN)), c(TRUE, FALSE, TRUE))
+    expect_equal(is.na(x - dist_missing()), c(TRUE, TRUE))
+    expect_equal(is.na(dist_missing() - x), c(TRUE, TRUE))
+    expect_equal(is.na(x + dist_degenerate(NA_real_)), c(TRUE, TRUE))
+  }
+  expect_equal((dist_normal(1:2) + c(3, NA))[1], dist_normal(4))
+  expect_equal(is.na(c(dist_normal(), dist_gamma(1, 1), dist_normal()) + c(1, NA, 2)), c(FALSE, TRUE, FALSE))
+  expect_equal(is.na(dist_multivariate_normal(list(1:2), list(diag(2))) + NA), TRUE)
+  x <- dist_normal(1:2)
+  variates(x) <- "a"
+  expect_equal(variates(x + c(NA, 1)), "a")
+})
+
+test_that("degenerate distributions and other values are constants", {
+  expect_equal(dist_normal(1, 2) + TRUE, dist_normal(2, 2))
+  expect_equal(TRUE - dist_normal(1, 2), dist_normal(0, 2))
+  expect_equal(dist_normal(1:2) * c(TRUE, FALSE), dist_normal(c(1, 0), c(1, 0)))
+  expect_equal(dist_normal(1:2) * dist_degenerate(3), dist_normal(c(3, 6), 3))
+  expect_equal(dist_degenerate(3) - dist_normal(1), dist_normal(2))
+  expect_equal(mean(dist_gamma(2, 1) * dist_degenerate(3)), 6, tolerance = 1e-6)
+  expect_equal(dist_degenerate(1:2) + dist_degenerate(3), dist_degenerate(c(4, 5)))
+  expect_equal(2^dist_degenerate(3), dist_degenerate(8))
+  expect_error(dist_normal() + "a", "not supported for <dist_normal> and <dist_degenerate>")
+  expect_error(dist_degenerate("a") + 1, "not supported")
+})
+
+test_that("arithmetic doesn't depend on the order of the operands' families", {
+  s <- dist_sample(list(c(1, 2, 3)))
+  expect_equal(format(s + dist_normal()), "sample[3] + N(0, 1)")
+  expect_equal(format(dist_normal() + s), "N(0, 1) + sample[3]")
+  expect_equal(+dist_gamma(1:2, 1), dist_gamma(1:2, 1))
+})
+
+test_that("arithmetic methods can return several families", {
+  x <- class_distribution(
+    list(c(dist_normal(1), NA, dist_gamma(1, 1)), dist_record(dist_normal(2:3))),
+    c(5L, 1L, 2L, 3L, NA, 4L)
+  )
+  expect_equal(format(x), c("N(3, 1)", "N(1, 1)", NA, format(dist_gamma(1, 1)), NA, "N(2, 1)"))
+  expect_false(any(vapply(x@x, is_distribution, logical(1L))))
+})
+
+test_that("S3 Ops methods of other packages' families work with S7 methods", {
+  skip_if(getRversion() < "4.3.0")
+  ops <- function(e1, e2) dist_record(dist_degenerate(99))
+  registerS3method("Ops", "dist_legacy", ops, envir = environment())
+  registerS3method("dim", "dist_legacy", function(x) 1L, envir = environment())
+  x <- new_dist(p = 1, class = "dist_legacy")
+  expect_equal(x + dist_normal(), dist_degenerate(99))
+  expect_equal(family(dist_normal() + x), "convolved")
+})

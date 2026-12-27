@@ -58,6 +58,28 @@ operand is treated as a certain event: \code{TRUE} has probability 1, \code{FALS
 probability 0, and \code{NA} gives a missing result. Distributions other than
 Bernoulli (or \code{\link[=dist_degenerate]{dist_degenerate()}} at 0 or 1) are an error.
 
+\strong{Arithmetic.} Arithmetic between two distributions assumes that they are
+independent, and uses a closed form where one is known. Otherwise sums and
+differences give a \code{\link[=dist_convolved]{dist_convolved()}}, and other operations are an error
+(unless both are transformations of the same distribution). Arithmetic with a
+number gives the same family where possible (such as for \code{\link[=dist_normal]{dist_normal()}}) or
+a \code{\link[=dist_transformed]{dist_transformed()}}. Other values (such as \code{TRUE}) are treated as
+\code{\link[=dist_degenerate]{dist_degenerate()}} distributions, which act as constants. Missing values
+give missing distributions.
+
+Closed forms are S7 methods of the operator, for the S3 classes of both
+operands. They are given the parameters of the paired distributions as
+vectors, and return a vector of distributions:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{class_foo <- S7::new_S3_class("dist_foo")
+S7::method(`+`, list(class_foo, class_foo)) <- function(e1, e2) \{
+  dist_foo(e1$mu + e2$mu)
+\}
+}\if{html}{\out{</div>}}
+
+Subtraction uses the methods for \code{+} and multiplication by -1, unless it has
+its own method.
+
 \strong{Equality.} \code{x == y} is \code{TRUE} when \code{x} and \code{y} are the same family with
 the same parameters, and gives a logical vector. A number on either side is
 treated as a \code{\link[=dist_degenerate]{dist_degenerate()}} point mass, so \code{dist_degenerate(1) == 1} is

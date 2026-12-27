@@ -193,3 +193,14 @@ kurtosis.dist_binomial <- function(x, ...) {
 
 #' @export
 has_symmetry.dist_binomial <- function(x, ...) x[["p"]] == 0.5
+
+S7::method(`+`, list(class_dist_binomial, class_dist_binomial)) <- function(e1, e2) {
+  same <- near(e1$p, e2$p, 1e-12) %|% FALSE
+  out <- dist_binomial(e1$n[same] + e2$n[same], e1$p[same])
+  if (all(same)) return(out)
+  res <- dist_missing(length(same))
+  res[same] <- out
+  res[!same] <- S7::super(vctrs::vec_slice(e1, !same), class_dist_default) +
+    vctrs::vec_slice(e2, !same)
+  res
+}

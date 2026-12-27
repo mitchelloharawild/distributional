@@ -9,9 +9,13 @@ dist_multivariate_t(df = 1, mu = 0, sigma = diag(1))
 \arguments{
 \item{df}{A numeric vector of degrees of freedom (must be positive).}
 
-\item{mu}{A list of numeric vectors for the distribution location parameter.}
+\item{mu}{The location vector of each distribution: a vector for one
+distribution, or a matrix with one row (or a list with one vector) for
+each distribution.}
 
-\item{sigma}{A list of matrices for the distribution scale matrix.}
+\item{sigma}{The scale matrix of each distribution: a matrix for one
+distribution, or an n x k x k array (or a list of matrices) for n
+distributions.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

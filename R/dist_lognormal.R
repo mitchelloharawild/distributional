@@ -163,7 +163,7 @@ kurtosis.dist_lognormal <- function(x, ...) {
 # make a normal distribution from a lognormal distribution using the
 # specified base
 normal_dist_with_base <- function(x, base = exp(1)) {
-  dist_record(dist_normal(x[["mu"]], x[["sigma"]])) / log(base)
+  dist_record(dist_normal(x[["mu"]] / log(base), x[["sigma"]] / abs(log(base))))
 }
 
 #' @method Math dist_lognormal
@@ -177,4 +177,11 @@ Math.dist_lognormal <- function(x, ...) {
 
     NextMethod()
   )
+}
+
+S7::method(`*`, list(class_dist_lognormal, class_dist_lognormal)) <- function(e1, e2) {
+  dist_lognormal(e1$mu + e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
+}
+S7::method(`/`, list(class_dist_lognormal, class_dist_lognormal)) <- function(e1, e2) {
+  dist_lognormal(e1$mu - e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
 }

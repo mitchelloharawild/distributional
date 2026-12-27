@@ -144,3 +144,10 @@ kurtosis.dist_cauchy <- function(x, ...){
 
 #' @export
 has_symmetry.dist_cauchy <- function(x, ...) TRUE
+
+S7::method(`+`, list(class_dist_cauchy, class_dist_cauchy)) <- function(e1, e2) {
+  dist_cauchy(e1$location + e2$location, e1$scale + e2$scale)
+}
+S7::method(`-`, list(class_dist_cauchy, class_dist_cauchy)) <- function(e1, e2) {
+  dist_cauchy(e1$location - e2$location, e1$scale + e2$scale)
+}

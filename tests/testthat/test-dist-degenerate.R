@@ -135,7 +135,8 @@ test_that("Multivariate degenerate distribution", {
   expect_s3_class(support(dist), "support_region")
   expect_equal(mean(dist[2]), m[2, , drop = FALSE])
   expect_equal(mean(c(dist, dist_degenerate(list(c(a = 7, b = 8)))))[4, ], c(a = 7, b = 8))
-  expect_error(dist_degenerate(list(1:2, 1:3)), "same length")
+  # Points of different lengths are stored apart
+  expect_identical(dist_degenerate(list(1:2, 1:3)), c(dist_degenerate(list(1:2)), dist_degenerate(list(1:3))))
 })
 
 test_that("Multivariate degenerate distribution holds any array type", {
@@ -156,11 +157,19 @@ test_that("Multivariate degenerate distribution holds any array type", {
   expect_error(dist_degenerate(list(c(1, 2), c("a", "b"))))
 
   # types that are not preserved in arrays
-  expect_error(dist_degenerate(list(factor(c("a", "b")))), "atomic")
-  expect_error(dist_degenerate(list(as.Date(c("2020-01-01", "2020-01-02")))), "atomic")
+  expect_error(dist_degenerate(list(factor(c("a", "b")))), "logical, integer")
+  expect_error(dist_degenerate(list(as.Date(c("2020-01-01", "2020-01-02")))), "logical, integer")
 })
 
-test_that("Matrix input to dist_degenerate() is unchanged", {
-  expect_equal(length(dist_degenerate(matrix(1:6, 3))), 3L)
+test_that("A matrix gives a multivariate dist_degenerate() for each row", {
+  m <- matrix(1:6, 3, dimnames = list(NULL, c("a", "b")))
+  dist <- dist_degenerate(m)
+  expect_equal(length(dist), 3L)
+  expect_identical(variates(dist), c("a", "b"))
+  expect_identical(mean(dist), m)
+  expect_identical(dist, dist_degenerate(list(c(a = 1L, b = 4L), c(2L, 5L), c(3L, 6L))))
   expect_null(variates(dist_degenerate(matrix(1:6, 3))))
+  # Missing points
+  expect_identical(is.na(dist_degenerate(list(c(1, 2), NA))), c(FALSE, TRUE))
+  expect_error(dist_degenerate(array(1:8, c(2, 2, 2))), "3 dimensions")
 })

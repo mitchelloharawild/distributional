@@ -93,11 +93,16 @@ test_that("Multivariate normal distributions can differ in dimensionality", {
     list(c(0, 0), c(1, 2, 3)), list(diag(2), 2 * diag(3))
   )
   expect_equal(format(dist), c("MVN[2]", "MVN[3]"))
-  # Rows of lower dimensional distributions are padded with NA
-  expect_equal(mean(dist), rbind(c(0, 0, NA), c(1, 2, 3)))
-  expect_equal(variance(dist), rbind(c(1, 1, NA), c(2, 2, 2)))
+  # Each dimensionality is stored apart, as from c()
+  expect_identical(dist, c(
+    dist_multivariate_normal(c(0, 0), diag(2)),
+    dist_multivariate_normal(c(1, 2, 3), 2 * diag(3))
+  ))
+  # Results of different dimensionality are listed
+  expect_equal(mean(dist), list(rbind(c(0, 0)), rbind(c(1, 2, 3))))
+  expect_equal(variance(dist), list(rbind(c(1, 1)), rbind(c(2, 2, 2))))
   expect_equal(covariance(dist), list(diag(2), 2 * diag(3)))
-  expect_equal(quantile(dist, 0.5), rbind(c(0, 0, NA), c(1, 2, 3)))
+  expect_equal(quantile(dist, 0.5), list(rbind(c(0, 0)), rbind(c(1, 2, 3))))
   expect_equal(vapply(generate(dist, c(2, 5)), ncol, 1L), c(2L, 3L))
   expect_equal(vec_size(support(dist)), 2L)
 })
@@ -129,4 +134,44 @@ test_that("identity transformations of multivariate normals match the base", {
   expect_equal(cdf(t, at), cdf(m, at))
   expect_equal(density(t, at), density(m, at))
   expect_equal(quantile(t, c(.25, .75)), quantile(m, c(.25, .75)))
+})
+
+test_that("dist_multivariate_normal() takes parameters as arrays or lists", {
+  mu <- list(c(a = 0, b = 0), c(a = 1, b = 2), c(a = 3, b = 1))
+  s <- matrix(c(1, 0.5, 0.5, 1), 2)
+  sigma <- list(s, diag(2), 2 * s)
+  dist <- dist_multivariate_normal(mu, sigma)
+  expect_identical(variates(dist), c("a", "b"))
+  expect_equal(mean(dist), rbind(a = NULL, c(a = 0, b = 0), c(a = 1, b = 2), c(a = 3, b = 1)))
+  expect_equal(lapply(covariance(dist), unname), sigma)
+
+  # Arrays have the distributions along the first dimension
+  mu_array <- do.call(rbind, mu)
+  sigma_array <- aperm(simplify2array(sigma), c(3, 1, 2))
+  expect_identical(dist_multivariate_normal(mu_array, sigma_array), dist)
+  # A vector or matrix is one distribution, recycled to the others
+  expect_identical(dist_multivariate_normal(c(1, 2), diag(2)), dist_multivariate_normal(list(c(1, 2)), list(diag(2))))
+  expect_equal(lapply(covariance(dist_multivariate_normal(mu, diag(2))), unname), rep(list(diag(2)), 3))
+  expect_length(dist_multivariate_normal(), 1L)
+  expect_identical(dim(mean(dist_multivariate_normal())), c(1L, 1L))
+
+  # Parameters must agree in their variates
+  expect_error(dist_multivariate_normal(list(c(0, 0))), "same number of variates")
+  expect_error(dist_multivariate_normal(c(0, 0), matrix(1, 2, 3)), "same number of variates")
+  v <- c("x", "y")
+  expect_error(
+    dist_multivariate_normal(c(a = 1, b = 2), matrix(c(1, 0, 0, 1), 2, dimnames = list(v, v))),
+    "same variate names"
+  )
+  expect_identical(variates(dist_multivariate_normal(c(1, 2), matrix(c(1, 0, 0, 1), 2, dimnames = list(v, v)))), v)
+  expect_error(dist_multivariate_normal(array(0, c(2, 2, 2))), "3 dimensions")
+})
+
+test_that("dist_multivariate_normal() takes empty and missing parameters", {
+  expect_length(dist_multivariate_normal(list(), list()), 0L)
+  dist <- dist_multivariate_normal(list(c(1, 2), NA, c(3, 4)), diag(2))
+  expect_identical(is.na(dist), c(FALSE, TRUE, FALSE))
+  expect_equal(mean(dist), rbind(c(1, 2), NA, c(3, 4)))
+  expect_error(dist_multivariate_normal(list(c(1, 2), NULL), diag(2)), "NULL")
+  expect_equal(parameters(dist)$mu, list(c(1, 2), NULL, c(3, 4)))
 })
