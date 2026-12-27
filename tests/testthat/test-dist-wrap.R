@@ -169,3 +169,10 @@ test_that("as.list() gives individual distributions", {
   expect_equal(vapply(x, mean, numeric(1L)), mean(x))
   expect_identical(as.list(x[0]), list())
 })
+
+test_that("dist_wrap() finds functions in packages which aren't attached", {
+  skip_if_not_installed("actuar")
+  skip_if("package:actuar" %in% search())
+  x <- dist_wrap("invparalogis", package = "actuar", shape = 2, rate = 2)
+  expect_equal(density(x, 1), actuar::dinvparalogis(1, shape = 2, rate = 2))
+})

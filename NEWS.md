@@ -149,6 +149,7 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `dist_wrap(package = )` no longer needs the package to be attached.
 * `hdr()` of symmetric distributions which are less dense in the centre, such as
   `dist_beta(0.5, 0.5)`, no longer gives the central (least dense) interval.
 * `hdr()` no longer errors for distributions with undefined skewness (such as

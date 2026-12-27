@@ -72,7 +72,7 @@ dist_wrap <- function(dist, ..., package = NULL, discrete = NULL){
   if(is.null(package)) {
     env <- rlang::caller_env()
   } else if (is.character(package)) {
-    env <- rlang::pkg_env(package)
+    env <- rlang::ns_env(package)
   } else {
     env <- as.environment(package)
   }
