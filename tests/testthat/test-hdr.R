@@ -138,6 +138,15 @@ test_that("hdr() of multivariate distributions has a region for each variate (#1
   }
 })
 
+test_that("hilo() and hdr() of distributions with different numbers of variates", {
+  mvn <- dist_multivariate_normal(c(1, 2), diag(2))
+  d <- c(dist_normal(), mvn, dist_multivariate_normal(1:3, diag(3)))
+  for (f in list(hilo, hdr)) {
+    expect_equal(f(d), list(f(dist_normal()), f(mvn), f(d[3])))
+    expect_equal(f(d, c(50, 80))[[1]], f(dist_normal(), c(50, 80))[[1]])
+  }
+})
+
 test_that("equicoordinate hdr() is the region of the largest variate", {
   skip_if_not_installed("mvtnorm")
   equi <- function(d, size = 80) {
