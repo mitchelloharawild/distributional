@@ -10,7 +10,7 @@
 #'
 #' @param mu The mean vector of each distribution: a vector for one
 #'   distribution, or a matrix with one row (or a list with one vector) for
-#'   each distribution.
+#'   each distribution. Defaults to zero for each variate of `sigma`.
 #' @param sigma The variance-covariance matrix of each distribution: a matrix
 #'   for one distribution, or an n x k x k array (or a list of matrices) for n
 #'   distributions.
@@ -87,8 +87,8 @@
 #'
 #' @export
 dist_multivariate_normal <- function(mu = 0, sigma = diag(1)){
-  mu <- as_param_array(mu, 1L, double(), ragged = "list")
   sigma <- as_param_array(sigma, 2L, double(), ragged = "list")
+  mu <- if (missing(mu)) mv_default_mu(sigma) else as_param_array(mu, 1L, double(), ragged = "list")
   if (is.list(mu) || is.list(sigma)) {
     return(dist_by_shape(dist_multivariate_normal, mu = mu, sigma = sigma))
   }
@@ -101,6 +101,15 @@ dist_multivariate_normal <- function(mu = 0, sigma = diag(1)){
 format.dist_mvnorm <- function(x, digits = 2, ...){
   mu <- x[["mu"]]
   sprintf("MVN[%i]", rep_len(ncol(mu), nrow(mu)))
+}
+
+# The default `mu` is zero for each variate of `sigma`, which is an n x k x k
+# array or a ragged list (see `as_param_array()`)
+mv_default_mu <- function(sigma) {
+  if (is.list(sigma)) {
+    return(lapply(sigma, function(s) if (!is.null(s)) numeric(ncol(s))))
+  }
+  matrix(0, nrow(sigma), ncol(sigma))
 }
 
 # Rows of a recycled argument (`n` rows, or 1 row to be shared by all)

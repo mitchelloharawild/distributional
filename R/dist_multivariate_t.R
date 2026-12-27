@@ -10,7 +10,7 @@
 #' @param df A numeric vector of degrees of freedom (must be positive).
 #' @param mu The location vector of each distribution: a vector for one
 #'   distribution, or a matrix with one row (or a list with one vector) for
-#'   each distribution.
+#'   each distribution. Defaults to zero for each variate of `sigma`.
 #' @param sigma The scale matrix of each distribution: a matrix for one
 #'   distribution, or an n x k x k array (or a list of matrices) for n
 #'   distributions.
@@ -121,8 +121,8 @@ dist_multivariate_t <- function(df = 1, mu = 0, sigma = diag(1)) {
   if (any(df <= 0, na.rm = TRUE)) {
     abort("Degrees of freedom must be positive.")
   }
-  mu <- as_param_array(mu, 1L, double(), ragged = "list")
   sigma <- as_param_array(sigma, 2L, double(), ragged = "list")
+  mu <- if (missing(mu)) mv_default_mu(sigma) else as_param_array(mu, 1L, double(), ragged = "list")
   if (is.list(mu) || is.list(sigma)) {
     return(dist_by_shape(dist_multivariate_t, df = df, mu = mu, sigma = sigma))
   }

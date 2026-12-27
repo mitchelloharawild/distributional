@@ -11,7 +11,7 @@ dist_multivariate_t(df = 1, mu = 0, sigma = diag(1))
 
 \item{mu}{The location vector of each distribution: a vector for one
 distribution, or a matrix with one row (or a list with one vector) for
-each distribution.}
+each distribution. Defaults to zero for each variate of \code{sigma}.}
 
 \item{sigma}{The scale matrix of each distribution: a matrix for one
 distribution, or an n x k x k array (or a list of matrices) for n

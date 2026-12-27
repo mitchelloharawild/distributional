@@ -87,3 +87,43 @@ test_that("(log_)likelihood() uses the values of univariate samples (#178)", {
   expect_equal(likelihood(dist, list(1:3)), prod(dnorm(1:3)))
   expect_equal(log_likelihood(dist, list(1:3)), sum(dnorm(1:3, log = TRUE)))
 })
+
+test_that("the default `mu` is zero for each variate of `sigma` (#181)", {
+  constructors <- list(
+    dist_multivariate_normal,
+    function(...) dist_multivariate_t(5, ...)
+  )
+  for (dist_mv in constructors) {
+    expect_equal(dist_mv(), dist_mv(0, diag(1)))
+    # One distribution, from a list or matrix
+    sigma <- matrix(c(4, 2, 2, 3), 2)
+    expect_equal(dist_mv(sigma = list(sigma)), dist_mv(c(0, 0), sigma))
+    expect_equal(dist_mv(sigma = sigma), dist_mv(c(0, 0), sigma))
+    # Several distributions, with the same or different numbers of variates
+    expect_equal(
+      dist_mv(sigma = list(sigma, diag(2))),
+      dist_mv(matrix(0, 2, 2), list(sigma, diag(2)))
+    )
+    expect_equal(
+      dist_mv(sigma = list(sigma, NA, diag(3), 2)),
+      dist_mv(list(c(0, 0), NA, c(0, 0, 0), 0), list(sigma, NA, diag(3), 2))
+    )
+    expect_length(dist_mv(sigma = list()), 0L)
+    # The variate names of `sigma` are kept
+    dimnames(sigma) <- list(c("a", "b"), c("a", "b"))
+    expect_equal(mean(dist_mv(sigma = sigma)), cbind(a = 0, b = 0))
+    # A `mu` which is given isn't expanded, even if it's the same as the default
+    expect_error(dist_mv(mu = 0, sigma = diag(2)), "same number of variates")
+  }
+  # `sigma` is recycled over `df`
+  expect_equal(
+    dist_multivariate_t(3:4, sigma = diag(2)),
+    dist_multivariate_t(3:4, c(0, 0), diag(2))
+  )
+
+  skip_if_not_installed("mvtnorm")
+  expect_equal(
+    density(dist_multivariate_normal(sigma = list(diag(2))), cbind(0, 0)),
+    1 / (2 * pi)
+  )
+})
