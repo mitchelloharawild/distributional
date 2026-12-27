@@ -537,7 +537,9 @@ likelihood <- function (x, ...){
 #' @rdname likelihood
 #' @param sample A list of samples to compare to the distribution(s), recycled
 #' against the distributions (length 1 or `length(x)`) so that each sample is
-#' compared with its distribution by position.
+#' compared with its distribution by position. The sample of a multivariate
+#' distribution is a matrix with one row for each draw and one column for each
+#' variate, as given by [generate()].
 #' @param log If `TRUE`, the log-likelihood will be computed.
 #' @export
 likelihood.distribution <- function(x, sample, ..., log = FALSE){

@@ -214,12 +214,14 @@ univariate_dist_classes <- c(
 
 slot_dims <- function(x) {
   slots <- Filter(function(s) !inherits(s, "dist_na"), x@x)
-  vapply(slots, function(s) {
-    if (inherits(s, univariate_dist_classes)) return(1L)
-    # only the first element is needed (and slicing a length 1 slot is wasteful)
-    if (vec_size(s) > 1L) s <- vec_slice(s, 1L)
-    as.integer(dim(s) %||% 1L)
-  }, integer(1L))
+  vapply(slots, slot_dim, integer(1L))
+}
+
+slot_dim <- function(s) {
+  if (inherits(s, univariate_dist_classes)) return(1L)
+  # only the first element is needed (and slicing a length 1 slot is wasteful)
+  if (vec_size(s) > 1L) s <- vec_slice(s, 1L)
+  as.integer(dim(s) %||% 1L)
 }
 
 n_variates <- function(x, arg) {
