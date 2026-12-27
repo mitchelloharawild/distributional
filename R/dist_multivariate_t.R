@@ -187,6 +187,13 @@ quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
   matrix(q, n, ncol(mu))
 }
 
+# `quantile()` is equicoordinate by default, which gives the same limits for every
+# variate, without the coverage of `size` for any of them
+#' @export
+hilo.dist_mvt <- function(x, size = 95, kind = "marginal", ...) {
+  hilo.dist_default(x, size = size, kind = kind, ...)
+}
+
 #' @export
 cdf.dist_mvt <- function(x, q, ..., na.rm = FALSE, tail = "lower") {
   require_package("mvtnorm")

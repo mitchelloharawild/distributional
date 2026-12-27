@@ -227,3 +227,10 @@ test_that("dist_multivariate_t() takes parameters as arrays or lists", {
   # Missing distributions
   expect_identical(is.na(dist_multivariate_t(3, list(c(1, 2), NA), diag(2))), c(FALSE, TRUE))
 })
+
+test_that("hilo() of the multivariate t gives marginal intervals", {
+  d <- dist_multivariate_t(mu = list(c(1, 2)), sigma = list(diag(c(4, 1))), df = 5)
+  h <- hilo(d, 80)
+  expect_equal(h[[1]], hilo(dist_student_t(5, 1, 2), 80))
+  expect_equal(h[[2]], hilo(dist_student_t(5, 2, 1), 80))
+})

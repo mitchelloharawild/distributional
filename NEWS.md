@@ -167,6 +167,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   at once (such as `[-0.95, 2.95]` for a bivariate standard normal) or an
   empty region (such as for `dist_multinomial()`). Use `hilo()` for the
   marginal intervals of each variate (#179).
+* `hilo()` of `dist_multivariate_t()` now gives the marginal interval of each
+  variate, as for other multivariate distributions. It used equicoordinate
+  quantiles, giving every variate the same interval without the coverage of
+  `size`. These are still available with `hilo(kind = "equicoordinate")`.
 * The `skewness()` of `dist_beta()` now uses the correct formula.
 * `dist_multinomial()` and `dist_dirichlet()` `quantile()` now return the
   marginal quantiles of each variate.
