@@ -171,6 +171,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   variate, as for other multivariate distributions. It used equicoordinate
   quantiles, giving every variate the same interval without the coverage of
   `size`. These are still available with `hilo(kind = "equicoordinate")`.
+* `hilo()` of multivariate distributions with several values of `size` now
+  labels each interval with its own size.
 * The `skewness()` of `dist_beta()` now uses the correct formula.
 * `dist_multinomial()` and `dist_dirichlet()` `quantile()` now return the
   marginal quantiles of each variate.

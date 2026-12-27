@@ -266,7 +266,7 @@ hilo.dist_default <- function(x, size = 95, ...){
     # One row of `hilo` columns per distribution
     return(vctrs::vec_rbind(!!!lapply(seq_len(nrow(lower)), function(i) {
       vctrs::new_data_frame(split(
-        new_hilo(lower[i, ], upper[i, ], size = rep_len(size, ncol(lower))),
+        new_hilo(lower[i, ], upper[i, ], size = rep_len(default_arg_slice(size, i), ncol(lower))),
         seq_len(ncol(lower))))
     })))
   }
