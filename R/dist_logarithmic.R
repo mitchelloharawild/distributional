@@ -107,7 +107,8 @@ quantile.dist_logarithmic <- function(x, p, ..., tail = "lower"){
 #' @export
 cdf.dist_logarithmic <- function(x, q, ..., tail = "lower"){
   require_package("actuar")
-  actuar::plogarithmic(q, x[["p"]], lower.tail = tail == "lower")
+  # Unlike R's discrete p-functions, actuar doesn't round `q` down to an integer
+  actuar::plogarithmic(floor(q + 1e-7), x[["p"]], lower.tail = tail == "lower")
 }
 
 #' @export

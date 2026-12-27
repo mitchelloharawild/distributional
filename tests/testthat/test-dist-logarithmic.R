@@ -52,3 +52,11 @@ test_that("Logarithmic methods are vectorised over distributions", {
   expect_length(g, n)
   expect_equal(lengths(g), c(2L, 0L, 5L))
 })
+
+test_that("Logarithmic cdf is constant between integers", {
+  skip_if_not_installed("actuar", "2.0.0")
+  dist <- dist_logarithmic(0.66)
+  expect_equal(cdf(dist, 1.5), density(dist, 1))
+  expect_equal(cdf(dist, 0.5), 0)
+  expect_equal(cdf(dist, 1.5, tail = "upper"), 1 - density(dist, 1))
+})
