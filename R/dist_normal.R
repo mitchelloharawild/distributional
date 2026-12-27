@@ -169,68 +169,26 @@ kurtosis.dist_normal <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 #' @export
 has_symmetry.dist_normal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
-#' @export
-Ops.dist_normal <- function(e1, e2){
-  ok <- switch(.Generic, `+` = , `-` = , `*` = , `/` = TRUE, FALSE)
-  if (!ok) {
-    return(NextMethod())
-  }
-  if(.Generic == "/" && inherits(e2, "dist_normal")){
-    abort(sprintf("Cannot divide by a normal distribution"))
-  }
-  if(.Generic %in% c("-", "+") && missing(e2)){
-    e2 <- e1
-    e1 <- if(.Generic == "+") 1 else -1
-    .Generic <- "*"
-  }
-  if(.Generic == "-"){
-    .Generic <- "+"
-    e2 <- -e2
-  }
-  else if(.Generic == "/"){
-    .Generic <- "*"
-    e2 <- 1/e2
-  }
-
-  # Ops between two normals
-  if(inherits(e1, "dist_normal") && inherits(e2, "dist_normal")){
-    if(.Generic == "*"){
-      abort(sprintf("Multiplying two normal distributions is not supported."))
-    }
-
-    e1$mu <- e1$mu + e2$mu
-    e1$sigma <- sqrt(e1$sigma^2 + e2$sigma^2)
-    return(e1)
-  }
-
-  # Ops between a normal and other distribution
-  if(inherits(e1, "dist_normal") && inherits(e2, "dist_default") ||
-     inherits(e2, "dist_normal") && inherits(e1, "dist_default")){
-    return(NextMethod())
-  }
-
-  # Ops between a normal and scalar
-  if(inherits(e1, "dist_normal")){
-    dist <- e1
-    scalar <- e2
-  } else {
-    dist <- e2
-    scalar <- e1
-  }
-  if(!is.numeric(scalar)){
-    abort(sprintf("Cannot %s a `%s` with a normal distribution",
-                  switch(.Generic, `+` = "add", `-` = "subtract", `*` = "multiply", `/` = "divide"),
-                  class(scalar)))
-  }
-
-  if(.Generic == "+"){
-    dist$mu <- dist$mu + scalar
-  }
-  else if(.Generic == "*"){
-    dist$mu <- dist$mu * scalar
-    dist$sigma <- dist$sigma * abs(scalar)
-  }
-  dist
+S7::method(`+`, list(class_dist_normal, class_dist_normal)) <- function(e1, e2) {
+  dist_normal(e1$mu + e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
+}
+S7::method(`+`, list(class_dist_normal, S7::class_numeric)) <- function(e1, e2) {
+  dist_normal(e1$mu + e2, e1$sigma)
+}
+S7::method(`-`, list(class_dist_normal, class_dist_normal)) <- function(e1, e2) {
+  dist_normal(e1$mu - e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))
+}
+S7::method(`-`, list(S7::class_numeric, class_dist_normal)) <- function(e1, e2) {
+  dist_normal(e1 - e2$mu, e2$sigma)
+}
+S7::method(`*`, list(class_dist_normal, S7::class_numeric)) <- function(e1, e2) {
+  dist_normal(e1$mu * e2, e1$sigma * abs(e2))
+}
+S7::method(`/`, list(class_dist_normal, S7::class_numeric)) <- function(e1, e2) {
+  e1 * (1 / e2)
+}
+S7::method(`/`, list(S7::class_numeric, class_dist_normal)) <- function(e1, e2) {
+  abort("Cannot divide by a normal distribution", call = NULL)
 }
 
 #' @method Math dist_normal

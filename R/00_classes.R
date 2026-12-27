@@ -34,6 +34,11 @@ class_distribution <- S7::new_class(
     variates = S7::new_property(S7::new_union(NULL, S7::class_character))
   ),
   constructor = function(x = list(), i = seq_len(sum(lengths(x))), variates = NULL) {
+    if (any(vapply(x, is_distribution, logical(1L)))) {
+      flat <- flatten_slots(x, i)
+      x <- flat$x
+      i <- flat$i
+    }
     if (length(x) > 1L) {
       merged <- merge_slots(x, i)
       x <- merged$x
@@ -53,9 +58,10 @@ vecvec_c <- function(...) utils::getS3method("c", "vecvec::vecvec")(...)
 
 # vecvec only merges adjacent slots of the same type, so a vector alternating
 # between families would have one slot per element. Merge every slot with the
-# same class and attributes (other than the field names) into the first of them, and remap the index `i`
-# (which locates distributions in the concatenation of the slots, `NA`
-# staying `NA`).
+# same class, attributes (other than the field names), fields and shape of
+# array fields (their dimensions after the first, such as the number of
+# variates) into the first of them, and remap the index `i` (which locates
+# distributions in the concatenation of the slots, `NA` staying `NA`).
 merge_slots <- function(x, i) {
   n <- length(x)
   key <- vapply(x, function(s) paste(class(s), collapse = "/"), character(1L))
@@ -66,11 +72,12 @@ merge_slots <- function(x, i) {
     a <- attributes(s)
     a[names(a) != "names"]
   })
+  shapes <- lapply(x, function(s) lapply(unclass(s), function(f) dim(f)[-1L]))
   group <- integer(n)
   firsts <- integer()
   for (k in seq_len(n)) {
     for (f in firsts[key[firsts] == key[k]]) {
-      if (identical(attrs[[k]], attrs[[f]]) && identical(vctrs::fields(x[[k]]), vctrs::fields(x[[f]]))) {
+      if (identical(attrs[[k]], attrs[[f]]) && identical(shapes[[k]], shapes[[f]])) {
         group[k] <- group[f]
         break
       }
@@ -102,6 +109,19 @@ merge_slots <- function(x, i) {
   list(x = new_x, i = map[i])
 }
 
+# Replace the slots of `x` which are `distribution` vectors (as returned by
+# arithmetic methods) with their own slots, and remap the index `i`.
+flatten_slots <- function(x, i) {
+  parts <- lapply(unname(x), function(s) {
+    if (!is_distribution(s)) return(list(x = list(s), i = seq_len(vctrs::vec_size(s))))
+    list(x = s@x, i = as.integer(S7::S7_data(s)))
+  })
+  sizes <- vapply(parts, function(p) sum(vctrs::list_sizes(p$x)), numeric(1L))
+  offset <- as.integer(cumsum(sizes) - sizes)
+  map <- unlist(.mapply(function(p, o) p$i + o, list(parts, offset), NULL))
+  list(x = unlist(lapply(parts, `[[`, "x"), recursive = FALSE), i = map[i])
+}
+
 # Combine records of one family with identical attributes and field names (as
 # `vctrs::vec_c()` would, but without its overhead per record, which dominates
 # when combining many distributions).
@@ -112,3 +132,19 @@ combine_records <- function(xs) {
   attributes(fields) <- attributes(xs[[1L]])
   fields
 }
+
+# S3 classes of the family records, for S7 methods of arithmetic operators
+class_dist_default <- S7::new_S3_class("dist_default")
+class_dist_degenerate <- S7::new_S3_class("dist_degenerate")
+class_dist_na <- S7::new_S3_class("dist_na")
+class_dist_normal <- S7::new_S3_class("dist_normal")
+class_dist_sample <- S7::new_S3_class("dist_sample")
+class_dist_transformed <- S7::new_S3_class("dist_transformed")
+class_dist_poisson <- S7::new_S3_class("dist_poisson")
+class_dist_binomial <- S7::new_S3_class("dist_binomial")
+class_dist_negbin <- S7::new_S3_class("dist_negbin")
+class_dist_exponential <- S7::new_S3_class("dist_exponential")
+class_dist_gamma <- S7::new_S3_class("dist_gamma")
+class_dist_cauchy <- S7::new_S3_class("dist_cauchy")
+class_dist_chisq <- S7::new_S3_class("dist_chisq")
+class_dist_lognormal <- S7::new_S3_class("dist_lognormal")

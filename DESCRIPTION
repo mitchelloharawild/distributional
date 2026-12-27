@@ -43,7 +43,7 @@ Depends:
     R (>= 4.0.0)
 Imports:
     vctrs (>= 0.3.0),
-    rlang (>= 0.4.5),
+    rlang (>= 1.0.0),
     generics,
     stats,
     numDeriv,
@@ -51,7 +51,7 @@ Imports:
     cli,
     lifecycle,
     pillar,
-    S7,
+    S7 (>= 1.0.0),
     vecvec (>= 2.0.0)
 Suggests: 
     testthat (>= 2.1.0),

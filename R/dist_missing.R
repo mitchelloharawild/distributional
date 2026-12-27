@@ -137,9 +137,3 @@ kurtosis.dist_na <- function(x, ...) rep_len(NA_real_, vctrs::vec_size(x))
 Math.dist_na <- function(x, ...) {
   x
 }
-
-#' @export
-Ops.dist_na <- function(e1, e2) {
-  n <- if (missing(e2)) vctrs::vec_size(e1) else max(vctrs::vec_size(e1), vctrs::vec_size(e2))
-  dist_record(dist_missing(n))
-}

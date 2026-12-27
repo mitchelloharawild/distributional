@@ -200,6 +200,30 @@ test_that("Multivariate t guards undefined moments per distribution", {
 test_that("Multivariate t distributions can differ in dimensionality", {
   dist <- dist_multivariate_t(c(3, 5), list(c(0, 0), c(1, 2, 3)), list(diag(2), diag(3)))
   expect_equal(format(dist), c("MVT[2](3)", "MVT[3](5)"))
-  expect_equal(mean(dist), rbind(c(0, 0, NA), c(1, 2, 3)))
+  expect_equal(mean(dist), list(rbind(c(0, 0)), rbind(c(1, 2, 3))))
   expect_equal(vapply(generate(dist, c(2, 5)), ncol, 1L), c(2L, 3L))
+  expect_identical(dist, c(
+    dist_multivariate_t(3, c(0, 0), diag(2)),
+    dist_multivariate_t(5, c(1, 2, 3), diag(3))
+  ))
+})
+
+test_that("dist_multivariate_t() takes parameters as arrays or lists", {
+  mu <- list(c(a = 0, b = 0), c(a = 1, b = 2))
+  sigma <- list(matrix(c(2, 1, 1, 2), 2), diag(2))
+  dist <- dist_multivariate_t(c(3, 5), mu, sigma)
+  expect_identical(variates(dist), c("a", "b"))
+  expect_identical(
+    dist_multivariate_t(c(3, 5), do.call(rbind, mu), aperm(simplify2array(sigma), c(3, 1, 2))),
+    dist
+  )
+  expect_equal(median(dist), rbind(c(a = 0, b = 0), c(a = 1, b = 2)))
+  expect_equal(unname(variance(dist)), rbind(c(6, 6), c(5 / 3, 5 / 3)))
+  # A vector and matrix are one distribution
+  expect_length(dist_multivariate_t(3, c(1, 2), diag(2)), 1L)
+  expect_identical(dim(mean(dist_multivariate_t(3))), c(1L, 1L))
+  expect_error(dist_multivariate_t(3, c(1, 2)), "same number of variates")
+  expect_error(dist_multivariate_t(-1, c(1, 2), diag(2)), "positive")
+  # Missing distributions
+  expect_identical(is.na(dist_multivariate_t(3, list(c(1, 2), NA), diag(2))), c(FALSE, TRUE))
 })

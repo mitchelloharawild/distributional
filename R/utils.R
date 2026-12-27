@@ -96,9 +96,13 @@ restore_rng <- function(expr, seed) {
   expr
 }
 
-near <- function(x, y) {
-  tol <- .Machine$double.eps^0.5
-  abs(x - y) < tol
+# Are `x` and `y` equal, within rounding error? The tolerance is relative to
+# the magnitude of the values compared, so that it suits parameters of any
+# scale, with an absolute floor of `tol` for values close to zero. Infinite
+# values are only near each other when they are identical.
+near <- function(x, y, tol = .Machine$double.eps^0.5) {
+  diff <- abs(x - y)
+  x == y | (is.finite(diff) & diff <= tol * pmax(1, abs(x), abs(y)))
 }
 
 # Check that `x` is a vector of distributions, whatever its variate names

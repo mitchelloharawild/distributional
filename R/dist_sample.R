@@ -12,10 +12,11 @@
 #' itself to estimate distributional properties. The distribution can handle
 #' both univariate and multivariate samples.
 #'
-#' @param x A list of sampled values. For univariate distributions, each
-#'   element should be a numeric vector. For multivariate distributions, each
-#'   element should be a matrix where columns represent variables and rows
-#'   represent observations.
+#' @param x The sampled values of each distribution. For univariate
+#'   distributions, a vector (one distribution), a matrix with a row of draws
+#'   for each distribution, or a list of vectors. For multivariate
+#'   distributions, an n x m x k array (m draws of k variates for each of n
+#'   distributions), or a list of m x k matrices.
 #'
 #' @details
 #'
@@ -114,30 +115,29 @@
 #' @name dist_sample
 #' @export
 dist_sample <- function(x){
-  vec_assert(x, list())
-  x <- as_list_of(x, .ptype = vec_ptype(x[[1]]))
-  new_dist(x = x, class = "dist_sample")
+  # Each distribution's sample is a vector of draws (univariate), or a matrix
+  # of draws by variates (multivariate)
+  rank <- if (is.list(x) && !is.object(x)) {
+    if (any(vapply(x, function(e) length(dim(e)) == 2L, logical(1L)))) 2L else 1L
+  } else {
+    if (length(dim(x)) == 3L) 2L else 1L
+  }
+  x <- as_param_array(x, rank, ragged = "list")
+  if (is.list(x)) return(dist_by_shape(dist_sample, x = x))
+  vars <- if (rank == 2L) dimnames(x)[[3L]]
+  new_dist(x = unname(x), dimnames = vars, class = "dist_sample")
 }
 
 #' @export
 format.dist_sample <- function(x, ...){
-  # `vapply(x, ...)` over the record itself would iterate its *elements*
-  # (distributions), not its "x" field's per-distribution sample vectors;
-  # go via the field explicitly (bypassing the `$`/`[[` auto-unwrap shim,
-  # which would instead flatten a length-1 `x` down to a bare vector).
-  sprintf(
-    "sample[%s]",
-    vapply(x[["x"]], vctrs::vec_size, integer(1L))
-  )
+  d <- dim(x[["x"]])
+  sprintf("sample[%i]", rep_len(d[2L], d[1L]))
 }
 
-# `x[["x"]]` would auto-unwrap a length-1 `x` down to a bare sample vector
-
-# Samples are ragged, so every method maps over the per-distribution samples
-# in `x[["x"]]` (a `list_of`). Samples are multivariate when their elements are
-# matrices (one column per variate).
+# The draws of a sample are an n x m matrix (n distributions of m draws), or
+# an n x m x k array for multivariate samples (of k variates).
 sample_is_mv <- function(x) {
-  is.matrix(x[["x"]][[1L]])
+  length(dim(x[["x"]])) == 3L
 }
 
 #' @export
@@ -145,67 +145,67 @@ density.dist_sample <- function(x, at, ..., na.rm = TRUE){
   if(sample_is_mv(x)) {
     abort("Multivariate sample density is not yet implemented.")
   }
-  n <- vctrs::vec_size(x)
+  xs <- x[["x"]]
+  n <- nrow(xs)
   at <- vctrs::vec_recycle(at, n)
   vapply(seq_len(n), function(i) {
     if (!is.finite(at[i])) return(0)
-    stats::density(x[["x"]][[i]], from = at[i], to = at[i], n = 1, ..., na.rm = na.rm)$y
+    stats::density(xs[i, ], from = at[i], to = at[i], n = 1, ..., na.rm = na.rm)$y
   }, numeric(1L))
 }
 
-
 #' @export
 quantile.dist_sample <- function(x, p, type = 7, ..., na.rm = TRUE, tail = "lower"){
-  n <- vctrs::vec_size(x)
+  xs <- x[["x"]]
+  n <- nrow(xs)
   p <- vctrs::vec_recycle(p, n)
   if(tail == "upper") p <- 1 - p
   # Apply independently over sample variates
   if(sample_is_mv(x)) {
     # Marginal quantiles
     out <- lapply(seq_len(n), function(i) {
-      apply(x[["x"]][[i]], 2, stats::quantile, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
+      apply(param_slice(xs, i), 2, stats::quantile, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
     })
-    return(do.call(rbind, out))
+    return(matrix(unlist(out), n, dim(xs)[3L], byrow = TRUE))
   }
   vapply(seq_len(n), function(i) {
-    stats::quantile(x[["x"]][[i]], probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
+    stats::quantile(xs[i, ], probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
   }, numeric(1L))
 }
 
 #' @export
 cdf.dist_sample <- function(x, q, ..., na.rm = TRUE, tail = "lower"){
-  n <- vctrs::vec_size(x)
-  mv <- sample_is_mv(x)
-  q <- if (mv) q[if (nrow(q) == 1L) rep(1L, n) else seq_len(n), , drop = FALSE] else vctrs::vec_recycle(q, n)
-  vapply(seq_len(n), function(i) {
-    xi <- x[["x"]][[i]]
-    if (mv) {
-      p <- mean(sweep(xi, 2L, q[i, ], `<=`))
-      if (tail == "lower") p else 1 - p
-    } else if (tail == "upper") {
-      mean(xi > q[i], ..., na.rm = na.rm)
-    } else {
-      mean(xi <= q[i], ..., na.rm = na.rm)
-    }
-  }, numeric(1L))
+  xs <- x[["x"]]
+  n <- nrow(xs)
+  if (sample_is_mv(x)) {
+    q <- q[if (nrow(q) == 1L) rep(1L, n) else seq_len(n), , drop = FALSE]
+    p <- vapply(seq_len(n), function(i) {
+      mean(sweep(param_slice(xs, i), 2L, q[i, ], `<=`))
+    }, numeric(1L))
+    return(if (tail == "lower") p else 1 - p)
+  }
+  q <- vctrs::vec_recycle(q, n)
+  if (tail == "upper") rowMeans(xs > q, na.rm = na.rm) else rowMeans(xs <= q, na.rm = na.rm)
 }
 
 # The proportion of the sample equal to `at`. Equality is exact, as in `cdf()`
 # (and `ecdf()`), so that `cdf()` and `point_mass()` agree.
 #' @export
 point_mass.dist_sample <- function(x, at, ..., na.rm = TRUE){
-  at <- vctrs::vec_recycle(at, vctrs::vec_size(x))
-  as.double(unlist(.mapply(function(s, a) {
-    if (is.na(a)) NA_real_ else mean(s == a, na.rm = na.rm)
-  }, list(x[["x"]], at), NULL)))
+  xs <- x[["x"]]
+  at <- vctrs::vec_recycle(at, nrow(xs))
+  out <- rowMeans(xs == at, na.rm = na.rm)
+  out[is.na(at)] <- NA_real_
+  as.double(out)
 }
 
 #' @export
 generate.dist_sample <- function(x, times, ...){
-  times <- vctrs::vec_recycle(times, vctrs::vec_size(x))
+  xs <- x[["x"]]
+  times <- vctrs::vec_recycle(times, nrow(xs))
   mv <- sample_is_mv(x)
   lapply(seq_along(times), function(i) {
-    xi <- x[["x"]][[i]]
+    xi <- param_slice(xs, i)
     j <- sample.int(vctrs::vec_size(xi), size = times[i], replace = TRUE)
     if (mv) xi[j, , drop = FALSE] else xi[j]
   })
@@ -213,52 +213,64 @@ generate.dist_sample <- function(x, times, ...){
 
 #' @export
 mean.dist_sample <- function(x, ...){
+  xs <- x[["x"]]
   if(sample_is_mv(x)) {
-    do.call(rbind, lapply(x[["x"]], function(xi) matrix(colMeans(xi, ...), nrow = 1L)))
+    matrix(apply(xs, c(1L, 3L), mean, ...), nrow(xs))
   } else {
-    vapply(x[["x"]], mean, numeric(1L), ...)
+    as.double(apply(xs, 1L, mean, ...))
   }
 }
 
 #' @export
 median.dist_sample <- function(x, na.rm = FALSE, ...){
-  if(sample_is_mv(x))
-    do.call(rbind, lapply(x[["x"]], function(xi) matrix(apply(xi, 2, stats::median, na.rm = na.rm, ...), nrow = 1L)))
-  else
-    vapply(x[["x"]], stats::median, numeric(1L), na.rm = na.rm, ...)
+  xs <- x[["x"]]
+  if(sample_is_mv(x)) {
+    matrix(apply(xs, c(1L, 3L), stats::median, na.rm = na.rm, ...), nrow(xs))
+  } else {
+    as.double(apply(xs, 1L, stats::median, na.rm = na.rm, ...))
+  }
 }
 
 #' @export
 covariance.dist_sample <- function(x, ...){
-  if(sample_is_mv(x)) lapply(x[["x"]], stats::cov, ...) else vapply(x[["x"]], stats::var, numeric(1L), ...)
+  xs <- x[["x"]]
+  if(sample_is_mv(x)) {
+    lapply(seq_len(nrow(xs)), function(i) stats::cov(param_slice(xs, i), ...))
+  } else {
+    as.double(apply(xs, 1L, stats::var, ...))
+  }
 }
 
 #' @export
 skewness.dist_sample <- function(x, ..., na.rm = FALSE) {
   if(sample_is_mv(x)) {abort("Multivariate sample skewness is not yet implemented.")}
-  vapply(x[["x"]], function(xi) {
+  xs <- x[["x"]]
+  as.double(apply(xs, 1L, function(xi) {
     n <- length(xi)
     centered <- xi - mean(xi, na.rm = na.rm)
     sum_x2 <- sum(centered^2, na.rm = na.rm)
     sum_x3 <- sum(centered^3, na.rm = na.rm)
     sqrt(n) * sum_x3/(sum_x2^(3/2)) * ((1 - 1/n))^(3/2)
-  }, numeric(1L))
+  }))
 }
 
 #' @export
 support.dist_sample <- function(x, ...) {
-  xs <- as.list(x[["x"]])
+  xs <- x[["x"]]
+  n <- nrow(xs)
   new_support_region(
-    lapply(xs, vctrs::vec_init, n = 0L),
-    lapply(xs, range),
-    rep_len(list(rep(TRUE, 2)), length(xs))
+    rep_len(list(vctrs::vec_init(xs[0L], n = 0L)), n),
+    lapply(seq_len(n), function(i) range(param_slice(xs, i))),
+    rep_len(list(rep(TRUE, 2)), n)
   )
 }
 
-# Rebuild a `dist_sample` from a list of transformed samples
+# Rebuild a `dist_sample` record from a list of transformed samples (one for
+# each distribution, all of the same shape)
 sample_from_list <- function(x) {
+  rank <- if (length(x) && length(dim(x[[1L]])) == 2L) 2L else 1L
   vctrs::new_rcrd(
-    list(x = vctrs::as_list_of(x, .ptype = vctrs::vec_ptype(x[[1L]]))),
+    list(x = unname(as_param_array(x, rank, arg = "x"))),
     class = c("dist_sample", "dist_default")
   )
 }
@@ -267,19 +279,6 @@ sample_from_list <- function(x) {
 #' @export
 Math.dist_sample <- function(x, ...) {
   f <- get(.Generic)
-  sample_from_list(lapply(x[["x"]], f, ...))
-}
-
-#' @method Ops dist_sample
-#' @export
-Ops.dist_sample <- function(e1, e2) {
-  n <- max(vctrs::vec_size(e1), vctrs::vec_size(e2))
-  as_samples <- function(e) {
-    if (inherits(e, "dist_sample")) as.list(e[["x"]])
-    else vctrs::vec_chop(vctrs::vec_recycle(e, if (vctrs::vec_size(e) == 1L) 1L else n))[rep_len(seq_len(vctrs::vec_size(e)), n)]
-  }
-  e1 <- as_samples(e1)
-  e2 <- as_samples(e2)
-  f <- get(.Generic)
-  sample_from_list(lapply(seq_len(n), function(i) f(e1[[i]], e2[[i]])))
+  xs <- x[["x"]]
+  sample_from_list(lapply(seq_len(nrow(xs)), function(i) f(param_slice(xs, i), ...)))
 }

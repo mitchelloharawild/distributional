@@ -114,3 +114,39 @@ test_that("multivariate dist_sample() methods are vectorised", {
   expect_equal(vapply(g, nrow, integer(1L)), c(4L, 7L))
   expect_equal(vapply(g, ncol, integer(1L)), c(2L, 2L))
 })
+
+test_that("dist_sample() takes a vector, matrix, array or list", {
+  # A vector is one sample
+  expect_identical(format(dist_sample(c(1, 2, 3))), "sample[3]")
+  expect_identical(dist_sample(c(1, 2, 3)), dist_sample(list(c(1, 2, 3))))
+  # A matrix is a sample of each row
+  m <- matrix(1:6, 2)
+  expect_identical(dist_sample(m), dist_sample(list(c(1L, 3L, 5L), c(2L, 4L, 6L))))
+  expect_equal(mean(dist_sample(m)), c(3, 4))
+  # An n x m x k array is a multivariate sample of each slice
+  a <- array(as.double(1:24), c(2, 4, 3), dimnames = list(NULL, NULL, c("x", "y", "z")))
+  d <- dist_sample(a)
+  expect_identical(variates(d), c("x", "y", "z"))
+  expect_identical(d, dist_sample(list(a[1, , ], a[2, , ])))
+  expect_equal(unname(mean(d)), unname(rbind(colMeans(a[1, , ]), colMeans(a[2, , ]))))
+  expect_equal(unname(covariance(d)[[2]]), unname(cov(a[2, , ])))
+  # A common type
+  expect_equal(mean(dist_sample(list(1:3, c(1.5, 2)))), c(2, 1.75))
+  # Empty and missing samples
+  expect_length(dist_sample(list()), 0L)
+  expect_identical(is.na(dist_sample(list(1:3, NA))), c(FALSE, TRUE))
+  expect_error(dist_sample(list(1:3, NULL)), "NULL")
+  expect_error(dist_sample(list(factor("a"))), "logical, integer")
+  expect_error(dist_sample(array(1, c(1, 1, 1, 1))), "4 dimensions")
+})
+
+test_that("arithmetic on dist_sample() keeps the shape of the samples", {
+  xs <- list(c(1, 2, 3), c(4, 5), c(6, 7, 8, 9))
+  d <- dist_sample(xs)
+  expect_equal(mean(d * 2 + 1:3), vapply(xs, mean, numeric(1L)) * 2 + 1:3)
+  expect_equal(mean(-d), -vapply(xs, mean, numeric(1L)))
+  expect_equal(format(exp(d)), c("sample[3]", "sample[2]", "sample[4]"))
+  mv <- dist_sample(list(cbind(a = 1:3, b = 4:6)))
+  expect_equal(mean(-mv), matrix(c(-2, -5), 1, dimnames = list(NULL, c("a", "b"))))
+  expect_equal(unname(mean(sqrt(mv))), matrix(c(mean(sqrt(1:3)), mean(sqrt(4:6))), 1))
+})
