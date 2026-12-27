@@ -158,6 +158,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   is now [0, 6], where it was [0, 9.5] (and [0, 11.4] with `n = 1e4`).
   Multimodal distributions give several intervals, and transformations of
   counts (including non-monotonic ones) enumerate the points of their base.
+* `hdr()` of a multivariate distribution is now an error, rather than silently
+  giving a univariate region found from the quantiles of all of its variates
+  at once (such as `[-0.95, 2.95]` for a bivariate standard normal) or an
+  empty region (such as for `dist_multinomial()`). Use `hilo()` for the
+  marginal intervals of each variate (#179).
 * The `skewness()` of `dist_beta()` now uses the correct formula.
 * `dist_multinomial()` and `dist_dirichlet()` `quantile()` now return the
   marginal quantiles of each variate.

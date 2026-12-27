@@ -282,6 +282,16 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
   if (vctrs::vec_size(x) != 1L) {
     return(per_dist(x, hdr, size = size, n = n, ..., .combine = bind_c))
   }
+  # The quantiles and densities below are for one variate
+  if (dist_is_multivariate(x)) {
+    cli::cli_abort(
+      c(
+        "Highest density regions of multivariate distributions are not yet supported.",
+        "i" = "Use {.fn hilo} for the marginal intervals of each variate."
+      ),
+      call = NULL
+    )
+  }
   # Distributions on the integers have their HDR found from their point
   # masses, rather than by interpolating a density
   if (is_lattice(x)) {

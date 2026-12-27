@@ -91,3 +91,33 @@ test_that("hdr() of transformed discrete distributions enumerates their points",
   expect_equal(hdr_set(0:5, p, 70), 0:2)
   expect_equal(hdr_ends(hdr(abs(dist_binomial(10, 0.5) - 5), 70)), list(lower = 0, upper = 2))
 })
+
+test_that("hdr() of multivariate distributions is an error (#179)", {
+  mvn <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))
+  dists <- list(
+    mvn,
+    dist_multivariate_t(mu = list(c(1, 2)), sigma = list(diag(2)), df = 3),
+    dist_multinomial(size = 4, prob = list(c(0.3, 0.5, 0.2))),
+    dist_dirichlet(alpha = list(c(1, 2, 3))),
+    dist_degenerate(list(c(1, 2))),
+    dist_sample(list(cbind(1:5, c(2, 3, 5, 7, 11)))),
+    dist_mixture(mvn, mvn, weights = c(0.5, 0.5)),
+    dist_truncated(mvn, lower = 0),
+    dist_transformed(mvn, exp, log),
+    # Including in a vector with univariate distributions
+    c(dist_normal(), mvn)
+  )
+  # The message is wrapped to the console width, so spaces may be newlines
+  for (d in dists) {
+    expect_error(hdr(d), "multivariate\\s+distributions\\s+are\\s+not\\s+yet\\s+supported")
+  }
+})
+
+test_that("hdr() of a multivariate family with one variate is supported", {
+  d <- dist_multivariate_normal(mu = list(1), sigma = list(matrix(4)))
+  expect_equal(
+    unlist(vctrs::vec_data(hdr(d))),
+    unlist(vctrs::vec_data(hdr(dist_normal(1, 2)))),
+    tolerance = 0.01
+  )
+})
