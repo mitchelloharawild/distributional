@@ -103,11 +103,11 @@ test_that("multivariate dist_sample() methods are vectorised", {
   )
   expect_equal(
     cdf(dist, list(q = rbind(c(0, 5), c(1, 6))))[[1]],
-    c(mean(t(t(xs[[1]]) <= c(0, 5))), mean(t(t(xs[[2]]) <= c(1, 6))))
+    c(mean(colSums(t(xs[[1]]) <= c(0, 5)) == 2), mean(colSums(t(xs[[2]]) <= c(1, 6)) == 2))
   )
   expect_equal(
     cdf(dist, matrix(c(0, 5), nrow = 1)),
-    c(mean(t(t(xs[[1]]) <= c(0, 5))), mean(t(t(xs[[2]]) <= c(0, 5))))
+    c(mean(colSums(t(xs[[1]]) <= c(0, 5)) == 2), mean(colSums(t(xs[[2]]) <= c(0, 5)) == 2))
   )
 
   g <- generate(dist, list(c(4L, 7L)))
@@ -149,4 +149,12 @@ test_that("arithmetic on dist_sample() keeps the shape of the samples", {
   mv <- dist_sample(list(cbind(a = 1:3, b = 4:6)))
   expect_equal(mean(-mv), matrix(c(-2, -5), 1, dimnames = list(NULL, c("a", "b"))))
   expect_equal(unname(mean(sqrt(mv))), matrix(c(mean(sqrt(1:3)), mean(sqrt(4:6))), 1))
+})
+
+test_that("cdf() of multivariate samples is of all variates", {
+  d <- dist_sample(list(cbind(c(1, 5, 2, 8, 3), c(2, 3, 5, 7, 11))))
+  # Only the 1st draw has both variates below, and the 3rd and 5th have one
+  expect_equal(cdf(d, cbind(3, 4)), 1 / 5)
+  expect_equal(cdf(d, cbind(3, 4), tail = "upper"), 4 / 5)
+  expect_equal(cdf(d, quantile(d, 0.5, type = 1, kind = "equicoordinate")), 3 / 5)
 })

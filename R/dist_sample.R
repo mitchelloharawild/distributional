@@ -189,7 +189,8 @@ cdf.dist_sample <- function(x, q, ..., na.rm = TRUE, tail = "lower"){
   if (sample_is_mv(x)) {
     q <- q[if (nrow(q) == 1L) rep(1L, n) else seq_len(n), , drop = FALSE]
     p <- vapply(seq_len(n), function(i) {
-      mean(sweep(param_slice(xs, i), 2L, q[i, ], `<=`))
+      # The draws with all variates below `q`
+      mean(apply(sweep(param_slice(xs, i), 2L, q[i, ], `<=`), 1L, all), na.rm = na.rm)
     }, numeric(1L))
     return(if (tail == "lower") p else 1 - p)
   }
