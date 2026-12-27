@@ -15,6 +15,12 @@
   and `dist_gamma()` and `dist_exponential()` with the same rate.
 * Products and ratios of independent `dist_lognormal()` distributions are now
   supported, giving log-normal distributions.
+* `dist_wrap()` gains a `discrete` argument, for whether the wrapped
+  distribution is on the integers. By default this is still detected from the
+  type of value returned by the `r` function, which is wrong for discrete
+  distributions whose `r` function returns doubles (such as
+  `extraDistr::rdunif()`). Their `mean()` and `variance()` were 0, and are now
+  correct with `discrete = TRUE` (#175).
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate

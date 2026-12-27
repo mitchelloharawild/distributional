@@ -55,6 +55,98 @@ test_that("dist_wrap() has a numeric support, so mean() and variance() work", {
   expect_equal(mean(dist_wrap("norm")), 0, tolerance = 1e-6)
 })
 
+# A discrete uniform distribution on {min, ..., max}, whose r function returns
+# doubles (as `extraDistr::rdunif()` does). `q0` is the value of its quantile
+# function at 0, relative to `min`.
+dunif_env <- function(q0 = 0) {
+  env <- new.env()
+  env$ddunif <- function(x, min, max) {
+    ifelse(x >= min & x <= max & x == round(x), 1 / (max - min + 1), 0)
+  }
+  env$pdunif <- function(q, min, max) {
+    pmin(pmax((floor(q) - min + 1) / (max - min + 1), 0), 1)
+  }
+  env$qdunif <- function(p, min, max) {
+    min + ifelse(p == 0, q0, ceiling(p * (max - min + 1)) - 1)
+  }
+  env$rdunif <- function(n, min, max) {
+    min + floor(stats::runif(n) * (max - min + 1))
+  }
+  env
+}
+
+test_that("dist_wrap(discrete = TRUE) has a support on the integers", {
+  env <- dunif_env()
+
+  # Detected from the (double) type of `rdunif()`, so treated as continuous
+  d <- dist_wrap("dunif", min = 1, max = 6, package = env)
+  expect_equal(format(support(d)), "[1,6]")
+
+  d <- dist_wrap("dunif", min = 1, max = 6, package = env, discrete = TRUE)
+  expect_equal(support(d), new_support_region(list(integer()), list(c(1, 6)), list(c(TRUE, TRUE))))
+  expect_equal(mean(d), 3.5, tolerance = 1e-2)
+  expect_equal(variance(d), 35/12, tolerance = 1e-2)
+  expect_equal(hdr(d), new_hdr(list(1), list(6), 95))
+
+  # `discrete` is not passed on to the wrapped functions, and is not a parameter
+  expect_equal(density(d, 3), 1/6)
+  expect_equal(cdf(d, 3), 0.5)
+  expect_equal(quantile(d, 0.5), 3)
+  expect_equal(format(d), "dunif(1, 6)")
+  expect_equal(parameters(d), data.frame(dist = "dunif", min = 1, max = 6))
+
+  # Methods for discrete distributions apply to its modifications and comparison
+  expect_equal(mean(d < 3), 1/3)
+  expect_equal(density(dist_truncated(d, 2, 4.5), 1:5)[[1]], c(0, 1, 1, 1, 0) / 3)
+  expect_equal(density(2 * d, 1:4)[[1]], c(0, 1, 0, 1) / 6)
+  expect_equal(cdf(d + d, 7), 21/36)
+})
+
+test_that("dist_wrap(discrete = TRUE) support has limits with mass", {
+  lim <- function(d) field(support(d), "lim")[[1]]
+  # The quantile at 0 is below the support, as for `ceiling(p * 6)`
+  d <- dist_wrap("dunif", 1, 6, package = dunif_env(q0 = -1), discrete = TRUE)
+  expect_equal(quantile(d, 0), 0)
+  expect_equal(lim(d), c(1, 6))
+  expect_equal(field(support(d), "closed")[[1]], c(TRUE, TRUE))
+  # The quantiles are inexact
+  d <- dist_wrap("dunif", 1, 6, package = dunif_env(q0 = 1e-10), discrete = TRUE)
+  expect_equal(lim(d), c(1, 6), tolerance = 0)
+
+  # Limits which are very unlikely are kept
+  d <- dist_wrap("binom", 50, 0.3, discrete = TRUE)
+  expect_equal(support(d), support(dist_binomial(50, 0.3)))
+})
+
+test_that("dist_wrap(discrete = FALSE) has a continuous support", {
+  d <- dist_wrap("norm", mean = 1, sd = 2, discrete = FALSE)
+  expect_equal(support(d), support(dist_wrap("norm", mean = 1, sd = 2)))
+
+  # A distribution whose r function gives integers can be made continuous
+  expect_equal(format(support(dist_wrap("pois", 4))), "N0")
+  expect_equal(format(support(dist_wrap("pois", 4, discrete = FALSE))), "[0,Inf)")
+})
+
+test_that("dist_wrap(discrete = ) is vectorised, combined and compared", {
+  env <- dunif_env()
+  x <- dist_wrap("dunif", 1, c(6, 8), package = env, discrete = c(TRUE, FALSE))
+  expect_equal(format(support(x)), c("{1,2,...,6}", "[1,8]"))
+
+  # With distributions whose type is detected
+  auto <- dist_wrap("dunif", 1, 6, package = env)
+  x <- c(auto, x[1], dist_wrap("norm", 1, 2))
+  expect_equal(format(support(x)), c("[1,6]", "{1,2,...,6}", "R"))
+  expect_equal(mean(x)[2:3], c(3.5, 1), tolerance = 1e-2)
+
+  expect_equal(x == x, c(TRUE, TRUE, TRUE))
+  expect_false(auto == x[2])
+})
+
+test_that("dist_wrap(discrete = ) must be logical and not missing", {
+  expect_error(dist_wrap("norm", discrete = "yes"), "Can't convert `discrete`")
+  expect_error(dist_wrap("norm", discrete = NA), "not `NA`")
+})
+
 test_that("dist_wrap() passes unnamed arguments by position", {
   x <- dist_wrap("norm", 1:2, 3)
   expect_equal(format(x), c("norm(1, 3)", "norm(2, 3)"))

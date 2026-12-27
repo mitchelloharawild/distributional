@@ -19,6 +19,13 @@
 #' @param package The package from which the distribution is provided. If NULL,
 #' the calling environment's search path is used to find the distribution
 #' functions. Alternatively, an arbitrary environment can also be provided here.
+#' @param discrete Is the wrapped distribution discrete, with all of its mass on
+#' integers? The default (`NULL`) detects this from the type of value returned
+#' by the random generation (`r`) function: integers for a discrete
+#' distribution, doubles for a continuous one. Use `TRUE` for a discrete
+#' distribution whose `r` function returns doubles, and `FALSE` for a continuous
+#' distribution whose `r` function returns integers. Discrete distributions with
+#' mass between the integers (such as on 0.5, 1, 1.5, ...) aren't supported.
 # #' @param p,d,q,r The functions used to compute the p/d/q/r
 # #' (pdf/cdf/quantile/generate)
 #'
@@ -27,7 +34,17 @@
 #' The `dist_wrap()` function provides a generic interface to create distribution
 #' objects from any set of p/d/q/r style functions. The statistical properties
 #' depend on the specific distribution being wrapped.
-#' 
+#'
+#' The limits of a wrapped distribution's `support()` are found from its `q` and
+#' `d` functions, and whether it is discrete from its `r` function unless
+#' `discrete` is given. Methods such as `mean()`, `variance()` and `hdr()` treat
+#' the `d` function of a discrete distribution as a mass function, and that of a
+#' continuous distribution as a density. They are wrong if the type is wrong: the
+#' mean of a discrete distribution taken to be continuous is often 0.
+#'
+#' Arguments of the p/d/q/r functions which are called `dist`, `package` or
+#' `discrete` can't be given by name, so pass them by position instead.
+#'
 #' @examples
 #' dist <- dist_wrap("norm", mean = 1:3, sd = c(3, 9, 2))
 #'
@@ -35,6 +52,12 @@
 #' cdf(dist, 4) # pnorm()
 #' quantile(dist, 0.975) # qnorm()
 #' generate(dist, 10) # rnorm()
+#'
+#' # Distributions on the integers can be declared with `discrete = TRUE`,
+#' # which is needed when the `r` function returns doubles.
+#' dist <- dist_wrap("binom", size = 10, prob = 0.3, discrete = TRUE)
+#' support(dist)
+#' mean(dist)
 #'
 #' library(actuar)
 #' dist <- dist_wrap("invparalogis", package = "actuar", shape = 2, rate = 2)
@@ -44,7 +67,7 @@
 #' generate(dist, 10) # actuar::rinvparalogis()
 #'
 #' @export
-dist_wrap <- function(dist, ..., package = NULL){
+dist_wrap <- function(dist, ..., package = NULL, discrete = NULL){
   vec_assert(dist, character(), 1L)
   if(is.null(package)) {
     env <- rlang::caller_env()
@@ -53,16 +76,28 @@ dist_wrap <- function(dist, ..., package = NULL){
   } else {
     env <- as.environment(package)
   }
-  par <- vec_recycle_common(dist = dist, env = list(env), ...)
+  par <- list2(dist = dist, env = list(env), ...)
+  # Only stored if it is given. A missing value for "detect the type" would make
+  # `==` of the distributions missing, as it compares their fields.
+  if (!is.null(discrete)) {
+    discrete <- vec_cast(discrete, logical())
+    if (anyNA(discrete)) abort("`discrete` must be `TRUE`, `FALSE` or `NULL`, not `NA`.")
+    par <- c(par, list(discrete = discrete))
+  }
+  par <- vec_recycle_common(!!!par)
   # Record fields must be named, so name unnamed (positional) arguments by order
   unnamed <- which(names(par) == "")
   names(par)[unnamed] <- paste0(".arg", seq_along(unnamed))
   new_dist(!!!par, class = "dist_wrap")
 }
 
+# Fields which describe the wrapped distribution itself, rather than parameters
+# of the p/d/q/r functions
+dist_wrap_fields <- c("dist", "env", "discrete")
+
 # The wrapped distribution's parameters, as arguments for the p/d/q/r functions
 dist_wrap_args <- function(x){
-  par <- dist_fields_except(x, c("dist", "env"))
+  par <- dist_fields_except(x, dist_wrap_fields)
   names(par)[grepl("^\\.arg[0-9]+$", names(par))] <- ""
   par
 }
@@ -104,7 +139,7 @@ dist_wrap_apply <- function(x, prefix, arg, call){
 
 #' @export
 format.dist_wrap <- function(x, ...){
-  par <- dist_fields_except(x, c("dist", "env"))
+  par <- dist_fields_except(x, dist_wrap_fields)
   args <- if (length(par)) do.call(paste, c(unname(par), sep = ", ")) else character(vec_size(x))
   sprintf("%s(%s)", x[["dist"]], args)
 }
@@ -169,6 +204,50 @@ generate.dist_wrap <- function(x, times, ...){
 
 #' @export
 parameters.dist_wrap <- function(x, ...) {
-  # All parameters except distribution environment
-  dist_fields_except(x, "env")
+  # All parameters except the distribution's environment and type
+  dist_fields_except(x, c("env", "discrete"))
+}
+
+# The support is found as for any other distribution, which detects whether it is
+# discrete from the type of value returned by the `r` function. The `discrete`
+# argument of `dist_wrap()` overrides this.
+#' @export
+support.dist_wrap <- function(x, ...) {
+  if (vec_size(x) != 1L) {
+    return(per_dist(x, support, ..., .combine = bind_c))
+  }
+  out <- NextMethod()
+  proto <- field(out, "x")[[1L]]
+  # `NULL` if it wasn't given
+  discrete <- x[["discrete"]]
+  if (!is.null(discrete) && (is.numeric(proto) || is.logical(proto))) {
+    storage.mode(proto) <- if (discrete) "integer" else "double"
+    field(out, "x") <- list(proto)
+  }
+  if (is.integer(proto) && !is.matrix(proto)) {
+    lim <- wrap_lattice_limits(x, field(out, "lim")[[1L]])
+    field(out, "lim") <- list(lim)
+    # A finite limit is a point of the distribution
+    field(out, "closed") <- list(is.finite(lim))
+  }
+  out
+}
+
+# The smallest and largest integers of a wrapped discrete distribution, from its
+# quantiles `lim` at 0 and 1. These can be one step outside of the support, such
+# as `ceiling(p * 6)` giving 0 for a die, so move a limit without any mass to
+# the next integer if that has some.
+wrap_lattice_limits <- function(x, lim) {
+  # Allow for rounding error in the quantiles, as in `lattice_integer()`
+  tol <- 1e-7 * pmax(1, abs(lim))
+  finite <- is.finite(lim)
+  lim[finite] <- c(ceiling(lim[1L] - tol[1L]), floor(lim[2L] + tol[2L]))[finite]
+  inner <- lim + c(1, -1)
+  mass <- tryCatch(
+    suppressWarnings(density(wrap_dist(list(x)), c(lim, inner))[[1L]]),
+    error = function(e) rep(NA_real_, 4L)
+  )
+  outside <- which(finite & mass[1:2] == 0 & mass[3:4] > 0)
+  lim[outside] <- inner[outside]
+  lim
 }
