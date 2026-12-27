@@ -36,3 +36,9 @@ test_that("names of parameters don't name the results", {
   expect_equal(parameters(a), data.frame(mu = c(1, 2), sigma = 1))
   expect_identical(mean(dist_sample(list(a = 1:3, b = 4:6))), c(2, 5))
 })
+
+test_that("Default moments of discrete distributions are exact", {
+  x <- dist_wrap("pois", lambda = 3)
+  expect_equal(mean(x), 3, tolerance = 1e-10)
+  expect_equal(variance(x), 3, tolerance = 1e-9)
+})

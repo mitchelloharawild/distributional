@@ -219,6 +219,8 @@ mean.dist_default <- function(x, ...){
       error = function(e) NA_real_
     )
   } else {
+    out <- lattice_moments(x, list(lattice_points(x)))$mean
+    if (!is.na(out)) return(out)
     mean(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
 }
@@ -249,6 +251,8 @@ covariance.dist_default <- function(x, ...){
       error = function(e) NA_real_
     ) - mean(x)^2
   } else {
+    out <- lattice_moments(x, list(lattice_points(x)))$variance
+    if (!is.na(out)) return(out)
     stats::var(quantile(dx, stats::ppoints(1000))[[1L]], na.rm = TRUE)
   }
 }
@@ -406,6 +410,25 @@ lattice_points.dist_transformed <- function(x, max_points = 1e6, ...) {
   pts <- suppressWarnings(x[["transform"]][[1L]](base))
   if (anyNA(pts)) return(NULL)
   sort(unique(pts))
+}
+
+# The mean and variance of distributions on the integers, summed over the masses
+# at their `points` (a list with the points of each distribution). These are `NA`
+# for distributions whose points are unknown (`NULL`) or miss some of the mass.
+lattice_moments <- function(x, points) {
+  n <- vctrs::vec_size(x)
+  id <- factor(rep(seq_len(n), lengths(points)), levels = seq_len(n))
+  k <- as.double(unlist(points))
+  out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n))
+  if (!length(k)) return(out)
+  mass <- point_mass(vctrs::vec_slice(x, as.integer(id)), k)
+  sum_by_dist <- function(v) vapply(split(v, id), sum, numeric(1L), USE.NAMES = FALSE)
+
+  ok <- which(abs(sum_by_dist(mass) - 1) < 1e-8)
+  mean <- sum_by_dist(mass * k)
+  out$mean[ok] <- mean[ok]
+  out$variance[ok] <- sum_by_dist(mass * (k - mean[id])^2)[ok]
+  out
 }
 
 #' @export

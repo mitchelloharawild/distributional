@@ -230,3 +230,26 @@ test_that("Truncated mixed distributions keep the point mass at the lower bound"
   x <- dist_truncated(dist_inflated(dist_normal(), 0.2, 0), lower = 1)
   expect_equal(cdf(x, 2), (pnorm(2) - pnorm(1)) / pnorm(1, lower.tail = FALSE))
 })
+
+test_that("Moments of truncated discrete distributions are exact", {
+  # Zero-truncated Poisson
+  lambda <- c(0.1, 3, 200)
+  x <- dist_truncated(dist_poisson(lambda), 1)
+  mu <- lambda / (1 - exp(-lambda))
+  expect_equal(mean(x), mu, tolerance = 1e-12)
+  expect_equal(variance(x), mu * (1 + lambda - mu), tolerance = 1e-10)
+  expect_equal(covariance(x), variance(x))
+
+  # Truncated on both sides, with bounds that aren't integers
+  x <- dist_truncated(dist_binomial(10, 0.3), 1.5, 6.2)
+  p <- dbinom(2:6, 10, 0.3) / sum(dbinom(2:6, 10, 0.3))
+  expect_equal(mean(x), sum(2:6 * p))
+  expect_equal(variance(x), sum((2:6)^2 * p) - sum(2:6 * p)^2)
+
+  # Mixed with continuous distributions
+  x <- dist_truncated(c(dist_poisson(3), dist_normal(), dist_gamma(2, 1)), 1, 4)
+  expect_equal(mean(x), c(mean(x[1]), mean(x[2]), mean(x[3])))
+  expect_equal(variance(x), c(variance(x[1]), variance(x[2]), variance(x[3])))
+  p <- dpois(1:4, 3) / sum(dpois(1:4, 3))
+  expect_equal(mean(x)[1], sum(1:4 * p))
+})

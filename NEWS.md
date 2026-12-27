@@ -146,6 +146,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
+* `mean()` and `variance()` of truncated discrete distributions (such as
+  `dist_truncated(dist_poisson(3), 1)`), and of other discrete distributions
+  without their own methods, are now summed over the probability masses rather
+  than approximated from 1000 quantiles. This is also much faster for vectors of
+  truncated distributions (#175).
 * `hdr()` of distributions on the integers (or logicals) is now the smallest
   set of points with probability of at least `size`, rather than interpolated
   on a grid of `n` quantiles as for a continuous density. `hdr(dist_poisson(3))`
