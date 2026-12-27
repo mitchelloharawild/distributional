@@ -252,7 +252,8 @@ multinomial_cdf <- function(size, prob, q) {
   counts <- cbind(as.matrix(partial[valid_idx, , drop = FALSE]), xk[valid_idx])
 
   # Sum multinomial pmf over valid outcomes
-  sum(apply(counts, 1L, stats::dmultinom, size = size, prob = prob))
+  # The sum can exceed 1 by rounding error, which isn't a valid probability
+  min(1, sum(apply(counts, 1L, stats::dmultinom, size = size, prob = prob)))
 }
 
 #' @export

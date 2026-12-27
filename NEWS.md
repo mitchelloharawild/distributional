@@ -179,6 +179,7 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `hilo()` and `hdr()` of distributions with different numbers of variates now
   give a list, as for other statistics, rather than an error or intervals
   padded with missing values.
+* `cdf()` of `dist_multinomial()` no longer exceeds 1 by rounding error.
 * `hilo()` of `dist_multivariate_t()` now gives the marginal interval of each
   variate, as for other multivariate distributions. It used equicoordinate
   quantiles, giving every variate the same interval without the coverage of

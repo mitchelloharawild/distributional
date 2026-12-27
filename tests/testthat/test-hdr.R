@@ -210,7 +210,7 @@ test_that("quantile() uses the `kind` of multivariate distributions", {
   d <- dist_multinomial(7, c(0.2, 0.3, 0.5))
   q <- 3:7
   expect_equal(
-    quantile(d, pmin(vapply(q, function(q) cdf(d, cbind(q, q, q)), 1), 1), kind = "equicoordinate")[[1]][, 1],
+    quantile(d, vapply(q, function(q) cdf(d, cbind(q, q, q)), 1), kind = "equicoordinate")[[1]][, 1],
     q
   )
   expect_equal(
