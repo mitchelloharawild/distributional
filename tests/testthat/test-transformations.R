@@ -146,11 +146,17 @@ test_that("mean() of finite but numerically awkward transformations", {
   expect_equal(mean(-log(dist_beta(1, 1))), 1, tolerance = 1e-8)
 })
 
-test_that("mean() returns NA with a warning when it cannot be computed", {
-  # The tail of this mixture is discrete, so has no density to integrate
+test_that("mean() of transformed mixtures", {
   x <- exp(dist_mixture(dist_normal(), dist_poisson(2), weights = c(0.5, 0.5)))
-  expect_warning(m <- mean(x), "Could not accurately compute")
-  expect_equal(m, NA_real_)
+  expect_equal(mean(x), 0.5*exp(1/2) + 0.5*exp(2*(exp(1) - 1)))
+  expect_equal(
+    variance(x),
+    0.5*exp(2) + 0.5*exp(2*(exp(2) - 1)) - mean(x)^2
+  )
+  # A component diverges, in one direction and in both
+  x <- dist_mixture(dist_normal(), dist_cauchy(0, 1), weights = c(0.5, 0.5))
+  expect_equal(mean(exp(x)), Inf)
+  expect_equal(mean(x + 1), NA_real_)
 })
 
 test_that("mean() of divergent or undefined transformations", {
@@ -174,6 +180,86 @@ test_that("mean() of divergent or undefined transformations", {
   expect_equal(variance(exp(dist_cauchy(0, 1))), NA_real_)
   # g(X) is undefined with positive probability
   expect_equal(mean(log(dist_normal())), NA_real_)
+})
+
+test_that("mean() is accurate for vectors of transformed distributions", {
+  # A mix of transformations and families, some of which are computed together
+  # and some of which are integrated adaptively
+  mu <- c(-1, 0, 2, 5)
+  x <- c(
+    dist_transformed(dist_normal(mu, 1), exp, log),
+    abs(dist_normal(0, 1:2)),
+    dist_transformed(dist_gamma(3, 2), log, exp),
+    dist_transformed(dist_normal(mu, 2), function(x) x^2, sqrt),
+    exp(dist_poisson(1)),
+    dist_transformed(dist_normal(NA_real_, 1), exp, log)
+  )
+  expect_equal(
+    mean(x),
+    c(exp(mu + 1/2), 1:2*sqrt(2/pi), digamma(3) - log(2), mu^2 + 4, exp(exp(1) - 1), NA),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    variance(x),
+    c((exp(1) - 1)*exp(2*mu + 1), (1:2)^2*(1 - 2/pi), trigamma(3), 2*4*(4 + 2*mu^2),
+      exp(exp(2) - 1) - exp(2*(exp(1) - 1)), NA),
+    tolerance = 1e-8
+  )
+  expect_equal(mean(x[0]), numeric())
+  expect_equal(variance(x[0]), numeric())
+})
+
+test_that("transformations unsuited to fixed quadrature are integrated adaptively", {
+  # Jumps, including at or near the median (the centre of the fixed rules)
+  at <- c(-2, -0.01, 0, 0.01, 0.6, 1, 3)
+  for (a in at) {
+    x <- dist_transformed(dist_normal(), function(x) as.numeric(x > a), function(x) x)
+    expect_equal(mean(x), 1 - pnorm(a), tolerance = 1e-5)
+  }
+  # Kinks: E[max(X, a)]
+  for (a in at) {
+    x <- dist_transformed(dist_normal(), function(x) pmax(x, a), function(x) x)
+    expect_equal(mean(x), a*pnorm(a) + dnorm(a), tolerance = 1e-7)
+  }
+  # Oscillation: E[sin(kX)] = sin(k mu) exp(-k^2 s^2/2)
+  expect_equal(mean(sin(50 * dist_normal(1, 0.02))), sin(50)*exp(-1/2), tolerance = 1e-8)
+})
+
+test_that("mean() of transformations with a pole in the far tails", {
+  # Inverse Box-Cox with lambda = -0.5, undefined `k` standard deviations above
+  # the mean of the base distribution
+  inv_bc <- function(x) ifelse(x < 2, (1 - x/2)^-2, NA)
+  m <- 2*(1 - 100^-0.5)
+  x <- function(k) dist_transformed(dist_normal(m, (2 - m)/k), inv_bc, function(x) 2*(1 - x^-0.5))
+  # Delta method series for E[100 (1 - Z/k)^-2], which is asymptotic in 1/k
+  series <- function(k) 100*sum((2*(0:8) + 1)*c(1, cumprod(2*(1:8) - 1))/k^(2*(0:8)))
+  expect_equal(mean(x(30)), series(30), tolerance = 1e-8)
+  expect_equal(mean(x(15)), series(15), tolerance = 1e-5)
+  expect_equal(mean(x(8)), series(8), tolerance = 1e-2)
+  # It is reached with a non-negligible probability
+  expect_equal(mean(x(3)), NA_real_)
+  expect_equal(mean(c(x(3), x(30))), c(NA, series(30)), tolerance = 1e-8)
+})
+
+test_that("mean() of transformed samples transforms the draws", {
+  s <- list(c(0.3, -1.2, 2.5, 0.1), c(1, 2, 4))
+  x <- dist_transformed(dist_sample(s), exp, log)
+  expect_equal(mean(x), vapply(s, function(x) mean(exp(x)), numeric(1L)))
+  expect_equal(variance(x), vapply(s, function(x) var(exp(x)), numeric(1L)))
+})
+
+test_that("mean() when g(X) overflows", {
+  # Diverges, although g(x)f(x) overflows while it is still increasing
+  expect_equal(mean(exp(dist_gamma(2, 1))), Inf)
+  expect_equal(mean(exp(dist_exponential(1))), Inf)
+  # Finite, but exp(x) overflows before the tail is negligible
+  expect_warning(m <- mean(exp(dist_gamma(2, 1.01))), "Could not accurately compute")
+  expect_equal(m, NA_real_)
+})
+
+test_that("mean() of transformed multivariate distributions is an error", {
+  x <- dist_transformed(dist_multivariate_normal(list(1:2), list(diag(2))), exp, log)
+  expect_error(mean(x), "multivariate")
 })
 
 test_that("mean() of nested transformations", {

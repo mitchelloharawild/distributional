@@ -69,19 +69,28 @@
 #'     E(Y) = E[g(X)] = int_0^1 g(Q_X(p)) dp
 #'   }
 #'
-#'   where \eqn{Q_X} is the quantile function of \eqn{X}, integrated with
-#'   [`stats::integrate()`]. The far tails of \eqn{X}, which can't be resolved
+#'   where \eqn{Q_X} is the quantile function of \eqn{X}. For smooth
+#'   transformations this is computed for all of the distributions together with
+#'   a fixed quadrature rule, using the substitution \eqn{p = \Phi(z)}{p = Phi(z)}.
+#'   If a second rule doesn't agree (to a relative tolerance of 1e-10), it is
+#'   integrated adaptively with [`stats::integrate()`], which is much slower.
+#'   This is usually because \eqn{g(Q_X(p))} has a kink, jump or singularity, or
+#'   is heavy tailed. In adaptive integration the far tails of \eqn{X}, which can't be resolved
 #'   by probabilities near 1, are instead integrated as
 #'   \eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
 #'   \eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
 #'   instead summed over its support,
-#'   \eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}.
+#'   \eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}. When \eqn{X} is a sample
+#'   ([dist_sample()]), its draws are transformed.
 #'
 #'   Following the closed-form moments of distributions such as
 #'   [dist_cauchy()] and [dist_student_t()], the mean is `Inf` (or `-Inf`)
 #'   when the expectation diverges in one direction, and `NA` when it is
 #'   undefined (it diverges in both directions, or \eqn{g(X)} is undefined
-#'   with positive probability). Divergence is identified from the growth of
+#'   with a probability of more than 1e-12). For example, the inverse of a Box-Cox
+#'   transformation with \eqn{\lambda < 0}{lambda < 0} is undefined beyond
+#'   \eqn{-1/\lambda}{-1/lambda}, so the mean of a back-transformed normal
+#'   distribution is `NA` when it is wide enough to reach this limit. Divergence is identified from the growth of
 #'   the integral over successive blocks of the tails. If the expectation
 #'   can't be computed accurately, including when it can't be determined
 #'   whether it diverges, `NA` is returned with a warning.
@@ -556,18 +565,31 @@ generate.dist_transformed <- function(x, times, ...){
 
 #' @export
 mean.dist_transformed <- function(x, ...){
-  vapply(vec_seq_along(x), function(i) {
-    expect_transformed(x, i, function(y) y)
-  }, numeric(1L))
+  out <- expect_score_grid(x)$mean
+  for (i in which(is.na(out))) {
+    base <- transformed_base(x, i)
+    out[i] <- expect_base(base$dist, base$transform)
+  }
+  out
 }
 
 #' @export
 covariance.dist_transformed <- function(x, ...){
-  vapply(vec_seq_along(x), function(i) {
-    mu <- expect_transformed(x, i, function(y) y)
-    if(!is.finite(mu)) return(NA_real_)
-    expect_transformed(x, i, function(y) (y - mu)^2)
-  }, numeric(1L))
+  out <- expect_score_grid(x, variance = TRUE)$variance
+  for (i in which(is.na(out))) {
+    base <- transformed_base(x, i)
+    g <- base$transform
+    mu <- expect_base(base$dist, g)
+    if (is.finite(mu)) {
+      out[i] <- expect_base(base$dist, function(v) (g(v) - mu)^2)
+    }
+    if (inherits(rec <- dist_elem(base$dist, 1L), "dist_sample")) {
+      # The sample variance, as in `variance.dist_sample()`
+      m <- length(rec[["x"]])
+      out[i] <- out[i] * m / (m - 1)
+    }
+  }
+  out
 }
 
 #' @export
@@ -575,10 +597,100 @@ variance.dist_transformed <- function(x, ...){
   covariance.dist_transformed(x, ...)
 }
 
-# Expectation E[h(Y)] of a transformed distribution Y = g(X), computed from
-# the base distribution X as E[h(g(X))]. No inverse of g is needed, so this is
-# also valid for non-monotonic transformations.
-expect_transformed <- function(x, i, h) {
+# Trapezoidal rules for E[f(Z)], Z ~ N(0, 1), with step sizes 1/6 and 1/7. The
+# error of the trapezoidal rule for a smooth integrand with Gaussian decay
+# falls exponentially in 1/step, so these are exact to rounding error unless
+# the integrand has kinks, jumps, singularities or heavy tails. In those cases
+# the two rules disagree. They share no nodes, and aren't both symmetric about 0
+# (or else they would agree on a jump at the median, such as `x > 0`).
+#
+# `p` is the probability of each node in the tail it is in (`upper` or not), so
+# that the nodes in the upper tail are as accurate as those in the lower tail.
+score_grid <- local({
+  z_max <- 20
+  z <- Map(function(m, offset) (seq_len(2 * z_max * m) - offset) / m - z_max, c(6, 7), c(0.5, 0.2))
+  rule <- rep(1:2, lengths(z))
+  z <- unlist(z)
+  o <- order(z > 0)
+  z <- z[o]
+  rule <- rule[o]
+  list(
+    p = stats::pnorm(-abs(z)),
+    upper = z > 0,
+    end = abs(z) > z_max - 1,
+    w1 = ifelse(rule == 1L, stats::dnorm(z) / 6, 0),
+    w2 = ifelse(rule == 2L, stats::dnorm(z) / 7, 0)
+  )
+})
+
+# Expectations of many transformed distributions at once, for the common case
+# of a smooth transformation of a continuous distribution (such as forecasts
+# from a model of a transformed response). With normal scores,
+#   E[g(X)] = int g(Q(pnorm(z))) dnorm(z) dz,
+# where Q is the quantile function of X. A fixed grid of `z` is used, so that
+# all of the quantiles are computed together, and `g` is called once for all of
+# the distributions which share it.
+#
+# Gives the `mean` (and `variance`) of each distribution, or `NA` where it isn't
+# known to be accurate: where the two rules in `score_grid` disagree, the
+# integrand isn't negligible at the ends of the grid, or g(X) is infinite or
+# undefined. These are left to `expect_base()`, which is adaptive and
+# identifies divergent and undefined expectations, but is much slower.
+expect_score_grid <- function(x, variance = FALSE, tol = 1e-10, chunk = 1000L) {
+  n <- vec_size(x)
+  out <- list(mean = rep(NA_real_, n), variance = if (variance) rep(NA_real_, n))
+  dist <- x[["dist"]]
+  if (any(slot_dims(dist) > 1L)) {
+    abort("The moments of transformed multivariate distributions are not supported.")
+  }
+  # Distributions on the integers are summed over their support, samples and
+  # mixtures have direct expressions, and the quantiles of a nested
+  # transformation require it to be monotonic.
+  use <- which(
+    !is_lattice(dist) &
+      !(stats::family(dist) %in% c("sample", "mixture", "transformed", NA))
+  )
+  if (!length(use)) return(out)
+
+  tf <- x[["transform"]]
+  group <- fn_group_id(tf)
+  grid <- score_grid
+  m <- length(grid$p)
+  for (i in split(use, (seq_along(use) - 1L) %/% chunk)) {
+    q <- tryCatch(suppressWarnings(rbind(
+      matrix(unlist(quantile(dist[i], grid$p[!grid$upper])), ncol = length(i)),
+      matrix(unlist(quantile(dist[i], grid$p[grid$upper], tail = "upper")), ncol = length(i))
+    )), error = function(e) NULL)
+    if (is.null(q)) next
+    y <- matrix(NA_real_, m, length(i))
+    for (j in split(seq_along(i), group[i])) {
+      v <- tryCatch(suppressWarnings(tf[[i[j[1L]]]](as.vector(q[, j]))), error = function(e) NULL)
+      if (length(v) == m * length(j)) y[, j] <- as.double(v)
+    }
+
+    # As in `expect_quantile()`, g(X) can be undefined with a probability of
+    # less than 1e-12
+    undefined <- is.na(y)
+    ok <- colSums(undefined & grid$p >= 1e-12) == 0 & colSums(is.infinite(y)) == 0
+    expect <- function(v) {
+      v[undefined] <- 0
+      e <- colSums(v * grid$w2)
+      size <- colSums(abs(v) * grid$w2)
+      ends <- colSums(abs(v[grid$end, , drop = FALSE]) * (grid$w1 + grid$w2)[grid$end])
+      e[!(ok & abs(e - colSums(v * grid$w1)) <= tol * size & ends <= 1e-3 * tol * size)] <- NA_real_
+      e
+    }
+    mu <- expect(y)
+    out$mean[i] <- mu
+    if (variance) out$variance[i] <- expect((y - rep(mu, each = m))^2)
+  }
+  out
+}
+
+# The base distribution X and transformation g of the `i`th transformed
+# distribution g(X), for computing E[g(X)]. No inverse of g is needed, so this
+# is also valid for non-monotonic transformations.
+transformed_base <- function(x, i) {
   dist <- x[["dist"]][i]
   g <- x[["transform"]][[i]]
   # Collapse directly nested transformations onto the innermost base
@@ -589,12 +701,32 @@ expect_transformed <- function(x, i, h) {
     dist <- rec[["dist"]]
     rec <- dist_elem(dist, 1L)
   }
-  expect_dist(dist, function(v) h(g(v)))
+  list(dist = dist, transform = g)
+}
+
+# Expectation E[g(X)] of a univariate base distribution X. This is exact for the
+# draws of a sample, and is the weighted sum of the components' expectations for
+# a mixture (whose quantiles are slow and approximate). All other distributions
+# are integrated or summed by `expect_dist()`.
+expect_base <- function(dist, g) {
+  rec <- dist_elem(dist, 1L)
+  if (inherits(rec, "dist_sample")) {
+    return(mean(g(as.vector(rec[["x"]]))))
+  }
+  if (inherits(rec, "dist_mixture")) {
+    parts <- mixture_parts(rec)
+    w <- parts$w_list[[1L]]
+    comps <- parts$comps[[1L]][w > 0]
+    out <- sum(w[w > 0] * mean(dist_transformed(comps, g, identity)))
+    # Components which diverge in opposite directions are undefined
+    return(if (is.nan(out)) NA_real_ else out)
+  }
+  expect_dist(dist, g)
 }
 
 # The quantiles of a single distribution (a `distribution` vector of size 1)
-dist_quantiles <- function(dist, p) {
-  q <- quantile(dist, p)
+dist_quantiles <- function(dist, p, tail = "lower") {
+  q <- quantile(dist, p, tail = tail)
   as.numeric(if(is.list(q)) q[[1L]] else q)
 }
 dist_probabilities <- function(.f, dist, at) {
@@ -661,16 +793,43 @@ expect_quantile <- function(dist, g, p_tail = 1e-8) {
     v
   }
 
-  # Fast path: integrate over all of (0, 1). Since probabilities near 1 are
-  # only resolved to about 1e-16, this is only trusted when g(X) is negligible
-  # in the extreme tails.
+  # First integrate over all but the extreme tails, which is only trusted when
+  # g(X) is negligible in them. This uses normal scores z, as in
+  # `expect_score_grid()`, since over p a kink or jump in g beyond the outermost
+  # points used by `integrate()` (such as `pmax(x, 3)` for X ~ N(0, 1)) would
+  # not be noticed.
   extreme <- tryCatch(h(c(1e-12, 1 - 1e-12)), error = function(e) NULL)
   if(is.null(extreme)) return(NA_real_)
-  abs_int <- try_integrate(function(p) abs(h(p)), 0, 1, rel.tol = 1e-8)
+  negative <- FALSE
+  h_score <- function(z) {
+    upper <- z > 0
+    q <- numeric(length(z))
+    if(any(upper)) q[upper] <- dist_quantiles(dist, stats::pnorm(-z[upper]), "upper")
+    if(!all(upper)) q[!upper] <- dist_quantiles(dist, stats::pnorm(z[!upper]))
+    v <- suppressWarnings(g(q))
+    if(anyNA(v)) stop("undefined", call. = FALSE)
+    if(any(v < 0)) negative <<- TRUE
+    v * stats::dnorm(z)
+  }
+  integrate_scores <- function(f, split) {
+    z_max <- -stats::qnorm(1e-12)
+    parts <- list(try_integrate(f, -z_max, split), try_integrate(f, split, z_max))
+    if(any(lengths(parts) == 0L)) NULL else sum(unlist(parts))
+  }
+  abs_int <- integrate_scores(function(z) abs(h_score(z)), 0)
   if(identical(abs_int, NA_real_)) return(NA_real_)
   if(isTRUE(is.finite(abs_int) && all(abs(extreme) * 1e-12 <= 1e-9 * abs_int))) {
-    out <- try_integrate(h, 0, 1, rel.tol = 1e-8)
-    if(isTRUE(is.finite(out))) return(out)
+    # `integrate()` doesn't notice a jump or kink between the end of an interval
+    # and its outermost point, so this is repeated with another split. If they
+    # differ, at most one of three splits is expected to have this problem.
+    out <- c(
+      if(negative) integrate_scores(h_score, 0) else abs_int,
+      integrate_scores(h_score, 0.61)
+    )
+    if(!isTRUE(abs(diff(out)) <= 1e-7 * abs_int)) {
+      out <- c(out, integrate_scores(h_score, -0.43))
+    }
+    if(length(out) > 1L && all(is.finite(out))) return(stats::median(out))
   }
 
   # Otherwise integrate the body of the distribution over decades of
@@ -708,8 +867,13 @@ expect_quantile <- function(dist, g, p_tail = 1e-8) {
   if(any(is.nan(mid))) return(expect_fail())
   mid_abs <- sum(abs(mid[is.finite(mid)]))
 
-  tails <- vapply(edges, function(edge) {
-    if(is.null(edge)) 0 else expect_tail(dist, g, edge, mid_abs)
+  tails <- vapply(seq_along(edges), function(i) {
+    edge <- edges[[i]]
+    if(is.null(edge)) return(0)
+    out <- expect_tail(dist, g, edge, mid_abs)
+    # g(X) is undefined somewhere in this tail, but with a probability of less
+    # than 1e-12 (from `extreme`)
+    if(is.na(out) && !is.nan(out)) expect_tail_defined(h, i == 2L, p_tail, mid_abs) else out
   }, numeric(1L))
   if(any(is.nan(tails))) return(expect_fail())
   if(anyNA(tails)) return(NA_real_)
@@ -763,6 +927,24 @@ tail_has_density <- function(dist, edge) {
   isTRUE(abs(mass_density - mass_cdf) <= 1e-3 * mass_cdf)
 }
 
+# Tail of E[g(X)] where g(X) is undefined with a probability of less than
+# 1e-12, such as beyond the pole of an inverse Box-Cox transformation with a
+# negative parameter. This is the integral up to a tail probability of 1e-12, if
+# the expectation is insensitive to where it stops. Otherwise it's undefined
+# (`NA`).
+expect_tail_defined <- function(h, upper, p_tail, scale) {
+  p <- 10^(log10(p_tail):-12)
+  blocks <- vapply(seq_len(length(p) - 1L), function(j) {
+    # Over log(p), to resolve the smallest probabilities
+    out <- try_integrate(function(t) {
+      h(if(upper) 1 - exp(t) else exp(t)) * exp(t)
+    }, log(p[j + 1L]), log(p[j]), rel.tol = 1e-4)
+    if(is.null(out)) NA_real_ else out
+  }, numeric(1L))
+  last <- blocks[length(blocks)]
+  if(isTRUE(is.finite(sum(blocks)) && abs(last) <= 1e-6 * scale)) sum(blocks) else NA_real_
+}
+
 # Tail of E[g(X)], integrating g(x) f(x) over the blocks given by `edge` until
 # they are negligible relative to `scale`. Returns the tail's value,
 # `Inf`/`-Inf` if it diverges, `NA` if g(X) is undefined in the tail, and `NaN`
@@ -785,11 +967,22 @@ expect_tail <- function(dist, g, edge, scale, max_blocks = 64L) {
     if(block[1] == block[2]) break
     a <- tryCatch(try_integrate(function(x) abs(f(x)), block[1], block[2]),
                   error = function(e) NULL)
-    if(is.null(a)) return(NaN)
+    if(is.null(a)) {
+      # Near a finite limit `x` can't be resolved, which only matters if the
+      # tail isn't negligible by then
+      unresolved <- diff(block) <= 1e-9 * max(abs(block))
+      n <- length(A)
+      return(if(unresolved && n > 0 && A[n] <= 1e-8 * (scale + sum(A))) sum(S) else NaN)
+    }
     if(is.na(a)) return(NA_real_)
     if(is.infinite(a)) {
-      # g(x) f(x) overflows: the tail diverges.
+      # g(x) f(x) overflows: the tail diverges, unless it was decaying (g(x) can
+      # overflow where f(x) is small enough for their product to be finite).
+      status <- if(length(A) < 3) 1L else tail_status(A)
+      if(!identical(status, 1L)) return(NaN)
       s <- tryCatch(sign(f(mean(block))), error = function(e) NaN)
+      # f(x) can underflow to 0 in the rest of the block
+      if(isTRUE(s == 0) && length(S)) s <- sign(S[length(S)])
       return(if(isTRUE(s != 0)) s * Inf else NaN)
     }
     s <- tryCatch(try_integrate(f, block[1], block[2]), error = function(e) NULL)

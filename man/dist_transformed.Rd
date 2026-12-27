@@ -78,19 +78,28 @@ requiring the inverse of \eqn{g} (so \eqn{g} may be non-monotonic):
     E(Y) = E[g(X)] = int_0^1 g(Q_X(p)) dp
   }
 
-where \eqn{Q_X} is the quantile function of \eqn{X}, integrated with
-\code{\link[stats:integrate]{stats::integrate()}}. The far tails of \eqn{X}, which can't be resolved
+where \eqn{Q_X} is the quantile function of \eqn{X}. For smooth
+transformations this is computed for all of the distributions together with
+a fixed quadrature rule, using the substitution \eqn{p = \Phi(z)}{p = Phi(z)}.
+If a second rule doesn't agree (to a relative tolerance of 1e-10), it is
+integrated adaptively with \code{\link[stats:integrate]{stats::integrate()}}, which is much slower.
+This is usually because \eqn{g(Q_X(p))} has a kink, jump or singularity, or
+is heavy tailed. In adaptive integration the far tails of \eqn{X}, which can't be resolved
 by probabilities near 1, are instead integrated as
 \eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
 \eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
 instead summed over its support,
-\eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}.
+\eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}. When \eqn{X} is a sample
+(\code{\link[=dist_sample]{dist_sample()}}), its draws are transformed.
 
 Following the closed-form moments of distributions such as
 \code{\link[=dist_cauchy]{dist_cauchy()}} and \code{\link[=dist_student_t]{dist_student_t()}}, the mean is \code{Inf} (or \code{-Inf})
 when the expectation diverges in one direction, and \code{NA} when it is
 undefined (it diverges in both directions, or \eqn{g(X)} is undefined
-with positive probability). Divergence is identified from the growth of
+with a probability of more than 1e-12). For example, the inverse of a Box-Cox
+transformation with \eqn{\lambda < 0}{lambda < 0} is undefined beyond
+\eqn{-1/\lambda}{-1/lambda}, so the mean of a back-transformed normal
+distribution is \code{NA} when it is wide enough to reach this limit. Divergence is identified from the growth of
 the integral over successive blocks of the tails. If the expectation
 can't be computed accurately, including when it can't be determined
 whether it diverges, \code{NA} is returned with a warning.

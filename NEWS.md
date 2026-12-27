@@ -31,7 +31,10 @@
   expectation operator E[g(X)], including for non-monotonic `g`. Divergent
   expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
   that can't be computed accurately return `NA` with a warning. The returned
-  values change for any non-linear transformation (#180).
+  values change for any non-linear transformation (#180). In particular, the
+  mean is `NA` if `g(X)` is undefined with positive probability, which can
+  affect the point forecasts of models using a Box-Cox transformation with a
+  negative `lambda`.
 * Improved the performance of transformed distributions with many different
   transformations, such as the forecasts of many models.
 * Improved the performance of evaluating a `dist_convolved()` at many values, by
