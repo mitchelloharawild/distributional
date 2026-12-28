@@ -767,21 +767,8 @@ Math.dist_transformed <- function(x, ...) {
   dist_record(dist_transformed(x[["dist"]], trans, inverse))
 }
 
-# Direction of a transformation `f`, judged by probing it at quantiles of the
-# base distribution `dist`:
-#    1L = increasing, -1L = decreasing, 0L = non-monotonic over the probed region.
-# Probing base quantiles judges monotonicity over the region of *mass*. The
-# default `p` covers the interior of the distribution; pass more extreme
-# probabilities to probe further toward the support limits (used by `support()`).
-monotonic_dir <- function(f, dist, p = seq(0, 1, length.out = 23L)[2:22]) {
-  # Shortcut for identity function (used widely in ggdist)
-  if(!is.primitive(f) && identical(body(f), as.name(names(formals(f))))) {
-    return(1L)
-  }
-  monotonic_dir_q(f, quantile(dist, p))
-}
-
-# The direction of `f` over the (ordered) base quantiles `q`
+# The direction of `f` over the (ordered) base quantiles `q`: 1L = increasing, -1L =
+# decreasing, 0L = non-monotonic or undefined at some of them
 monotonic_dir_q <- function(f, q) {
   v <- suppressWarnings(f(q))
   # Undefined for a value of the distribution

@@ -184,10 +184,24 @@ pieces_grids <- function(dist) {
   body <- matrix(NA_real_, 2L, n)
   ok <- logical(n)
 
-  # Most distributions are smooth, so points between fewer quantiles are enough
-  fine <- stats::family(dist) %in% c("mixture", "convolved", "truncated", "wrap", "percentile")
+  # Only whether these are missing is needed
+  median[point_mass] <- tryCatch(
+    as.double(unlist(quantile(dist[point_mass], 0.5))), error = function(e) NA_real_
+  )
+  use <- which(!point_mass)
+
+  # Most distributions are smooth, so points between fewer quantiles are enough. The
+  # narrow parts of a mixture are found from the grids of its components instead, as
+  # its quantiles are slow.
+  fam <- stats::family(dist)
+  fine <- fam %in% c("convolved", "truncated", "wrap", "percentile")
+  components <- unlist(lapply(use[fam[use] == "mixture"], function(i) {
+    inner <- mixture_parts(dist_elem(dist[i], 1L))$flat
+    if (is_distribution(inner)) list(inner) else as.list(inner)
+  }), recursive = FALSE)
+  if (length(components)) components <- pieces_grids(vec_c(!!!components))$x
   # Limit how many quantiles are held in memory at once
-  chunks <- split(seq_len(n), list(fine, (seq_len(n) - 1L) %/% 1000L), drop = TRUE)
+  chunks <- split(use, list(fine[use], (seq_along(use) - 1L) %/% 1000L), drop = TRUE)
   nodes <- lapply(unname(chunks), function(i) {
     # Use the upper tail above the median
     z <- if (fine[i[1L]]) pieces_grid else pieces_knots
@@ -221,6 +235,7 @@ pieces_grids <- function(dist) {
 
   # Join the ranges that overlap
   use <- which(ok)
+  x <- c(x, components[components > min(lo[use], Inf)])
   use <- use[order(lo[use])]
   furthest <- cummax(hi[use])
   new <- c(TRUE, lo[use][-1L] > furthest[-length(use)])[seq_along(use)]
@@ -821,9 +836,10 @@ pieces_range <- function(pieces) {
     a = vapply(lims, `[`, numeric(1L), 1L), b = vapply(lims, `[`, numeric(1L), 2L)
   )))
   closed <- field(sup, "closed")
-  # The nodes in the range of each distribution
-  first <- findInterval(pieces$lo, pieces$x, left.open = TRUE) + 1L
-  last <- findInterval(pieces$hi, pieces$x)
+  closed <- vapply(closed, function(x) if (length(x) == 2L) x else c(FALSE, FALSE), logical(2L))
+  # The range of each distribution, without its far tails
+  body_lo <- pmax(pieces$lo, pieces$body[1L, ])
+  body_hi <- pmin(pieces$hi, pieces$body[2L, ])
 
   # An infinite support can have turning points that no distribution is near to
   further <- if (any(is.infinite(unlist(lims)))) search_further(pieces)
@@ -864,14 +880,11 @@ pieces_range <- function(pieces) {
       in_tail <- length(at) > 0L && !any(largest <= y_lim, na.rm = TRUE)
       at_end <- in_tail && length(at) == 1L && at %in% range(x)
       # In the far tails, g could underflow to its limit
-      for (r in i) {
-        j <- seq_len(max(last[r] - first[r] + 1L, 0L)) + first[r] - 1L
-        j <- j[pieces$x[j] >= pieces$body[1L, r] & pieces$x[j] <= pieces$body[2L, r]]
-        j <- j[pieces$x[j] > lim[1L] & pieces$x[j] < lim[2L]]
-        in_body <- any(s * pieces$y[j] >= almost, na.rm = TRUE)
-        if (!in_body && at_end) value[r, end] <- NA_real_
-        reached[r, end] <- in_body || in_tail || any(closed[[r]] & y_lim == largest, na.rm = TRUE)
-      }
+      extreme <- pieces$x[which(s * pieces$y >= almost & pieces$x > lim[1L] & pieces$x < lim[2L])]
+      in_body <- findInterval(body_hi[i], extreme) > findInterval(body_lo[i], extreme, left.open = TRUE)
+      if (at_end) value[i[!in_body], end] <- NA_real_
+      reached[i, end] <- in_body | in_tail |
+        colSums(closed[which(y_lim == largest), i, drop = FALSE]) > 0
     }
   }
   value[is.na(value[, 1L]) | is.na(value[, 2L]), ] <- NA_real_

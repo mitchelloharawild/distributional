@@ -424,15 +424,15 @@ test_that("monotonically decreasing transformations (#100)", {
   )
 })
 
-test_that("monotonic_dir classifies transformation direction (#129)", {
+test_that("transformed_dir() classifies transformation direction (#129)", {
   base <- function(m, s) distributional:::dist_elem(dist_normal(m, s), 1)
-  expect_identical(monotonic_dir(exp, base(2, 1)), 1L)
-  expect_identical(monotonic_dir(function(x) x^2, base(2.3, 0.45)), 1L)
-  expect_identical(monotonic_dir(function(x) x^2, base(0.5, 1)), 0L)
-  expect_identical(monotonic_dir(function(x) -x, base(0, 1)), -1L)
-  expect_identical(monotonic_dir(function(x) x^3, base(0, 1)), 1L)
+  expect_identical(transformed_dir(exp, base(2, 1)), 1L)
+  expect_identical(transformed_dir(function(x) x^2, base(2.3, 0.45)), 1L)
+  expect_identical(transformed_dir(function(x) x^2, base(0.5, 1)), 0L)
+  expect_identical(transformed_dir(function(x) -x, base(0, 1)), -1L)
+  expect_identical(transformed_dir(function(x) x^3, base(0, 1)), 1L)
   # identity shortcut used heavily by ggdist
-  expect_identical(monotonic_dir(function(x) x, base(0, 1)), 1L)
+  expect_identical(transformed_dir(function(x) x, base(0, 1)), 1L)
 })
 
 test_that("sqrt-scale transformed quantiles are ascending (fabletools#442)", {
