@@ -228,8 +228,9 @@ test_that("dist_multivariate_t() takes parameters as arrays or lists", {
   expect_identical(is.na(dist_multivariate_t(3, list(c(1, 2), NA), diag(2))), c(FALSE, TRUE))
 })
 
-test_that("hilo() of the multivariate t gives marginal intervals", {
+test_that("quantile() and hilo() of the multivariate t are marginal by default", {
   d <- dist_multivariate_t(mu = list(c(1, 2)), sigma = list(diag(c(4, 1))), df = 5)
+  expect_equal(quantile(d, 0.1), quantile(d, 0.1, kind = "marginal"))
   h <- hilo(d, 80)
   expect_equal(h[[1]], hilo(dist_student_t(5, 1, 2), 80))
   expect_equal(h[[2]], hilo(dist_student_t(5, 2, 1), 80))

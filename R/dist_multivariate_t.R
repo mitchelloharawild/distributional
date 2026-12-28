@@ -111,7 +111,7 @@
 #'
 #' cdf(dist, cbind(4, 4))
 #'
-#' quantile(dist, 0.7)
+#' quantile(dist, 0.7, kind = "equicoordinate")
 #' quantile(dist, 0.7, kind = "marginal")
 #'
 #' @name dist_multivariate_t
@@ -165,7 +165,7 @@ log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
 }
 
 #' @export
-quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
+quantile.dist_mvt <- function(x, p, kind = c("marginal", "equicoordinate"),
                                ..., na.rm = FALSE, tail = "lower") {
   kind <- match.arg(kind)
   mu <- x[["mu"]]
@@ -185,13 +185,6 @@ quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
     mvtnorm::qmvt(p[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)$quantile
   }, numeric(1L))
   matrix(q, n, ncol(mu))
-}
-
-# `quantile()` is equicoordinate by default, which gives the same limits for every
-# variate, without the coverage of `size` for any of them
-#' @export
-hilo.dist_mvt <- function(x, size = 95, kind = "marginal", ...) {
-  hilo.dist_default(x, size = size, kind = kind, ...)
 }
 
 #' @export
