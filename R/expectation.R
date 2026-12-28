@@ -277,17 +277,9 @@ transformed_moments <- function(x, stat) {
     abort("The moments of transformed multivariate distributions are not supported.")
   }
   tf <- x[["transform"]]
-  # Collapse directly nested transformations onto the innermost base
-  # distribution, whose quantiles are always well-defined. No inverse is needed.
-  while (any(nested <- stats::family(dist) %in% "transformed")) {
-    dist <- lapply(seq_len(n), function(i) dist[i])
-    for (i in which(nested)) {
-      inner <- dist_elem(dist[[i]], 1L)
-      dist[[i]] <- inner[["dist"]]
-      tf[[i]] <- compose_fns(tf[[i]], inner[["transform"]][[1L]])
-    }
-    dist <- vec_c(!!!dist)
-  }
+  collapsed <- collapse_transformed(dist, tf)
+  dist <- collapsed$dist
+  tf <- collapsed$transform
 
   lattice <- is_lattice(dist) & !(stats::family(dist) %in% c("sample", "mixture", NA))
   out <- rep(NA_real_, n)
