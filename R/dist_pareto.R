@@ -85,10 +85,10 @@
 dist_pareto <- function(shape, scale){
   shape <- vec_cast(shape, double())
   scale <- vec_cast(scale, double())
-  if(any(shape < 0)){
+  if(any(shape < 0, na.rm = TRUE)){
     abort("The shape parameter of a Pareto distribution must be non-negative.")
   }
-  if(any(scale <= 0)){
+  if(any(scale <= 0, na.rm = TRUE)){
     abort("The scale parameter of a Pareto distribution must be strictly positive.")
   }
   new_dist(shape = shape, scale = scale, class = "dist_pareto")

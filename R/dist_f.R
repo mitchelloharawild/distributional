@@ -151,7 +151,7 @@ dist_f <- function(df1, df2, ncp = NULL){
   df1 <- vec_cast(df1, double())
   df2 <- vec_cast(df2, double())
   ncp <- vec_cast(ncp, double())
-  if(any((df1 < 0) | (df2 < 0))){
+  if(any((df1 < 0) | (df2 < 0), na.rm = TRUE)){
     abort("The degrees of freedom parameters of the F distribution must be non-negative.")
   }
   if(is.null(ncp)){

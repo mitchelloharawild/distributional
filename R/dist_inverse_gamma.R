@@ -81,10 +81,10 @@
 dist_inverse_gamma <- function(shape, rate = 1/scale, scale){
   shape <- vec_cast(shape, double())
   rate <- vec_cast(rate, double())
-  if(any(shape <= 0)){
+  if(any(shape <= 0, na.rm = TRUE)){
     abort("The shape parameter of a Inverse Gamma distribution must be strictly positive.")
   }
-  if(any(rate <= 0)){
+  if(any(rate <= 0, na.rm = TRUE)){
     abort("The rate/scale parameter of a Inverse Gamma distribution must be strictly positive.")
   }
   new_dist(s = shape, r = rate, class = "dist_inverse_gamma")

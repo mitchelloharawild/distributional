@@ -135,7 +135,7 @@
 dist_gumbel <- function(alpha, scale){
   alpha <- vec_cast(alpha, double())
   scale <- vec_cast(scale, double())
-  if(any(scale <= 0)){
+  if(any(scale <= 0, na.rm = TRUE)){
     abort("The scale parameter of a Gumbel distribution must be strictly positive.")
   }
   new_dist(a = alpha, s = scale, class = "dist_gumbel")

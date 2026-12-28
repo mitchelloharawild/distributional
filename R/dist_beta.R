@@ -80,7 +80,7 @@
 dist_beta <- function(shape1, shape2){
   shape1 <- vec_cast(shape1, double())
   shape2 <- vec_cast(shape2, double())
-  if(any((shape1 < 0) | shape2 < 0)){
+  if(any((shape1 < 0) | shape2 < 0, na.rm = TRUE)){
     abort("Shape parameters of a Beta distribution must be non-negative.")
   }
   new_dist(shape1 = shape1, shape2 = shape2, class = "dist_beta")

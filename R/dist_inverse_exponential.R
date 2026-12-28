@@ -72,7 +72,7 @@
 #' @export
 dist_inverse_exponential <- function(rate){
   rate <- vec_cast(rate, double())
-  if(any(rate <= 0)){
+  if(any(rate <= 0, na.rm = TRUE)){
     abort("The rate parameter of a Inverse Exponential distribution must be strictly positive.")
   }
   new_dist(r = rate, class = "dist_inverse_exponential")

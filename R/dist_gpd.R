@@ -128,7 +128,7 @@ dist_gpd <- function(location, scale, shape) {
   location <- vctrs::vec_cast(unname(location), double())
   shape <- vctrs::vec_cast(unname(shape), double())
   scale <- vctrs::vec_cast(unname(scale), double())
-  if (any(scale <= 0)) {
+  if (any(scale <= 0, na.rm = TRUE)) {
     stop("The scale parameter of a GPD distribution must be strictly positive")
   }
   distributional::new_dist(location = location, scale = scale, shape = shape, class = "dist_gpd")

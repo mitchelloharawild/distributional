@@ -76,7 +76,7 @@
 dist_laplace <- function(mu, sigma) {
   mu <- vec_cast(mu, double())
   sigma <- vec_cast(sigma, double())
-  if (any(sigma <= 0)) {
+  if (any(sigma <= 0, na.rm = TRUE)) {
     abort("The scale parameter of a Laplace distribution must be positive.")
   }
   new_dist(mu = mu, sigma = sigma, class = "dist_laplace")
