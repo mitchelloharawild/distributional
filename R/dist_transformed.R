@@ -291,7 +291,22 @@ transformed_dir <- function(f, dist, p = direction_probs) {
   id <- vec_group_id(dist)
   q <- quantile(dist[!duplicated(id)], p)
   if (!is.list(q)) q <- list(q)
-  vapply(q, function(qi) monotonic_dir_q(f, qi), integer(1L))[id]
+  # The transformation is usually strictly monotonic and finite, which is checked
+  # for all of the distributions together
+  dir <- rep(NA_integer_, length(q))
+  if (all(lengths(q) == length(p)) && !is.matrix(q[[1L]])) {
+    v <- suppressWarnings(f(unlist(q, use.names = FALSE)))
+    if (length(v) == length(p) * length(q)) {
+      v <- matrix(as.double(v), nrow = length(p))
+      d <- v[-1L, , drop = FALSE] - v[-length(p), , drop = FALSE]
+      finite <- is.finite(colSums(v))
+      dir[finite & colSums(d > 0) == nrow(d)] <- 1L
+      dir[finite & colSums(d < 0) == nrow(d)] <- -1L
+    }
+  }
+  todo <- which(is.na(dir))
+  dir[todo] <- vapply(q[todo], function(qi) monotonic_dir_q(f, qi), integer(1L))
+  dir[id]
 }
 
 # The support of the distributions `dist` transformed by `tf`, from the
