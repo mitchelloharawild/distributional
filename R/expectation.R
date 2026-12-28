@@ -212,23 +212,17 @@ score_grid <- local({
 # integrand isn't negligible at the ends of the grid, or g(X) is infinite or
 # undefined. These are left to `expect_base()`, which is adaptive and
 # identifies divergent and undefined expectations, but is much slower.
-expect_score_grid <- function(x, variance = FALSE, tol = 1e-10, chunk = 1000L) {
-  n <- vec_size(x)
-  out <- list(mean = rep(NA_real_, n), variance = if (variance) rep(NA_real_, n))
-  dist <- x[["dist"]]
-  if (any(slot_dims(dist) > 1L)) {
-    abort("The moments of transformed multivariate distributions are not supported.")
-  }
+expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
+  n <- vec_size(dist)
+  out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n))
   # Distributions on the integers are summed over their support, samples and
-  # mixtures have direct expressions, and the quantiles of a nested
-  # transformation require it to be monotonic.
+  # mixtures have direct expressions.
   use <- which(
     !is_lattice(dist) &
-      !(stats::family(dist) %in% c("sample", "mixture", "transformed", NA))
+      !(stats::family(dist) %in% c("sample", "mixture", NA))
   )
   if (!length(use)) return(out)
 
-  tf <- x[["transform"]]
   group <- fn_group_id(tf)
   grid <- score_grid
   m <- length(grid$p)
@@ -258,26 +252,182 @@ expect_score_grid <- function(x, variance = FALSE, tol = 1e-10, chunk = 1000L) {
     }
     mu <- expect(y)
     out$mean[i] <- mu
-    if (variance) out$variance[i] <- expect((y - rep(mu, each = m))^2)
+    out$variance[i] <- expect((y - rep(mu, each = m))^2)
   }
   out
 }
 
-# The base distribution X and transformation g of the `i`th transformed
-# distribution g(X), for computing E[g(X)]. No inverse of g is needed, so this
-# is also valid for non-monotonic transformations.
-transformed_base <- function(x, i) {
-  dist <- x[["dist"]][i]
-  g <- x[["transform"]][[i]]
-  # Collapse directly nested transformations onto the innermost base
-  # distribution, whose quantiles are always well-defined.
-  rec <- dist_elem(dist, 1L)
-  while(inherits(rec, "dist_transformed")) {
-    g <- local({outer <- g; inner <- rec[["transform"]][[1L]]; function(v) outer(inner(v))})
-    dist <- rec[["dist"]]
-    rec <- dist_elem(dist, 1L)
+# The mean or variance (`stat`) of transformed distributions `x`. Those which
+# aren't found by `expect_score_grid()` are computed one at a time.
+transformed_moments <- function(x, stat) {
+  n <- vec_size(x)
+  dist <- x[["dist"]]
+  if (any(slot_dims(dist) > 1L)) {
+    abort("The moments of transformed multivariate distributions are not supported.")
   }
-  list(dist = dist, transform = g)
+  tf <- x[["transform"]]
+  # Collapse directly nested transformations onto the innermost base
+  # distribution, whose quantiles are always well-defined. No inverse is needed.
+  while (any(nested <- stats::family(dist) %in% "transformed")) {
+    dist <- lapply(seq_len(n), function(i) dist[i])
+    for (i in which(nested)) {
+      inner <- dist_elem(dist[[i]], 1L)
+      dist[[i]] <- inner[["dist"]]
+      tf[[i]] <- compose_fns(tf[[i]], inner[["transform"]][[1L]])
+    }
+    dist <- vec_c(!!!dist)
+  }
+
+  out <- expect_score_grid(dist, tf)[[stat]]
+  todo <- which(is.na(out))
+  if (!length(todo)) return(out)
+
+  # Limit the distributions to where the transformation is defined, if it is
+  # undefined with only a small probability
+  defined <- defined_range(dist[todo], tf[todo])
+  undefined <- numeric(n)
+  undefined[todo] <- defined$p
+  cut <- which(defined$p > 1e-12 & defined$p <= 1e-4)
+  base <- lapply(todo, function(i) dist[i])
+  if (length(cut)) {
+    limited <- dist_truncated(dist[todo[cut]], defined$lower[cut], defined$upper[cut])
+    base[cut] <- lapply(seq_along(cut), function(i) limited[i])
+    out[todo[cut]] <- expect_score_grid(limited, tf[todo[cut]])[[stat]]
+  }
+
+  failed <- logical(n)
+  for (j in which(is.na(out[todo]) & defined$p <= 1e-4)) {
+    i <- todo[j]
+    withCallingHandlers(
+      out[i] <- expect_moment(base[[j]], tf[[i]], stat),
+      # Give one warning for all of the distributions
+      distributional_expectation = function(w) {
+        failed[i] <<- failed[i] || w$failed
+        undefined[i] <<- max(undefined[i], w$undefined)
+        tryInvokeRestart("muffleWarning")
+      }
+    )
+  }
+  out[undefined > 1e-12 & !is.finite(out)] <- NA_real_
+  expect_warn(stat, is.na(out), failed, undefined)
+  out
+}
+
+# (Not inlined, so that each function has its own environment)
+compose_fns <- function(outer, inner) {
+  force(outer)
+  force(inner)
+  function(v) outer(inner(v))
+}
+
+expect_moment <- function(dist, g, stat) {
+  mu <- expect_base(dist, g)
+  if (stat == "mean") return(mu)
+  if (!is.finite(mu)) return(NA_real_)
+  out <- expect_base(dist, function(v) (g(v) - mu)^2)
+  if (inherits(rec <- dist_elem(dist, 1L), "dist_sample")) {
+    # The sample variance, as in `variance.dist_sample()`
+    m <- length(rec[["x"]])
+    out <- out * m / (m - 1)
+  }
+  out
+}
+
+# One warning for a vector of distributions, for those with a missing value (`na`)
+# since the expectation couldn't be computed (`failed`) or g(X) is `undefined`
+# with this probability, and those for which this was ignored. Probabilities up to
+# 1e-8 are ignored silently, as this is the accuracy of the integration.
+expect_warn <- function(stat, na, failed, undefined) {
+  n <- length(na)
+  is_undefined <- na & undefined > 1e-12
+  failed <- failed & na & !is_undefined
+  ignored <- !na & undefined > 1e-8
+  if (!any(is_undefined | failed | ignored)) return(invisible())
+  of <- function(i) if (n == 1L) "" else sprintf(" for %i of %i distributions", sum(i), n)
+  prob <- function(i) {
+    paste0(if (sum(i) > 1L) "up to ", format(max(undefined[i]), digits = 2))
+  }
+  hint <- "Use `dist_truncated()` to limit the distribution to values with a defined transformation, before transforming it."
+  msg <- c(
+    if (any(failed)) sprintf(
+      "Could not accurately compute the %s of the transformed distribution%s, returning `NA`.",
+      stat, of(failed)
+    ),
+    if (any(is_undefined)) sprintf(
+      "The %s is `NA`%s, as the transformation is undefined with probability %s.",
+      stat, of(is_undefined), prob(is_undefined)
+    ),
+    if (any(ignored)) sprintf(
+      "The %s ignores values with an undefined transformation%s, which have probability %s.",
+      stat, of(ignored), prob(ignored)
+    )
+  )
+  names(msg) <- c("", rep("!", length(msg) - 1L))
+  rlang::warn(
+    c(msg, i = if (any(is_undefined | ignored)) hint),
+    class = "distributional_expectation",
+    failed = any(failed), undefined = max(0, undefined[is_undefined | ignored])
+  )
+}
+
+# The range of each distribution in `dist` that its transformation `tf` is
+# defined for, and the probability `p` of being outside of it. If the undefined
+# values aren't only in the tails there is no such range, but `p` is approximated.
+#
+# Quantiles over the region of mass are used to find where a transformation
+# becomes undefined, and then bisection between them. The `p` of samples (which
+# have few enough values to transform them all) and mixtures (which are computed
+# from their components) is 0.
+defined_range <- function(dist, tf) {
+  n <- vec_size(dist)
+  out <- list(lower = rep(-Inf, n), upper = rep(Inf, n), p = numeric(n))
+  lattice <- is_lattice(dist)
+  fam <- stats::family(dist)
+  for (i in which(!(fam %in% c("sample", "mixture")))) {
+    d <- dist[i]
+    is_na <- function(x) is.na(suppressWarnings(tf[[i]](x)))
+    # Upper tail quantiles of discrete distributions can be slow
+    use <- score_grid$p >= if (lattice[i]) 1e-10 else 1e-12
+    p <- score_grid$p[use]
+    upper <- score_grid$upper[use]
+    q <- tryCatch(suppressWarnings(c(
+      dist_quantiles(d, p[!upper]),
+      if (lattice[i]) dist_quantiles(d, 1 - p[upper]) else dist_quantiles(d, p[upper], "upper")
+    )), error = function(e) NA_real_)
+    if (anyNA(q)) next
+    na <- is_na(q)
+    if (!any(na)) next
+    o <- order(q)
+    q <- q[o]
+    na <- na[o]
+    ok <- if (all(na)) c(1L, 1L) else range(which(!na))
+    if (all(na) || any(na[ok[1L]:ok[2L]])) {
+      out$p[i] <- sum(((score_grid$w1 + score_grid$w2)[use][c(which(!upper), which(upper))][o] / 2)[na])
+      next
+    }
+    # The limit between an undefined and a defined value, to within rounding
+    # error of the distance between them
+    limit <- function(undefined, defined) {
+      for (step in 1:52) {
+        mid <- undefined / 2 + defined / 2
+        if (is_na(mid)) undefined <- mid else defined <- mid
+      }
+      c(undefined, defined)
+    }
+    if (ok[1L] > 1) {
+      lim <- limit(q[ok[1L] - 1], q[ok[1L]])
+      if (lattice[i]) lim <- ceiling(lim[2L] - 1e-7) - 1:0
+      out$lower[i] <- lim[2L]
+      out$p[i] <- cdf(d, lim[1L])
+    }
+    if (ok[2L] < length(q)) {
+      lim <- limit(q[ok[2L] + 1], q[ok[2L]])
+      if (lattice[i]) lim <- rep(floor(lim[2L] + 1e-7), 2L)
+      out$upper[i] <- lim[2L]
+      out$p[i] <- out$p[i] + cdf(d, lim[1L], tail = "upper")
+    }
+  }
+  out
 }
 
 # Expectation E[g(X)] of a univariate base distribution X. This is exact for the
@@ -340,7 +490,8 @@ expect_dist <- function(dist, g) {
 }
 
 expect_fail <- function() {
-  warning("Could not accurately compute the expectation of the transformed distribution, returning `NA`.", call. = FALSE)
+  # Combined with those of other distributions by `transformed_moments()`
+  rlang::warn("Could not accurately compute the expectation.", class = "distributional_expectation", failed = TRUE, undefined = 0)
   NA_real_
 }
 

@@ -179,7 +179,8 @@ test_that("mean() of divergent or undefined transformations", {
   # The variance is undefined when the mean is infinite
   expect_equal(variance(exp(dist_cauchy(0, 1))), NA_real_)
   # g(X) is undefined with positive probability
-  expect_equal(mean(log(dist_normal())), NA_real_)
+  expect_warning(m <- mean(log(dist_normal())), "undefined with probability 0.5")
+  expect_equal(m, NA_real_)
 })
 
 test_that("mean() is accurate for vectors of transformed distributions", {
@@ -237,8 +238,13 @@ test_that("mean() of transformations with a pole in the far tails", {
   expect_equal(mean(x(15)), series(15), tolerance = 1e-5)
   expect_equal(mean(x(8)), series(8), tolerance = 1e-2)
   # It is reached with a non-negligible probability
-  expect_equal(mean(x(3)), NA_real_)
-  expect_equal(mean(c(x(3), x(30))), c(NA, series(30)), tolerance = 1e-8)
+  expect_warning(out <- mean(x(3)), "undefined with probability 0.0013")
+  expect_equal(out, NA_real_)
+  expect_warning(out <- mean(c(x(3), x(30))), "for 1 of 2 distributions")
+  expect_equal(out, c(NA, series(30)), tolerance = 1e-8)
+  # It is infinite if this probability is ignored
+  expect_warning(out <- mean(x(5)), "undefined with probability 2.9e-07")
+  expect_equal(out, NA_real_)
 })
 
 test_that("mean() of transformed samples transforms the draws", {
@@ -747,4 +753,54 @@ test_that("mean() distinguishes slowly converging and divergent tails", {
   expect_equal(m, NA_real_)
   expect_equal(mean(exp(dist_geometric(0.66))), 0.66 / (1 - 0.34 * exp(1)), tolerance = 1e-8)
   expect_equal(mean(exp(dist_geometric(0.63))), Inf)
+})
+
+test_that("mean() ignores small probabilities of an undefined transformation", {
+  above_0 <- function(mu, f) {
+    integrate(function(x) f(x) * dnorm(x, mu), 0, mu + 20, rel.tol = 1e-10)$value / pnorm(mu)
+  }
+  expect_warning(m <- mean(sqrt(dist_normal(5, 1))), "have probability 2.9e-07")
+  expect_equal(m, above_0(5, sqrt), tolerance = 1e-8)
+  expect_warning(v <- variance(sqrt(dist_normal(5, 1))), "variance ignores")
+  expect_equal(v, 5 + dnorm(5) / pnorm(5) - m^2, tolerance = 1e-7)
+  expect_warning(m <- mean(log(dist_normal(4, 1))), "dist_truncated")
+  expect_equal(m, above_0(4, log), tolerance = 1e-7)
+  # The same as truncating, which doesn't warn
+  expect_no_warning(m2 <- mean(log(dist_truncated(dist_normal(4, 1), lower = 0))))
+  expect_equal(m, m2, tolerance = 1e-8)
+  # In the upper tail, both tails, and of a nested transformation
+  expect_warning(m <- mean(sqrt(5 - dist_normal())), "ignores")
+  expect_equal(m, above_0(5, sqrt), tolerance = 1e-8)
+  expect_warning(m <- mean(dist_transformed(dist_normal(), function(x) sqrt(25 - x^2), identity)), "5.7e-07")
+  expect_equal(m, integrate(function(x) sqrt(25 - x^2) * dnorm(x), -5, 5, rel.tol = 1e-10)$value / (1 - 2 * pnorm(-5)), tolerance = 1e-7)
+  x <- dist_transformed(dist_transformed(dist_normal(5, 1), sqrt, function(x) x^2), function(x) x + 1, function(x) x - 1)
+  expect_warning(m <- mean(x), "ignores")
+  expect_equal(m, above_0(5, sqrt) + 1, tolerance = 1e-8)
+  # Of a discrete distribution
+  g <- function(x) ifelse(x < 1, NA, x)
+  expect_warning(m <- mean(dist_transformed(dist_poisson(12), g, identity)), "6.1e-06")
+  expect_equal(m, 12 / (1 - exp(-12)))
+
+  # Negligible probabilities are ignored silently
+  expect_no_warning(m <- mean(sqrt(dist_normal(6, 1))))
+  expect_equal(m, above_0(6, sqrt), tolerance = 1e-8)
+  # Larger probabilities, and those between defined values, aren't
+  expect_warning(m <- mean(sqrt(dist_normal(3, 1))), "is `NA`, as the transformation is undefined with probability 0.0013")
+  expect_equal(m, NA_real_)
+  gap <- function(x) ifelse(abs(x) < 0.5, NA, x)
+  expect_warning(m <- mean(dist_transformed(dist_normal(), gap, identity)), "is `NA`")
+  expect_equal(m, NA_real_)
+})
+
+test_that("mean() gives one warning for a vector of transformed distributions", {
+  x <- sqrt(dist_normal(c(0, 2, 5, 4.5, 10), 1))
+  w <- testthat::capture_warnings(m <- mean(x))
+  expect_length(w, 1L)
+  expect_match(w, "is `NA` for 2 of 5 distributions.*up to 0.5")
+  expect_match(w, "ignores.* for 2 of 5 distributions.*up to 3.4e-06")
+  expect_equal(is.na(m), c(TRUE, TRUE, FALSE, FALSE, FALSE))
+  # Including components of mixtures
+  x <- sqrt(dist_mixture(dist_normal(5, 1), dist_normal(4.5, 1), weights = c(0.5, 0.5)))
+  w <- testthat::capture_warnings(m <- mean(c(x, x)))
+  expect_length(w, 1L)
 })

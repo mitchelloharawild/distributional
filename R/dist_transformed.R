@@ -86,14 +86,23 @@
 #'   Following the closed-form moments of distributions such as
 #'   [dist_cauchy()] and [dist_student_t()], the mean is `Inf` (or `-Inf`)
 #'   when the expectation diverges in one direction, and `NA` when it is
-#'   undefined (it diverges in both directions, or \eqn{g(X)} is undefined
-#'   with a probability of more than 1e-12). For example, the inverse of a Box-Cox
-#'   transformation with \eqn{\lambda < 0}{lambda < 0} is undefined beyond
-#'   \eqn{-1/\lambda}{-1/lambda}, so the mean of a back-transformed normal
-#'   distribution is `NA` when it is wide enough to reach this limit. Divergence is identified from the growth of
-#'   the integral over successive blocks of the tails. If the expectation
-#'   can't be computed accurately, including when it can't be determined
-#'   whether it diverges, `NA` is returned with a warning.
+#'   undefined (it diverges in both directions). Divergence is identified from
+#'   the growth of the integral over successive blocks of the tails. If the
+#'   expectation can't be computed accurately, including when it can't be
+#'   determined whether it diverges, `NA` is returned with a warning.
+#'
+#'   **Undefined transformations**: \eqn{g} may be undefined for some values of
+#'   \eqn{X}, such as the square root or logarithm of a normal distribution. If
+#'   this is in the tails of \eqn{X} with a probability of at most 1e-4, the mean
+#'   and variance are of \eqn{g(X)} given that it is defined. This is the same as
+#'   using [dist_truncated()] to limit \eqn{X} to these values, and there is a
+#'   warning if the probability is more than 1e-8. They are `NA` with a warning if
+#'   the probability is larger, or if the result isn't finite. For example, the
+#'   inverse of a Box-Cox transformation with \eqn{\lambda < 0}{lambda < 0} is
+#'   undefined beyond \eqn{-1/\lambda}{-1/lambda}, and has an infinite
+#'   expectation near this limit if \eqn{\lambda \ge -1}{lambda >= -1}. The mean of
+#'   a back-transformed normal distribution is then `NA`, unless the probability
+#'   of reaching the limit is less than 1e-12.
 #'
 #'   **Variance**: Computed in the same way as the mean, as
 #'   \eqn{\mathrm{Var}(Y) = E[(g(X) - E(Y))^2]}{Var(Y) = E[(g(X) - E(Y))^2]}.
@@ -561,37 +570,16 @@ generate.dist_transformed <- function(x, times, ...){
 
 #' @export
 mean.dist_transformed <- function(x, ...){
-  out <- expect_score_grid(x)$mean
-  for (i in which(is.na(out))) {
-    base <- transformed_base(x, i)
-    out[i] <- expect_base(base$dist, base$transform)
-  }
-  out
+  transformed_moments(x, "mean")
 }
 
 #' @export
 covariance.dist_transformed <- function(x, ...){
-  out <- expect_score_grid(x, variance = TRUE)$variance
-  for (i in which(is.na(out))) {
-    base <- transformed_base(x, i)
-    g <- base$transform
-    mu <- expect_base(base$dist, g)
-    if (is.finite(mu)) {
-      out[i] <- expect_base(base$dist, function(v) (g(v) - mu)^2)
-    }
-    if (inherits(rec <- dist_elem(base$dist, 1L), "dist_sample")) {
-      # The sample variance, as in `variance.dist_sample()`
-      m <- length(rec[["x"]])
-      out[i] <- out[i] * m / (m - 1)
-    }
-  }
-  out
+  transformed_moments(x, "variance")
 }
 
 #' @export
-variance.dist_transformed <- function(x, ...){
-  covariance.dist_transformed(x, ...)
-}
+variance.dist_transformed <- covariance.dist_transformed
 
 #' @method Math dist_transformed
 #' @export
