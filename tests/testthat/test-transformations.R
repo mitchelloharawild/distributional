@@ -784,6 +784,14 @@ test_that("mean() ignores small probabilities of an undefined transformation", {
   # Negligible probabilities are ignored silently
   expect_no_warning(m <- mean(sqrt(dist_normal(6, 1))))
   expect_equal(m, above_0(6, sqrt), tolerance = 1e-8)
+  for (z in c(7.02, 7.0318, 7.04)) {
+    expect_no_warning(v <- variance(sqrt(dist_normal(z, 1))))
+    expect_false(is.na(v))
+  }
+  for (mu in c(25, 30)) {
+    expect_no_warning(m <- mean(dist_transformed(dist_poisson(mu), g, identity)))
+    expect_equal(m, mu)
+  }
   # Larger probabilities, and those between defined values, aren't
   expect_warning(m <- mean(sqrt(dist_normal(3, 1))), "is `NA`, as the transformation is undefined with probability 0.0013")
   expect_equal(m, NA_real_)

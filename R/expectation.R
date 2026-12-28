@@ -59,7 +59,7 @@ tail_total <- function(A, S, overflow = NULL) {
 # for a truncated distribution). Gives a matrix with a row for each distribution:
 # * `Inf`/`-Inf` if the expectation diverges in one direction,
 # * `NA` if it is undefined, as it diverges in both directions or g is undefined
-#   at a point with mass,
+#   with a probability of more than 1e-12,
 # * `NaN` if it can't be computed, as the masses found within `max_points` either
 #   side of `start` don't sum to `total`, or it is unknown whether it converges.
 #
@@ -79,8 +79,8 @@ lattice_expect <- function(x, g, lwr, upr, start, total = 1, cols = 1L, max_poin
 
   active <- which(is.finite(start) & is.finite(total))
   failed <- !(seq_len(n) %in% active)
-  undefined <- overflow <- complete <- logical(n)
-  width <- numeric(n)
+  overflow <- complete <- logical(n)
+  width <- undefined <- numeric(n)
   # The sums of the mass, g and |g| in each block, with a row for each of the
   # upper tails and then each of the lower tails
   blocks <- list()
@@ -110,7 +110,13 @@ lattice_expect <- function(x, g, lwr, upr, start, total = 1, cols = 1L, max_poin
       # Points without mass do not contribute, even if g is undefined there
       v[which(mass == 0), ] <- 0
       failed[i[is.na(mass)]] <- TRUE
-      undefined[i[!is.na(mass) & rowSums(is.na(v)) > 0]] <- TRUE
+      na <- which(!is.na(mass) & rowSums(is.na(v)) > 0)
+      if (length(na)) {
+        lost <- rowsum(mass[na], i[na])
+        id <- as.integer(rownames(lost))
+        undefined[id] <- undefined[id] + lost[, 1L]
+        v[na, ] <- 0
+      }
       add <- rowsum(cbind(mass, mass * v, mass * abs(v)), row)
       block[as.integer(rownames(add)), ] <- add
     }
@@ -124,13 +130,16 @@ lattice_expect <- function(x, g, lwr, upr, start, total = 1, cols = 1L, max_poin
     converged <- abs(sums[, 1L] - total) < 1e-12 &
       rowSums(block[, is_abs, drop = FALSE] > 1e-12 * sums[, is_abs, drop = FALSE]) == 0
     complete[active] <- ((exhausted | converged) %in% TRUE)[active]
-    active <- active[!(complete | overflow | undefined | failed)[active]]
+    active <- active[!(complete | overflow | failed)[active]]
     inner <- outer
     outer <- outer * 2
   }
 
+  # Probabilities as small as this are also ignored by `expect_quantile()`
+  undefined <- undefined > 1e-12
+
   # Extrapolate, or identify the divergence of, the tails which didn't converge
-  for (i in which(!complete & !failed & !undefined | overflow & !undefined & !failed)) {
+  for (i in which((!complete | overflow) & !failed & !undefined)) {
     b <- blocks[seq_len(log2(width[i]) - 4)]
     ended <- c(start[i] + width[i] - 1 >= upr[i], start[i] - width[i] <= lwr[i])
     sums[i, c(1L, is_g)] <- vapply(c(1L, is_g), function(col) {
@@ -387,9 +396,11 @@ defined_range <- function(dist, tf) {
     d <- dist[i]
     is_na <- function(x) is.na(suppressWarnings(tf[[i]](x)))
     # Upper tail quantiles of discrete distributions can be slow
-    use <- score_grid$p >= if (lattice[i]) 1e-10 else 1e-12
-    p <- score_grid$p[use]
-    upper <- score_grid$upper[use]
+    # These reach just beyond the probability that is ignored by the integration
+    use <- score_grid$p >= 1e-12
+    p <- c(score_grid$p[use], 5e-13, 5e-13)
+    upper <- c(score_grid$upper[use], FALSE, TRUE)
+    weight <- c((score_grid$w1 + score_grid$w2)[use] / 2, 0, 0)
     q <- tryCatch(suppressWarnings(c(
       dist_quantiles(d, p[!upper]),
       if (lattice[i]) dist_quantiles(d, 1 - p[upper]) else dist_quantiles(d, p[upper], "upper")
@@ -402,7 +413,7 @@ defined_range <- function(dist, tf) {
     na <- na[o]
     ok <- if (all(na)) c(1L, 1L) else range(which(!na))
     if (all(na) || any(na[ok[1L]:ok[2L]])) {
-      out$p[i] <- sum(((score_grid$w1 + score_grid$w2)[use][c(which(!upper), which(upper))][o] / 2)[na])
+      out$p[i] <- sum(weight[c(which(!upper), which(upper))][o][na])
       next
     }
     # The limit between an undefined and a defined value, to within rounding
