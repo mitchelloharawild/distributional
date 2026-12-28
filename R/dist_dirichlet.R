@@ -165,6 +165,6 @@ support.dist_dirichlet <- function(x, ...) {
 }
 
 #' @export
-dim.dist_dirichlet <- function(x) {
-  ncol(x[["alpha"]])
+n_variates.dist_dirichlet <- function(x, ...) {
+  rep_len(ncol(x[["alpha"]]), nrow(x[["alpha"]]))
 }

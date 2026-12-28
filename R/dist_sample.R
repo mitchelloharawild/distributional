@@ -134,6 +134,12 @@ format.dist_sample <- function(x, ...){
   sprintf("sample[%i]", rep_len(d[2L], d[1L]))
 }
 
+#' @export
+n_variates.dist_sample <- function(x, ...){
+  d <- dim(x[["x"]])
+  rep_len(if (length(d) == 3L) d[3L] else 1L, d[1L])
+}
+
 # The draws of a sample are an n x m matrix (n distributions of m draws), or
 # an n x m x k array for multivariate samples (of k variates).
 sample_is_mv <- function(x) {

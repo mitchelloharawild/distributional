@@ -262,6 +262,6 @@ variance.dist_mvt <- function(x, ...) {
 }
 
 #' @export
-dim.dist_mvt <- function(x) {
-  ncol(x[["mu"]])
+n_variates.dist_mvt <- function(x, ...) {
+  rep_len(ncol(x[["mu"]]), nrow(x[["mu"]]))
 }

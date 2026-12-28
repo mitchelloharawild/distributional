@@ -214,7 +214,7 @@ dist_order <- function(e1, e2, op) {
       class(q)[1L], op
     ), call = NULL)
   }
-  if (n_variates(x, "q") > 1L) {
+  if (common_n_variates(x, "q") > 1L) {
     abort(sprintf("Can't compare multivariate distributions using `%s`.", op), call = NULL)
   }
   q <- vctrs::vec_cast(unname(q), double())

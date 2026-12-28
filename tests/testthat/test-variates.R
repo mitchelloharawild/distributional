@@ -217,3 +217,18 @@ test_that("the number of variates is length(variates(x))", {
   expect_length(variates(dist_multivariate_normal(list(1:2), list(diag(2)))), 0L)
   expect_false("n_variates" %in% getNamespaceExports("distributional"))
 })
+
+test_that("n_variates() gives the number of variates of each distribution", {
+  x <- c(
+    dist_normal(),
+    dist_multivariate_normal(list(1:2), list(diag(2))),
+    NA,
+    dist_sample(list(cbind(1:3, 4:6, 7:9))),
+    dist_truncated(dist_normal(), 0),
+    dist_mixture(dist_normal(), dist_normal(1), weights = c(0.5, 0.5))
+  )
+  expect_identical(n_variates(x), c(1L, 2L, NA, 3L, 1L, 1L))
+  expect_identical(n_variates(x[0]), integer())
+  # dim() isn't the number of variates
+  expect_null(dim(x))
+})

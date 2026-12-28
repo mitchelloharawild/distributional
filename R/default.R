@@ -318,8 +318,8 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
   # Multivariate distributions have a column of regions for each variate, as for
   # `hilo()`. The quantiles and densities below are for one variate.
   if (dist_is_multivariate(x)) {
-    d <- dim(x)
-    margins <- dist_marginals_of(x, seq_len(d))
+    d <- n_variates(x)
+    margins <- marginals(x, seq_len(d))
     out <- lapply(seq_len(d), function(j) hdr(margins[j], size, n = n))
     names(out) <- seq_len(d)
     return(vctrs::new_data_frame(out))
@@ -488,12 +488,44 @@ print.dist_default <- function(x, ...){
   cat(format(x, ...))
 }
 
-#' @export
-dim.dist_default <- function(x){
-  # Dimensions of random draws is the cheapest approach for the default dim().
-  # The RNG state is restored so it does not affect the global random state.
-  suppressWarnings(restore_rng(NCOL(generate(x, times = 1)[[1L]])))
+# The number of variates of each distribution, for a `distribution` vector
+# (`NA` for missing distributions) or the record of a family. `dim()` isn't
+# used, as it describes the shape of a vector or an array of distributions.
+n_variates <- function(x, ...) {
+  UseMethod("n_variates")
 }
+
+#' @export
+n_variates.distribution <- function(x, ...) {
+  apply_slots(x, n_variates, list(), .ptype = integer())
+}
+
+#' @export
+n_variates.dist_default <- function(x, ...){
+  n <- vctrs::vec_size(x)
+  if (inherits(x, univariate_dist_classes)) return(rep_len(1L, n))
+  if (n == 0L) return(integer())
+  first <- vctrs::vec_slice(x, 1L)
+  # Extension packages may define a `dim()` method for their family instead
+  d <- dim(first)
+  # Otherwise the columns of a random draw, which describe the whole family. The
+  # RNG state is restored so it does not affect the global random state.
+  if (is.null(d)) d <- suppressWarnings(restore_rng(NCOL(generate(first, times = 1)[[1L]])))
+  rep_len(as.integer(d), n)
+}
+
+#' @export
+n_variates.dist_na <- function(x, ...) {
+  rep_len(NA_integer_, vctrs::vec_size(x))
+}
+
+#' @export
+n_variates.dist_transformed <- function(x, ...) {
+  n_variates(x[["dist"]])
+}
+
+#' @export
+n_variates.dist_inflated <- n_variates.dist_transformed
 
 # The composition f(g(x)) of two inverses, or `NULL` if either is unknown
 compose_inverse <- function(f, g) {
@@ -577,10 +609,9 @@ get_binary_inverse_2 <- function(f, constant) {
   )
 }
 
-# Whether a record of distributions is multivariate (judged from its first
-# distribution, as `dim()` of a family describes the whole family)
+# Whether any distribution of a record is multivariate
 dist_is_multivariate <- function(x) {
-  vctrs::vec_size(x) > 0L && dim(vctrs::vec_slice(x, 1L)) > 1
+  any(n_variates(x) > 1L, na.rm = TRUE)
 }
 
 # Group the positions of a list of functions `fns` by `identical()` functions,

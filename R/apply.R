@@ -189,7 +189,7 @@ broadcast_arg <- function(x, .ptype = NULL, arg = "x") {
 # (recycled by broadcast_dist()). A bare vector would be ambiguous about
 # whether it describes one point or several.
 validate_arg_dim <- function(x, value, arg) {
-  d <- n_variates(x, arg)
+  d <- common_n_variates(x, arg)
   # Vectors are unambiguous for univariate distributions (they are many points)
   if(d == 1L) return(value)
 
@@ -211,8 +211,8 @@ validate_arg_dim <- function(x, value, arg) {
 # a vector mixing numbers of variates is an error. Missing distributions have
 # no variates, so they are ignored.
 # The number of variates of each storage slot (missing distributions ignored).
-# Parametric families that are always univariate. Their dimension is known
-# without drawing a random value (the default `dim()` method generates one).
+# Parametric families that are always univariate. Their number of variates is
+# known without drawing a random value (as the default `n_variates()` does).
 univariate_dist_classes <- c(
   "dist_bernoulli", "dist_beta", "dist_binomial", "dist_burr", "dist_cauchy",
   "dist_chisq", "dist_degenerate", "dist_exponential", "dist_f", "dist_gamma",
@@ -226,19 +226,19 @@ univariate_dist_classes <- c(
 )
 
 slot_dims <- function(x) {
-  slots <- Filter(function(s) !inherits(s, "dist_na"), x@x)
-  vapply(slots, slot_dim, integer(1L))
+  d <- vapply(x@x, slot_dim, integer(1L))
+  # Missing distributions (and those of missing distributions) are ignored
+  d[!is.na(d)]
 }
 
+# The number of variates of a family record, from its first distribution
 slot_dim <- function(s) {
-  if (inherits(s, univariate_dist_classes)) return(1L)
   # only the first element is needed (and slicing a length 1 slot is wasteful)
   if (vec_size(s) > 1L) s <- vec_slice(s, 1L)
-  as.integer(dim(s) %||% 1L)
+  n_variates(s)
 }
 
-n_variates <- function(x, arg) {
-  # dim() methods for distributions return a single number
+common_n_variates <- function(x, arg) {
   d <- unique(slot_dims(x))
   if(length(d) > 1L) {
     abort(sprintf(
