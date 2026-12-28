@@ -406,3 +406,28 @@ test_that("quantile() of mixtures with a missing component is missing", {
   )
   expect_equal(quantile(d, 0.5), c(NA, 0))
 })
+
+test_that("Mixtures only hold and combine their own parameters", {
+  d <- dist_mixture(
+    c(dist_normal(1:3, 1), NA, dist_poisson(5)), dist_normal(0, 1:5),
+    weights = c(0.3, 0.7)
+  )
+  comps <- vctrs::field(dist_elem(d, 1:5), "dist")
+  expect_equal(vapply(comps, function(x) sum(vctrs::list_sizes(x@x)), integer(1L)), c(2L, 2L, 2L, 1L, 2L))
+
+  # Repeated components are only included once, and the order is kept
+  flat <- mixture_flatten(comps[c(5, 1, 1, 4, 2)])
+  expect_equal(sum(vctrs::list_sizes(flat@x)), 7L)
+  expect_equal(
+    format(flat),
+    format(c(
+      dist_poisson(5), dist_normal(0, 5), dist_normal(1, 1), dist_normal(0, 1),
+      dist_normal(1, 1), dist_normal(0, 1), NA, dist_normal(0, 4),
+      dist_normal(2, 1), dist_normal(0, 2)
+    ))
+  )
+  expect_equal(
+    cdf(d[c(5, 1, 3)], 2),
+    0.3 * c(ppois(2, 5), pnorm(2, 1), pnorm(2, 3)) + 0.7 * pnorm(2, 0, c(5, 1, 3))
+  )
+})

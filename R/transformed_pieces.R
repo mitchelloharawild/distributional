@@ -199,7 +199,7 @@ pieces_grids <- function(dist) {
     inner <- mixture_parts(dist_elem(dist[i], 1L))$flat
     if (is_distribution(inner)) list(inner) else as.list(inner)
   }), recursive = FALSE)
-  if (length(components)) components <- pieces_grids(vec_c(!!!components))$x
+  if (length(components)) components <- pieces_grids(class_distribution(components))$x
   # Limit how many quantiles are held in memory at once
   chunks <- split(use, list(fine[use], (seq_along(use) - 1L) %/% 1000L), drop = TRUE)
   nodes <- lapply(unname(chunks), function(i) {

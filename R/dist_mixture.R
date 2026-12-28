@@ -192,8 +192,8 @@ dist_mixture <- function(..., weights = numeric(), type = c("probability", "quan
   n <- vec_size(dist[[1L]])
   # The mixture has the variate names of its components (below), so the
   # components are stored without them (they may differ between inputs)
-  parts <- lapply(dist, function(d) vec_chop(`variates<-`(d, NULL)))
-  comps <- lapply(seq_len(n), function(i) vec_c(!!!lapply(parts, `[[`, i)))
+  parts <- lapply(unname(dist), dist_chop)
+  comps <- lapply(seq_len(n), function(i) class_distribution(lapply(parts, `[[`, i)))
   w <- rep(list(weights), n)
 
   if (type == "quantile") {
@@ -242,19 +242,27 @@ mixture_parts <- function(x) {
   )
 }
 
+# Split `x` into a list of single distributions without variate names, which each
+# have only their own parameters. `vec_chop()` would give each of them the
+# parameters of all of `x`, which are then copied when they are combined.
+dist_chop <- function(x) {
+  rows <- unlist(lapply(x@x, vec_chop), recursive = FALSE)
+  lapply(as.integer(vecvec:::vv_index(x)), function(i) {
+    if (is.na(i)) class_distribution(list(), NA_integer_) else class_distribution(rows[i])
+  })
+}
+
 # Combine the components of every mixture into one vector. Broadcasting repeats
-# a mixture's components as the same object, and `vec_c()` is costly for each
-# vector combined, so each run of repeated components is combined only once.
+# a mixture's components as the same object, so each run of repeated components
+# is only included once. `class_distribution()` combines all of the components
+# at once, where `vec_c()` finds the common type of each pair of mixtures.
 mixture_flatten <- function(comps) {
   n <- length(comps)
-  if (n < 2L) return(vec_c(!!!comps))
+  if (n < 2L) return(comps[[1L]])
   new_run <- c(TRUE, !vapply(2:n, function(i) identical(comps[[i]], comps[[i - 1L]]), logical(1L)))
-  if (all(new_run)) return(vec_c(!!!comps))
-  run <- cumsum(new_run)
-  sizes <- lengths(comps[new_run])
-  starts <- cumsum(c(0L, sizes))[-(length(sizes) + 1L)]
-  flat <- vec_c(!!!comps[new_run])
-  vec_slice(flat, unlist(lapply(run, function(r) starts[r] + seq_len(sizes[r])), use.names = FALSE))
+  sizes <- lengths(comps)
+  starts <- cumsum(c(0L, sizes[new_run]))[cumsum(new_run)]
+  class_distribution(comps[new_run], rep(starts, sizes) + sequence(sizes))
 }
 
 # Repeat the broadcast argument (size `n` or 1) for each of the components

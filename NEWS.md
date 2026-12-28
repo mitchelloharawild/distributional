@@ -334,6 +334,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   is exact for discrete components. For example, the median of an equal weight
   mixture of `dist_poisson(3)` and `dist_poisson(20)` is now 9, where it was
   8.99993. A mixture with a missing component gives `NA` rather than an error.
+* `dist_mixture()` and the methods for mixtures are now much faster for vectors
+  of many mixtures. Mixtures made from vectors of distributions also use much
+  less memory, as each mixture now only holds its own parameters.
 * `kurtosis()` of `dist_hypergeometric()` now gives the excess kurtosis, which
   was missing the numerator of its formula. For example,
   `kurtosis(dist_hypergeometric(100, 1, 10))` is now 5.21, where it was
