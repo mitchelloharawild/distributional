@@ -41,7 +41,8 @@ standard deviations of a normal distribution), rather than at the (frequently
 infinite) support limits. A transformation that is monotonic there but not
 further into the tails (such as \eqn{g(x) = x^2} for a \eqn{N(5, 1)}
 distribution) is treated as monotonic. The error in its probabilities is at
-most the probability of the tails that it isn't monotonic in.
+most the probability of the tail in which it changes direction, which is up to
+2e-4 for \eqn{x^2} of a normal distribution.
 
 \strong{Non-monotonic transformations}: When \eqn{g} isn't monotonic, such as for
 \code{dist_normal()^2} or \code{abs(dist_normal())}, or the \code{inverse} raises an error,

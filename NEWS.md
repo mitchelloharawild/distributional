@@ -201,7 +201,7 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   It only included one of them, so was too small.
 * Transformations that are only non-monotonic in the tails, such as
   `dist_normal(2, 1)^2`, are no longer treated as monotonic (unless this has a
-  probability of less than 3e-5). For example,
+  probability of less than about 2e-4). For example,
   `quantile(dist_normal(2, 1)^2, 0.001)` was 1.19, and is now 0.0000858.
 * `cdf()` and equicoordinate `quantile()` of `dist_multivariate_t()` with a
   non-zero `mu` are now those of the distribution given by `density()` and

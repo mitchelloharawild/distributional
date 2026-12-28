@@ -32,7 +32,8 @@
 #'   infinite) support limits. A transformation that is monotonic there but not
 #'   further into the tails (such as \eqn{g(x) = x^2} for a \eqn{N(5, 1)}
 #'   distribution) is treated as monotonic. The error in its probabilities is at
-#'   most the probability of the tails that it isn't monotonic in.
+#'   most the probability of the tail in which it changes direction, which is up to
+#'   2e-4 for \eqn{x^2} of a normal distribution.
 #'
 #'   **Non-monotonic transformations**: When \eqn{g} isn't monotonic, such as for
 #'   `dist_normal()^2` or `abs(dist_normal())`, or the `inverse` raises an error,
@@ -267,8 +268,8 @@ transformed_arg <- function(a, idx, n) {
 # The probabilities at which the direction of a transformation is checked: evenly
 # spaced over the region of mass, and in the tails to 4 standard deviations (for
 # a normal distribution). A transformation that is only non-monotonic beyond these
-# is treated as monotonic, which has an error of at most the probability of being
-# beyond them (3e-5).
+# (or between the last two) is treated as monotonic. The error is at most the
+# probability of the tail that this ignores, which is up to 2e-4 for `x^2`.
 direction_probs <- local({
   tail <- stats::pnorm(-c(4, 3, 2.3))
   c(tail, seq(0, 1, length.out = 23L)[2:22], rev(1 - tail))
