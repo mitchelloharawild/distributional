@@ -201,3 +201,33 @@ test_that("unfurl_wider() gives a column per variate", {
   expect_equal(furl(m), d)
   expect_error(subvec::unfurl_wider(c(dist_normal(), d)), "different widths")
 })
+
+test_that("missing distributions unfurl with the number of variates of the others", {
+  mvn <- function(...) dist_multivariate_normal(list(c(...)), list(diag(...length())))
+  x <- c(mvn(1, 2), NA, mvn(3, 4))
+  variates(x) <- c("a", "b")
+  m <- subvec::unfurl_wider(x)
+  expect_identical(dimnames(m), list(NULL, c("a", "b")))
+  expect_equal(mean(m[, "b"]), c(2, NA, 4))
+  expect_equal(furl(m), x)
+  expect_identical(format(furl(m)), format(x))
+  expect_identical(is.na(furl(m)), c(FALSE, TRUE, FALSE))
+  expect_identical(dim(subvec::unfurl_wider(x[2])), c(1L, 2L))
+
+  # The missing distribution keeps its variates when subset and combined
+  v <- unfurl_longer(x)
+  expect_length(v, 6L)
+  expect_equal(mean(v[4]), NA_real_)
+  expect_equal(variance(v[4]), NA_real_)
+  expect_equal(quantile(v[3:5], 0.5), c(NA, NA, 3))
+  expect_identical(dim(generate(v[4], 3)[[1L]]), dim(generate(v[1], 3)[[1L]]))
+  expect_identical(is.na(subvalues(v[3:4])), c(TRUE, TRUE))
+  expect_equal(mean(marginalise(v)), mean(v))
+  y <- vctrs::vec_c(unfurl_longer(c(mvn(1, 2), NA)), unfurl_longer(c(mvn(5, 6, 7), NA)), unfurl_longer(dist_normal(9)))
+  expect_equal(mean(y), c(1, 2, NA, NA, 5, 6, 7, NA, NA, NA, 9))
+  expect_equal(mean(rev(y)), rev(mean(y)))
+  expect_equal(mean(vctrs::vec_c(y[4], y[10], y[11], y[1])), c(NA, NA, 9, 1))
+
+  # One position when the others differ
+  expect_length(unfurl_longer(c(mvn(1, 2), mvn(1, 2, 3), NA)), 6L)
+})

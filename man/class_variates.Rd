@@ -20,6 +20,10 @@ position. The joint distributions are kept whole, so the dependence
 between variates isn't lost. \code{\link[subvec:furl]{subvec::furl()}} gives back the
 distributions.
 
+Missing distributions take as many positions as each of the other
+distributions, if these all have the same number of variates, and otherwise
+one. So \code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives them a row of missing values.
+
 The positions refer to the variates of the joint distribution, so
 subsetting them keeps the joint distribution and its dependence: no
 marginal distribution is taken unless asked for with \code{\link[=marginalise]{marginalise()}}.

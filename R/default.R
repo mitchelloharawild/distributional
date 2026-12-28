@@ -516,7 +516,9 @@ n_variates.dist_default <- function(x, ...){
 
 #' @export
 n_variates.dist_na <- function(x, ...) {
-  rep_len(NA_integer_, vctrs::vec_size(x))
+  # Unfurled missing distributions have a placeholder column per variate
+  k <- if (length(x)) ncol(x[["placeholder"]])
+  rep_len(k %||% NA_integer_, vctrs::vec_size(x))
 }
 
 #' @export

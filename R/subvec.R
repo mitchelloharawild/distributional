@@ -10,6 +10,10 @@
 #' between variates isn't lost. [subvec::furl()] gives back the
 #' distributions.
 #'
+#' Missing distributions take as many positions as each of the other
+#' distributions, if these all have the same number of variates, and otherwise
+#' one. So [subvec::unfurl_wider()] gives them a row of missing values.
+#'
 #' The positions refer to the variates of the joint distribution, so
 #' subsetting them keeps the joint distribution and its dependence: no
 #' marginal distribution is taken unless asked for with [marginalise()].
@@ -69,11 +73,25 @@ class_variates <- S7::new_class(
 )
 
 S7::method(unfurl_longer, class_distribution) <- function(x, ...) {
-  class_variates(x = x)
+  class_variates(x = size_missing(x))
+}
+
+# Give the missing distributions of `x` the number of variates of the others,
+# if they agree. It is stored in each missing distribution, as the widths of
+# unfurled distributions can't change when they are subset or combined.
+size_missing <- function(x) {
+  w <- n_variates(x)
+  miss <- which(is.na(w))
+  k <- unique(w[!is.na(w)])
+  if (!length(k)) k <- length(variates(x))
+  if (length(miss) && length(k) == 1L && k > 1L) {
+    x[miss] <- new_dist(placeholder = matrix(NA_real_, length(miss), k), class = "dist_na")
+  }
+  x
 }
 
 # The number of variates of each distribution in `x` (missing distributions
-# have one position)
+# have one position, unless given more by size_missing())
 variate_widths <- function(x) {
   w <- n_variates(x)
   w[is.na(w)] <- 1L
@@ -97,8 +115,9 @@ S7::method(sv_dimnames, class_distribution) <- function(x, ...) {
 variate_marginals <- function(x, i, j) {
   if (!length(i)) return(x[0L])
   w <- variate_widths(x)
-  multi <- w[i] > 1L
+  multi <- w[i] > 1L & !is.na(x)[i]
   out <- x[i]
+  out[is.na(out)] <- NA
   for (k in unique(i[multi])) {
     pos <- which(i == k)
     out[pos] <- marginals(dist_elem(x, k), j[pos])
@@ -163,7 +182,7 @@ marginalize <- marginalise
 marginalise.distribution <- function(x, ...) {
   check_dots_empty()
   k <- n_variates(x)
-  for (i in which(k > 1L)) {
+  for (i in which(k > 1L & !is.na(x))) {
     m <- marginals(dist_elem(x, i), seq_len(k[i]))
     x[i] <- do.call(bundle, lapply(seq_len(k[i]), function(j) m[j]))
   }
@@ -186,7 +205,9 @@ marginalise.distribution <- function(x, ...) {
 S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
   g <- subvec::sv_subslice_groups(i, j)
   w <- variate_widths(x)
+  miss <- is.na(x)
   out <- .mapply(function(i, j) {
+    if (miss[i] && w[i] > 1L) return(x[NA_integer_])
     j <- as.integer(j)
     if (identical(j, seq_len(w[i]))) return(x[i])
     rec <- dist_elem(x, i)
@@ -216,7 +237,7 @@ S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
 S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
   if (!length(i)) return(x[0L])
   w <- variate_widths(x)
-  multi <- which(w[i] > 1L)
+  multi <- which(w[i] > 1L & !is.na(x)[i])
   own <- vapply(multi, function(k) {
     rec <- dist_elem(x, i[k])
     inherits(rec, "bundle") && bundle_has_value(rec, j[k])
@@ -244,29 +265,30 @@ S7::method(sv_wrap, class_distribution) <- function(x, value, ...) {
 # A matrix of a statistic with a row per distribution and a column per
 # variate, from the result of a `distribution` method (a vector for
 # univariate distributions, a matrix for multivariate ones, or a list of
-# these for distributions with different numbers of variates).
-variate_matrix <- function(res) {
+# these for distributions with different numbers of variates). `k` is the
+# number of variates of the widest distribution.
+variate_matrix <- function(res, k) {
   if (is.list(res)) {
     # Distributions with different numbers of variates, padded with `NA`
     res <- lapply(res, as.vector)
-    k <- max(lengths(res), 1L)
     return(do.call(rbind, lapply(res, function(r) `length<-`(r, k))))
   }
   if (is.matrix(res)) return(unname(res))
-  matrix(as.vector(res), ncol = 1L)
+  # Missing distributions have one value for all of their variates
+  matrix(as.vector(res), nrow = length(res), ncol = k)
 }
 
 #' @method mean distributional::variates
 #' @export
 `mean.distributional::variates` <- subvec::sv_apply_fn(
-  function(x, ...) variate_matrix(mean(x, ...)),
+  function(x, ...) variate_matrix(mean(x, ...), max(variate_widths(x))),
   .part = subvec::sv_part_matrix
 )
 
 #' @method variance distributional::variates
 #' @export
 `variance.distributional::variates` <- subvec::sv_apply_fn(
-  function(x, ...) variate_matrix(variance(x, ...)),
+  function(x, ...) variate_matrix(variance(x, ...), max(variate_widths(x))),
   .part = subvec::sv_part_matrix
 )
 
@@ -357,10 +379,12 @@ variates_stat_at <- function(x, .f, at, ..., arg) {
   subvec::sv_apply(
     x,
     function(d) {
-      lapply(generate(d, times, ...), function(g) {
-        # Missing distributions draw nothing
-        as.matrix(g %||% rep(NA_real_, times))
-      })
+      .mapply(function(g, k) {
+        # Missing distributions draw nothing, or a missing value for each draw
+        if (is.matrix(g)) return(g)
+        g <- g %||% rep(NA_real_, times)
+        matrix(g, nrow = length(g), ncol = k)
+      }, list(generate(d, times, ...), variate_widths(d)), NULL)
     },
     .part = subvec::sv_part_cols
   )
