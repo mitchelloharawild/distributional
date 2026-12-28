@@ -332,27 +332,50 @@ quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
   parts <- mixture_parts(x)
   p <- vec_recycle(p, parts$n)
 
-  # Find bounds for optimisation based on range of each quantile
+  # The quantile is between the smallest and largest quantiles of the components
   dist_q <- dist_paired(quantile, parts$flat, p = mixture_arg(p, parts$idx), ..., tail = tail)
   dist_q <- split(dist_q, factor(parts$idx, seq_len(parts$n)))
+  lo <- vapply(dist_q, min, numeric(1L), USE.NAMES = FALSE)
+  hi <- vapply(dist_q, max, numeric(1L), USE.NAMES = FALSE)
 
-  vapply(seq_len(parts$n), function(i) {
-    dq <- unname(dist_q[[i]])
-    pi <- p[i]
-    if (is.na(pi)) return(NA_real_)
-    if (vctrs::vec_unique_count(dq) == 1) return(dq[1])
-    if (pi == 0) return(if (tail == "lower") min(dq) else max(dq))
-    if (pi == 1) return(if (tail == "lower") max(dq) else min(dq))
+  out <- if (tail == "lower") ifelse(p == 0, lo, hi) else ifelse(p == 0, hi, lo)
+  todo <- which(p > 0 & p < 1 & lo < hi)
+  if (!length(todo)) return(out)
 
-    # Search the cdf() for appropriate quantile
-    comps <- parts$comps[[i]]
-    w <- parts$w_list[[i]]
-    stats::uniroot(
-      function(pos) pi - sum(w * dist_paired(cdf, comps, q = pos, ..., tail = tail)),
-      interval = c(min(dq), max(dq)),
-      extendInt = "yes"
-    )$root
-  }, numeric(1L))
+  # Search the cdf() of all mixtures together for the smallest value which
+  # reaches `p`, so a cdf() of exactly `p` is also above the quantile.
+  excess <- function(pos, i) {
+    row <- match(parts$idx, todo[i])
+    use <- which(!is.na(row))
+    # Slicing distributions is slow, and usually all are needed
+    flat <- if (length(use) == length(row)) parts$flat else vec_slice(parts$flat, use)
+    prob <- dist_paired(cdf, flat, q = pos[row[use]], ..., tail = tail)
+    d <- as.vector(rowsum(parts$w[use] * prob, row[use])) - p[todo[i]]
+    if (tail != "lower") d <- -d
+    d[d %in% 0] <- 1e-300
+    d
+  }
+  i <- seq_along(todo)
+  lo <- lo[todo]
+  hi <- hi[todo]
+  f_lo <- excess(lo, i)
+  f_hi <- excess(hi, i)
+  # The cdf() can be past `p` at the limits, such as for discrete components
+  x <- ifelse(f_lo > 0, lo, hi)
+  search <- which(f_lo < 0 & f_hi > 0)
+  root <- find_roots(
+    function(pos, i) excess(pos, search[i]),
+    lo[search], hi[search], f_lo[search], f_hi[search]
+  )
+  # The cdf() of discrete distributions jumps slightly before each integer
+  whole <- round(root$x) + 0
+  gap <- abs(root$x - whole)
+  tail_p <- pmin(p, 1 - p)[todo[search]]
+  jump <- which(gap < 1e-14 | (gap < 1e-6 & abs(root$f) > 1e-8 * tail_p + 1e-15))
+  root$x[jump] <- whole[jump]
+  x[search] <- root$x
+  out[todo] <- x
+  out
 }
 
 #' @export

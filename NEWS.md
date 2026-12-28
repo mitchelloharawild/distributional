@@ -328,6 +328,12 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   a step function, which `uniroot()` inverted to an arbitrary point of the
   flat step. For an equal weight quantile mixture of `dist_poisson(3)` and
   `dist_poisson(5)`, `cdf(x, 3)` is now 0.423, where it was 0.375.
+* `quantile()` of `dist_mixture()` is now much faster for many distributions or
+  probabilities, and is accurate to rounding error rather than about 1e-4. It
+  is now the smallest value for which the `cdf()` reaches the probability, so
+  is exact for discrete components. For example, the median of an equal weight
+  mixture of `dist_poisson(3)` and `dist_poisson(20)` is now 9, where it was
+  8.99993. A mixture with a missing component gives `NA` rather than an error.
 * `kurtosis()` of `dist_hypergeometric()` now gives the excess kurtosis, which
   was missing the numerator of its formula. For example,
   `kurtosis(dist_hypergeometric(100, 1, 10))` is now 5.21, where it was

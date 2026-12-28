@@ -356,3 +356,53 @@ test_that("Multivariate mixtures in one vector", {
   expect_equal(vapply(g, ncol, integer(1)), c(2L, 2L))
   expect_equal(format(field(support(x), "lim")[[1]]), format(matrix(c(-Inf, Inf), 2, 2)))
 })
+
+test_that("quantile() of mixtures is accurate for many mixtures and probabilities", {
+  d <- c(
+    dist_mixture(dist_normal(0, 1), dist_normal(5, 2), weights = c(0.3, 0.7)),
+    dist_mixture(dist_gamma(2, 1), dist_normal(-3, 1), dist_cauchy(0, 1), weights = c(0.2, 0.3, 0.5)),
+    dist_mixture(dist_normal(0, 1e-8), dist_normal(5, 2), weights = c(0.5, 0.5))
+  )
+  p <- c(1e-10, 0.01, 0.25, 0.5, 0.9)
+  for (tail in c("lower", "upper")) {
+    q <- quantile(d, p, tail = tail)
+    for (i in seq_along(d)) {
+      expect_equal(cdf(d[i], q[[i]], tail = tail)[[1L]] / p, rep(1, 5), tolerance = 1e-6)
+    }
+  }
+  # The mixtures don't affect each other
+  p <- c(0, 0.3, NA)
+  expect_equal(
+    unlist(quantile(d, p)),
+    unlist(lapply(seq_along(d), function(i) quantile(d[i], p)[[1L]]))
+  )
+})
+
+test_that("quantile() of mixtures with point masses is exact", {
+  d <- dist_mixture(dist_poisson(3), dist_poisson(20), weights = c(0.5, 0.5))
+  p <- c(1e-10, 0.01, 0.1, 0.5, 0.9, 0.999)
+  x <- 0:200
+  lower <- (ppois(x, 3) + ppois(x, 20)) / 2
+  upper <- (ppois(x, 3, lower.tail = FALSE) + ppois(x, 20, lower.tail = FALSE)) / 2
+  expect_identical(quantile(d, p)[[1L]], as.double(x[vapply(p, function(p) which(lower >= p)[1L], 1L)]))
+  expect_identical(
+    quantile(d, p, tail = "upper")[[1L]],
+    as.double(x[vapply(p, function(p) which(upper <= p)[1L], 1L)])
+  )
+  # The cdf() is exactly the probability until the next value
+  expect_equal(quantile(d, cdf(d, 7)), 7)
+
+  d <- dist_mixture(dist_degenerate(0.5), dist_normal(0, 1), weights = c(0.3, 0.7))
+  expect_equal(quantile(d, 0.6), 0.5)
+  # The smallest value is used where there is no probability
+  d <- dist_mixture(dist_uniform(0, 1), dist_uniform(5, 6), weights = c(0.5, 0.5))
+  expect_equal(quantile(d, 0.5), 1)
+})
+
+test_that("quantile() of mixtures with a missing component is missing", {
+  d <- c(
+    dist_mixture(dist_normal(NA_real_, 1), dist_normal(0, 1), weights = c(0.5, 0.5)),
+    dist_mixture(dist_normal(0, 1), dist_normal(0, 1), weights = c(0.5, 0.5))
+  )
+  expect_equal(quantile(d, 0.5), c(NA, 0))
+})
