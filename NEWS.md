@@ -45,11 +45,16 @@
   as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
 * `dist_sample()` accepts a `posterior::rvar()`, giving one distribution with
   each of its elements as a variate (#27).
-* Added `dist_arima()` and `dist_ets()`, for the joint distribution of the next
-  `h` values of ARIMA and ETS models. Each is a chain of dependent steps, stored
-  as one multivariate distribution. `subvec::unfurl_longer()` gives a vector with
-  a position for each step, where `generate()` draws whole paths, and sums and
-  differences of steps account for their dependence (#140).
+* `dist_sample()` accepts distributions, and draws a sample from each with
+  `dist_sample(dist, times)`. Multivariate distributions are sampled jointly. It
+  also accepts data frames of draws in a list, with a column for each variate.
+* Added `dist_chain()`, for sequences where the distribution of each step depends
+  on the steps before it, such as random walks, Markov chains, and the forecasts
+  of ARIMA and ETS models. It is described by functions for the distribution of
+  the next step and the change of state. Each chain is one multivariate
+  distribution, and linear chains of normal distributions are simplified to
+  `dist_multivariate_normal()`. `subvec::unfurl_longer()` gives a vector with a
+  position for each step, where `generate()` draws whole paths (#140).
 
 ## Improvements
 

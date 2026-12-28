@@ -106,7 +106,7 @@ test_that("rvars are samples of their joint distribution", {
 })
 
 test_that("distributions at different positions of each operand are the same", {
-  v <- unfurl_longer(c(dist_arima(2, ar = 0.5), dist_arima(2, d = 1, mu = 10)))
+  v <- unfurl_longer(dist_multivariate_normal(list(c(0, 0), c(10, 10)), list(cbind(c(1, 0.5), c(0.5, 1.25)), cbind(c(1, 1), 1:2))))
   expect_equal(sum(v[c(1, 3)] - v[c(3, 1)]), dist_normal(0, 0))
   expect_equal(joint_cov(v[c(1, 3)] - v[c(3, 1)]), 2 * rbind(c(1, -1), c(-1, 1)))
   v <- unfurl_longer(dist_multivariate_normal(rep(list(c(0, 0)), 3), list(diag(2), 2 * diag(2), 3 * diag(2))))
@@ -122,7 +122,7 @@ test_that("linear operations agree with matrix algebra", {
   Sigma[6, 6] <- S[[3]]
   mu <- c(1, 2, 3, 0, 0, 5)
   v <- unfurl_longer(c(
-    dist_multivariate_normal(list(1:3), S[1]), dist_arima(2, d = 1, sigma = 2), dist_normal(5, sqrt(2))
+    dist_multivariate_normal(list(1:3), S[1]), dist_chain(function(y) dist_normal(y, 2), 0, h = 2), dist_normal(5, sqrt(2))
   ))
   for (k in 1:30) {
     i <- sample(6, 5, replace = TRUE)

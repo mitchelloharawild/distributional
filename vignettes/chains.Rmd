@@ -19,16 +19,18 @@ The distributions in a vector are independent of each other. This isn't suitable
 
 These are *chains* of distributions. A chain is a single multivariate distribution with a variate for each step, and is most useful when unfurled so that each step has its own position (see `vignette("unfurling")`).
 
-## Forecasting models
+## Describing a chain
 
-`dist_arima()` and `dist_ets()` give the joint distribution of the next `h` values of a model, from its parameters and the end of its past.
+`dist_chain()` needs the distribution of the next step given the current state, and the initial state. By default the state is the value of the last step, so a random walk from 20 is:
 
 ```{r}
-walk <- dist_arima(h = 10, d = 1, y = 20)
+walk <- dist_chain(function(y) dist_normal(y, 1), init = 20, h = 10)
 walk
 steps <- unfurl_longer(walk)
 steps
 ```
+
+Chains of normal distributions where each step is linear in the others are multivariate normal, and `dist_chain()` finds this equivalent distribution.
 
 The distribution of each step is the same as if they were independent:
 
@@ -66,25 +68,104 @@ Comparisons give the probability of an event, such as an increase between two st
 steps[10] > steps[1]
 ```
 
-ETS models with multiplicative components aren't normal after the first step. Their density is exact, and so are the mean and variance if the errors are multiplicative and the trend isn't. Other statistics are estimated from simulated paths.
+## Forecasting models
+
+Most forecasting models have more than one number in their state. The initial state is then a named list, and `update` gives the next state from the current state and the value of the step.
+
+The functions are given many paths at once. Single numbers in the state are vectors with a value for each path, and vectors (such as the seasonal states) are matrices with a row for each path.
+
+### ETS
+
+An ETS model with additive errors, trend and seasonality has a level, a slope and seasonal states:
 
 ```{r}
-dist <- dist_ets(
-  h = 6, error = "M", trend = "A", season = "M",
-  alpha = 0.4, beta = 0.05, gamma = 0.1, sigma = 0.05,
-  l = 100, b = 2, s = c(0.8, 1.1, 1.2, 0.9)
+alpha <- 0.4
+beta <- 0.05
+gamma <- 0.1
+ets_aaa <- dist_chain(
+  dist = function(state) dist_normal(state$l + state$b + state$s[, 1], 3),
+  init = list(l = 100, b = 2, s = c(-15, 5, 20, -10)),
+  update = function(state, y) {
+    e <- y - (state$l + state$b + state$s[, 1])
+    list(
+      l = state$l + state$b + alpha * e,
+      b = state$b + beta * e,
+      s = cbind(state$s[, -1], state$s[, 1] + gamma * e)
+    )
+  },
+  h = 8
 )
-mean(unfurl_longer(dist))
+ets_aaa
+hilo(unfurl_longer(ets_aaa), 80)
+```
+
+With multiplicative errors the standard deviation depends on the state, so the steps aren't normal after the first. The density is exact, and other statistics are estimated from simulated paths:
+
+```{r}
+ets_mnn <- dist_chain(
+  dist = function(l) dist_normal(l, 0.05 * abs(l)),
+  init = 100,
+  update = function(l, y) l + alpha * (y - l),
+  h = 4
+)
+ets_mnn
+density(ets_mnn, cbind(101, 98, 103, 100))
+hilo(unfurl_longer(ets_mnn), 80)
+```
+
+### ARIMA
+
+The state of an ARIMA model is its last values and innovations. With differencing expanded into the autoregressive coefficients, an ARIMA(1,1,1) with `ar = 0.6` and `ma = 0.3` depends on two past values and one past innovation:
+
+```{r}
+phi <- c(1.6, -0.6)
+theta <- 0.3
+point <- function(state) drop(state$y %*% phi) + theta * state$e
+arima_111 <- dist_chain(
+  dist = function(state) dist_normal(point(state), 1),
+  init = list(y = c(12, 10), e = 0.5),
+  update = function(state, y) {
+    list(y = cbind(y, state$y[, 1]), e = y - point(state))
+  },
+  h = 5
+)
+unfurl_longer(arima_111)
+```
+
+### Several series
+
+A data frame has the initial state of one chain in each row. Parameters which `update` doesn't change can also be kept in the state, so that they differ between series:
+
+```{r}
+dist_chain(
+  dist = function(state) dist_normal(state$l, state$sigma),
+  init = data.frame(l = c(10, 50), alpha = c(0.2, 0.6), sigma = c(1, 3)),
+  update = function(state, y) {
+    state$l <- state$l + state$alpha * (y - state$l)
+    state
+  },
+  h = 6
+)
+```
+
+### Other distributions
+
+Steps can have any univariate distribution. Counts can depend on the previous count, and a sample of residuals gives bootstrapped paths:
+
+```{r}
+dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+
+resid <- c(-2.1, -0.4, 0.1, 0.3, 0.6, 1.5)
+dist_chain(function(y) y + dist_sample(list(resid)), init = 20, h = 4)
 ```
 
 ## Dependent samples
 
-`dist_sample()` with a matrix of draws (rows) for each variate (columns) keeps the draws together, so it represents the dependence of any distribution that can be simulated. Arithmetic on the unfurled samples is computed draw by draw, as for `posterior::rvar()` (which can also be given to `dist_sample()`).
+`dist_sample()` draws a sample from a distribution, keeping the variates of each draw together. Existing draws can be given as a matrix or data frame, with a row for each draw and a column for each variate. Arithmetic on the unfurled samples is computed draw by draw, as for `posterior::rvar()` (which can also be given to `dist_sample()`).
 
 ```{r}
 posterior <- dist_multivariate_normal(list(c(1, 2)), list(matrix(c(1, 0.9, 0.9, 1), 2)))
-draws <- generate(posterior, 1000)
-theta <- unfurl_longer(dist_sample(draws))
+theta <- unfurl_longer(dist_sample(posterior, 1000))
 variance(theta[2] - theta[1])
 mean(exp(theta))
 theta[2] > theta[1]
@@ -93,8 +174,8 @@ theta[2] > theta[1]
 Samples are also the way to use operations without an exact result, such as transforming the steps of a normal chain back from the log scale:
 
 ```{r}
-log_steps <- dist_arima(h = 4, d = 1, sigma = 0.1, y = log(20))
-steps <- unfurl_longer(dist_sample(generate(log_steps, 5000)))
+log_steps <- dist_chain(function(y) dist_normal(y, 0.1), init = log(20), h = 4)
+steps <- unfurl_longer(dist_sample(log_steps, 5000))
 exp(steps)
 hilo(exp(steps), 80)
 sum(exp(steps))

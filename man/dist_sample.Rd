@@ -4,7 +4,7 @@
 \alias{dist_sample}
 \title{Sampling distribution}
 \usage{
-dist_sample(x)
+dist_sample(x, times = 5000)
 }
 \arguments{
 \item{x}{The sampled values of each distribution. For univariate
@@ -12,7 +12,15 @@ distributions, a vector (one distribution), a matrix with a row of draws
 for each distribution, or a list of vectors. For multivariate
 distributions, an n x m x k array (m draws of k variates for each of n
 distributions), or a list of m x k matrices. A \code{\link[posterior:rvar]{posterior::rvar()}} gives one
-distribution, with each of its elements as a variate.}
+distribution, with each of its elements as a variate. Data frames in a list
+are used as matrices, with a column for each variate.
+
+For distributions, \code{dist_sample()} draws a sample from each. The variates of
+multivariate distributions (such as the steps of a \code{\link[=dist_chain]{dist_chain()}}) are drawn
+together, so the sample keeps their dependence.}
+
+\item{times}{The number of draws from each distribution, if \code{x} is a
+distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -122,6 +130,13 @@ variance(dist)
 generate(dist, 10)
 quantile(dist, 0.4) # Returns the marginal quantiles
 cdf(dist, matrix(c(0.3,9), nrow = 1))
+
+# Samples from other distributions
+dist_sample(dist_gamma(2, 1:2), times = 500)
+
+# A joint sample from a data frame of draws
+draws <- data.frame(mu = rnorm(100, 5), sigma = rexp(100))
+subvec::unfurl_longer(dist_sample(list(draws)))
 
 }
 \seealso{

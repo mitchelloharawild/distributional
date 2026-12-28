@@ -1,0 +1,234 @@
+random_walk <- function(h, init = 0, sigma = 1) {
+  dist_chain(function(y) dist_normal(y, sigma), init = init, h = h)
+}
+
+# An ARMA process of `y`, with any differencing expanded into `phi`
+arma_chain <- function(h, phi, theta, sigma, y, e) {
+  dist_chain(
+    dist = function(state) dist_normal(drop(state$y %*% phi + state$e %*% theta), sigma),
+    init = list(
+      y = matrix(rev(tail(y, length(phi))), 1),
+      e = matrix(rev(tail(e, length(theta))), 1)
+    ),
+    update = function(state, y) {
+      e <- y - drop(state$y %*% phi + state$e %*% theta)
+      list(
+        y = cbind(y, state$y[, -length(phi), drop = FALSE]),
+        e = cbind(e, state$e[, -length(theta), drop = FALSE])
+      )
+    },
+    h = h
+  )
+}
+
+ets_chain <- function(h, error, trend, season, sigma, l, b, s, alpha = 0.4, beta = 0.1, gamma = 0.2, phi = 0.9) {
+  if (!trend %in% c("Ad", "Md")) phi <- 1
+  level <- function(x) switch(trend, N = x$l, A = , Ad = x$l + phi * x$b, M = , Md = x$l * x$b^phi)
+  point <- function(x) switch(season, N = level(x), A = level(x) + x$s[, 1], M = level(x) * x$s[, 1])
+  dist_chain(
+    dist = function(x) dist_normal(point(x), if (error == "M") sigma * abs(point(x)) else sigma),
+    init = list(l = l, b = b, s = s),
+    update = function(x, y) {
+      q <- level(x)
+      e <- y - point(x)
+      es <- if (season == "M") e / x$s[, 1] else e
+      list(
+        l = q + alpha * es,
+        b = switch(trend, N = x$b, A = , Ad = phi * x$b + beta * es, M = , Md = x$b^phi + beta * es / x$l),
+        s = cbind(x$s[, -1], x$s[, 1] + switch(season, N = 0, A = gamma * e, M = gamma * e / q))
+      )
+    },
+    h = h
+  )
+}
+
+test_that("linear normal chains are multivariate normal", {
+  dist <- random_walk(4, 10, 2)
+  expect_equal(dist, dist_multivariate_normal(list(rep(10, 4)), list(4 * outer(1:4, 1:4, pmin))))
+  # The variance can change with time
+  dist <- dist_chain(
+    function(s) dist_normal(s$y, sqrt(s$t)), list(y = 1, t = 1),
+    function(s, y) list(y = y, t = s$t + 1), h = 3
+  )
+  expect_equal(variance(dist)[1, ], c(1, 3, 6))
+  expect_equal(family(dist), "mvnorm")
+
+  chain <- function(f) family(dist_chain(f, 1, h = 3))
+  expect_equal(chain(function(y) dist_normal(y, abs(y))), "chain")
+  expect_equal(chain(function(y) dist_normal(sin(y), 1)), "chain")
+  expect_equal(chain(function(y) dist_normal(ifelse(y > 2, y, 0), 1)), "chain")
+  expect_equal(chain(function(y) dist_student_t(5, y, 1)), "chain")
+})
+
+test_that("chains agree with stats::arima()", {
+  fit <- stats::arima(lh, c(3, 0, 1), method = "ML")
+  b <- coef(fit)
+  fc <- stats::predict(fit, 12)
+  dist <- arma_chain(12, b[1:3], b[4], sqrt(fit$sigma2), lh - b[5], residuals(fit))
+  expect_equal(mean(dist)[1, ] + b[[5]], as.vector(fc$pred), tolerance = 1e-8)
+  expect_equal(sqrt(variance(dist))[1, ], as.vector(fc$se), tolerance = 1e-8)
+
+  # The airline model
+  y <- log(AirPassengers)
+  fit <- stats::arima(y, c(0, 1, 1), list(order = c(0, 1, 1), period = 12))
+  fc <- stats::predict(fit, 24)
+  phi <- c(1, rep(0, 10), 1, -1)
+  theta <- c(coef(fit)[1], rep(0, 10), coef(fit)[2], prod(coef(fit)))
+  dist <- arma_chain(24, phi, theta, sqrt(fit$sigma2), y, residuals(fit))
+  expect_equal(mean(dist)[1, ], as.vector(fc$pred), tolerance = 1e-6)
+  expect_equal(sqrt(variance(dist))[1, ], as.vector(fc$se), tolerance = 1e-5)
+})
+
+test_that("chains follow the equations of every ETS model", {
+  models <- expand.grid(
+    error = c("A", "M"), trend = c("N", "A", "Ad", "M", "Md"), season = c("N", "A", "M"),
+    stringsAsFactors = FALSE
+  )
+  e <- c(1, -0.5, 0.3, 2, -1, 0.4)
+  for (i in seq_len(nrow(models))) {
+    m <- models[i, ]
+    sigma <- if (m$error == "M") 0.05 else 5
+    b0 <- b <- if (m$trend %in% c("M", "Md")) 1.03 else 3
+    s0 <- s <- if (m$season == "M") c(0.8, 1, 1.2) else c(-10, 0, 12)
+    phi <- if (m$trend %in% c("Ad", "Md")) 0.9 else 1
+    l <- 100
+    y <- sd <- numeric(6)
+    for (t in 1:6) {
+      q <- switch(m$trend, N = l, A = , Ad = l + phi * b, M = , Md = l * b^phi)
+      mu <- switch(m$season, N = q, A = q + s[t], M = q * s[t])
+      sd[t] <- if (m$error == "M") mu * sigma else sigma
+      eps <- e[t] * sd[t]
+      y[t] <- mu + eps
+      ls <- if (m$season == "M") eps / s[t] else eps
+      b <- switch(m$trend, N = 0, A = , Ad = phi * b + 0.1 * ls, M = , Md = b^phi + 0.1 * ls / l)
+      l <- q + 0.4 * ls
+      s[t + 3] <- switch(m$season, N = 0, A = s[t] + 0.2 * eps, M = s[t] + 0.2 * eps / q)
+    }
+    dist <- ets_chain(6, m$error, m$trend, m$season, sigma, 100, b0, s0)
+    linear <- m$error == "A" && m$trend %in% c("N", "A", "Ad") && m$season != "M"
+    info <- paste(m, collapse = "")
+    expect_equal(family(dist), if (linear) "mvnorm" else "chain", info = info)
+    expect_equal(log_density(dist, t(y)), sum(dnorm(e, log = TRUE) - log(sd)), info = info)
+  }
+})
+
+test_that("chains agree with ETS forecasts from fable", {
+  skip_on_cran()
+  skip_if_not_installed("fable")
+  skip_if_not_installed("tsibble")
+  ap <- tsibble::as_tsibble(AirPassengers)
+  set.seed(1)
+  for (type in list(c("A", "A", "A"), c("M", "A", "M"))) {
+    ets <- get("ETS", asNamespace("fable"))
+    fit <- fabletools::model(ap, m = ets(value ~ error(!!type[1]) + trend(!!type[2]) + season(!!type[3])))
+    x <- fit$m[[1]]$fit
+    p <- stats::setNames(x$par$estimate, x$par$term)
+    st <- unlist(as.data.frame(x$states[nrow(x$states), ])[-1])
+    dist <- ets_chain(
+      24, type[1], type[2], type[3], sqrt(x$fit$sigma2), st[["l"]], st[["b"]],
+      rev(st[grepl("^s", names(st))]), p[["alpha"]], p[["beta"]], p[["gamma"]]
+    )
+    fc <- fabletools::forecast(fit, h = 24)$value
+    exact <- type[1] == "A"
+    expect_equal(mean(dist, times = 20000)[1, ], mean(fc), tolerance = if (exact) 1e-6 else 0.005, ignore_attr = TRUE)
+    expect_equal(variance(dist, times = 20000)[1, ], variance(fc), tolerance = if (exact) 1e-6 else 0.05, ignore_attr = TRUE)
+  }
+})
+
+test_that("chains of other families are simulated", {
+  set.seed(1)
+  dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+  expect_equal(format(dist), "chain[4]")
+  mu <- Reduce(function(m, t) 2 + 0.5 * m, 1:4, 3, accumulate = TRUE)[-1]
+  v <- Reduce(function(v, m) m + 0.25 * v, mu, 0, accumulate = TRUE)[-1]
+  expect_equal(mean(dist, times = 20000)[1, ], mu, tolerance = 0.02)
+  expect_equal(variance(dist, times = 20000)[1, ], v, tolerance = 0.05)
+  expect_equal(density(dist, cbind(3, 4, 2, 3)), prod(dpois(c(3, 4, 2, 3), 2 + 0.5 * c(3, 3, 4, 2))))
+  expect_equal(vctrs::field(support(dist), "lim")[[1]], matrix(c(0, Inf), 2, 4))
+
+  steps <- unfurl_longer(dist)
+  expect_length(steps, 4)
+  expect_equal(cor(generate(steps, 20000)[[1]], generate(steps, 20000)[[2]]), 0, tolerance = 0.05)
+  g <- generate(steps, 20000)
+  expect_equal(cor(g[[3]], g[[4]]), 0.5 * sqrt(v[3] / v[4]), tolerance = 0.05)
+  expect_equal(subvalues(unfurl_longer(marginals(dist))[1]), dist_poisson(3.5))
+  expect_equal(quantile(steps, 0.5), median(steps))
+  expect_equal(cdf(dist, t(rep(Inf, 4))), 1)
+  expect_error(exp(steps), "Use samples")
+})
+
+test_that("steps can be samples, such as bootstrapped residuals", {
+  set.seed(1)
+  e <- c(-3, 0, 1, 2)
+  dist <- dist_chain(function(y) y + dist_sample(list(e)), init = 10, h = 3)
+  y <- generate(dist, 2000)[[1]]
+  expect_true(all(cbind(y[, 1] - 10, y[, 2] - y[, 1], y[, 3] - y[, 2]) %in% e))
+  expect_equal(apply(y, 2, var), 1:3 * mean(e^2), tolerance = 0.1)
+})
+
+test_that("chains are vectorised", {
+  # Over the states and parameters of a data frame
+  init <- data.frame(l = c(10, 50, NA), a = c(0.2, 0.6, 0.1))
+  init$s <- list(c(1, 2), c(3, 4), c(0, 0))
+  dist <- dist_chain(
+    function(x) dist_normal(x$l + x$s[, 1], 1), init,
+    function(x, y) {
+      x$l <- x$l + x$a * (y - x$l - x$s[, 1])
+      x$s <- x$s[, 2:1]
+      x
+    }, h = 3
+  )
+  expect_equal(is.na(dist), c(FALSE, FALSE, TRUE))
+  expect_equal(mean(dist[1:2]), rbind(c(11, 12, 11), c(53, 54, 53)))
+  expect_equal(covariance(dist[1:2])[[2]][1, ], c(1, 0.6, 0.6))
+
+  # Over functions and numbers of steps
+  dist <- dist_chain(
+    list(function(y) dist_poisson(y), function(y) dist_exponential(1 / y)), c(2, 5),
+    h = c(2, 3)
+  )
+  expect_equal(format(dist), c("chain[2]", "chain[3]"))
+  expect_equal(lapply(generate(dist, 7), dim), list(c(7L, 2L), c(7L, 3L)))
+  expect_equal(random_walk(1, 1:3), dist_normal(1:3, 1))
+
+  # Chains with the same functions are computed together, keeping their order
+  dist <- dist_chain(function(y) dist_poisson(y), c(1, 100, 10000), h = 2)
+  set.seed(1)
+  expect_equal(mean(dist)[, 2], c(1, 100, 10000), tolerance = 0.1)
+  at <- cbind(c(1, 90, 9999), c(2, 95, 10000))
+  # Every point (rows) is evaluated for every chain (columns)
+  p <- outer(1:3, 1:3, function(k, i) {
+    dpois(at[k, 1], c(1, 100, 10000)[i], log = TRUE) + dpois(at[k, 2], at[k, 1], log = TRUE)
+  })
+  expect_equal(unname(do.call(cbind, as.list(log_density(dist, at)))), p)
+  expect_equal(unname(do.call(cbind, as.list(log_density(rev(dist), at)))), p[, 3:1])
+  expect_equal(random_walk(2, numeric()), dist_normal()[0], ignore_attr = TRUE)
+})
+
+test_that("invalid chains are errors", {
+  f <- function(y) dist_normal(y, 1)
+  expect_error(dist_chain(f, 0, h = 0), "positive number of steps")
+  expect_error(dist_chain(1, 0, h = 2), "must be a function")
+  expect_error(dist_chain(f, "a", h = 2), "must be numeric")
+  expect_error(dist_chain(f, list(y = 0), h = 2), "`update` is required")
+  expect_error(dist_chain(function(y) y, 0, h = 2), "must give a distribution")
+  expect_error(dist_chain(function(y) stop("oops"), 0, h = 2), "`dist` function")
+  expect_error(mean(dist_chain(f, 0, function(s, y) stop("oops"), h = 2)), "`update` function")
+  expect_error(dist_chain(function(y) dist_normal(1:3), 0, h = 2), "each of the 2 paths")
+  expect_error(dist_chain(function(y) dist_multivariate_normal(list(1:2), list(diag(2))), 0, h = 2), "univariate")
+})
+
+test_that("dist_sample() draws from distributions", {
+  set.seed(1)
+  dist <- dist_sample(dist_normal(c(0, 10)), 500)
+  expect_equal(format(dist), rep("sample[500]", 2))
+  mvn <- dist_multivariate_normal(list(c(a = 0, b = 0)), list(matrix(c(1, 0.9, 0.9, 1), 2)))
+  dist <- dist_sample(mvn, 2000)
+  expect_equal(variates(dist), c("a", "b"))
+  expect_equal(variance(diff(unfurl_longer(dist))), 0.2, tolerance = 0.1)
+
+  # Data frames of draws
+  draws <- data.frame(a = 1:3, b = c(2, 5, 1))
+  expect_equal(dist_sample(list(draws)), dist_sample(list(as.matrix(draws))))
+  expect_equal(variates(dist_sample(list(draws))), c("a", "b"))
+})

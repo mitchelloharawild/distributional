@@ -76,13 +76,11 @@ reference:
   desc: >
     Continuous probability distributions.
   contents:
-    - dist_arima
     - dist_beta
     - dist_burr
     - dist_cauchy
     - dist_chisq
     - dist_dirichlet
-    - dist_ets
     - dist_exponential
     - dist_f
     - dist_gamma
@@ -136,6 +134,7 @@ reference:
   desc: >
     Degenerate and non-standard probability distributions.
   contents:
+    - dist_chain
     - dist_degenerate
     - dist_missing
     - dist_wrap

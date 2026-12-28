@@ -176,7 +176,7 @@ joint_dists <- function(x) {
 abort_variates_op <- function(op, dist) {
   abort(c(
     sprintf("Can't compute `%s` for the variates of %s.", op, paste0("`", unique(format(dist)), "`", collapse = " and ")),
-    i = "Use samples of the distributions instead, with `dist_sample(generate(x, times))` before unfurling."
+    i = "Use samples of the distributions instead, with `dist_sample(x, times)` before unfurling."
   ), call = NULL)
 }
 
