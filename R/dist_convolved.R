@@ -127,12 +127,23 @@ dist_convolved <- function(...) {
 # `at`. The FFT and lattice algorithms work on a single convolution's grid, so
 # this loops over the convolutions. The results are combined into a vector
 # (`simplify`) or returned as a list of `n`.
+#
+# Broadcasting repeats a convolution for each value of its argument, and `.f`
+# recomputes the convolution. When simplifying, `.f` is therefore called once
+# for each run of the same convolution, with the vector of its arguments.
 convolved_map <- function(x, at, .f, simplify = TRUE) {
   comps <- x[["dist"]]
   n <- vec_size(x)
   at <- vec_recycle(at, n)
-  out <- lapply(seq_len(n), function(i) .f(comps[[i]], vec_slice(at, i)))
-  if (simplify) vec_c(!!!out, .ptype = double()) else out
+  if (!simplify) {
+    return(lapply(seq_len(n), function(i) .f(comps[[i]], vec_slice(at, i))))
+  }
+  new_run <- c(TRUE, !vapply(seq_len(n)[-1L], function(i) {
+    identical(comps[[i]], comps[[i - 1L]])
+  }, logical(1L)))[seq_len(n)]
+  runs <- split(seq_len(n), cumsum(new_run))
+  out <- lapply(unname(runs), function(i) .f(comps[[i[1L]]], vec_slice(at, i)))
+  vec_c(!!!out, .ptype = double())
 }
 
 # A convolution is on the integers only when all its components are, so this

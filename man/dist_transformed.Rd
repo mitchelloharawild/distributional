@@ -23,8 +23,9 @@ distribution. This is useful for creating derived distributions such as
 log-normal (exponential transformation of normal), or other custom
 transformations of base distributions.
 
-The \code{\link[=density]{density()}}, \code{\link[=mean]{mean()}}, and \code{\link[=variance]{variance()}} methods are approximate as
-they are based on numerical derivatives.
+The \code{\link[=density]{density()}} method is approximate as it is based on numerical
+derivatives. The \code{\link[=mean]{mean()}} and \code{\link[=variance]{variance()}} methods are computed by
+numerical integration over the base distribution.
 }
 \details{
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_transformed.html}{pkgdown} which renders math nicely.
@@ -68,29 +69,43 @@ maps the integers of its support to integers (such as
 \code{-dist_poisson(3)}), and is otherwise reported as an interval of the
 real numbers (such as \code{0.1 * dist_poisson(3)}).
 
-\strong{Mean}: Approximated numerically using a second-order Taylor expansion:
+\strong{Mean}: Computed numerically from the base distribution \eqn{X}, without
+requiring the inverse of \eqn{g} (so \eqn{g} may be non-monotonic):
 
 \deqn{
-    E(Y) \approx g(\mu_X) + \frac{1}{2}g''(\mu_X)\sigma_X^2
+    E(Y) = E[g(X)] = \int_0^1 g(Q_X(p)) \, dp
   }{
-    E(Y) ~= g(mu_X) + (1/2) g''(mu_X) sigma_X^2
+    E(Y) = E[g(X)] = int_0^1 g(Q_X(p)) dp
   }
 
-where \eqn{\mu_X} and \eqn{\sigma_X^2} are the mean and variance of the
-base distribution \eqn{X}, and \eqn{g''} is the second derivative of the
-transformation. The derivative is computed numerically using
-\code{\link[numDeriv:hessian]{numDeriv::hessian()}}.
+where \eqn{Q_X} is the quantile function of \eqn{X}. For smooth
+transformations this is computed for all of the distributions together with
+a fixed quadrature rule, using the substitution \eqn{p = \Phi(z)}{p = Phi(z)}.
+If a second rule doesn't agree (to a relative tolerance of 1e-10), it is
+integrated adaptively with \code{\link[stats:integrate]{stats::integrate()}}, which is much slower.
+This is usually because \eqn{g(Q_X(p))} has a kink, jump or singularity, or
+is heavy tailed. In adaptive integration the far tails of \eqn{X}, which can't be resolved
+by probabilities near 1, are instead integrated as
+\eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
+\eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
+instead summed over its support,
+\eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}. When \eqn{X} is a sample
+(\code{\link[=dist_sample]{dist_sample()}}), its draws are transformed.
 
-\strong{Variance}: Approximated numerically using the delta method:
+Following the closed-form moments of distributions such as
+\code{\link[=dist_cauchy]{dist_cauchy()}} and \code{\link[=dist_student_t]{dist_student_t()}}, the mean is \code{Inf} (or \code{-Inf})
+when the expectation diverges in one direction, and \code{NA} when it is
+undefined (it diverges in both directions, or \eqn{g(X)} is undefined
+with a probability of more than 1e-12). For example, the inverse of a Box-Cox
+transformation with \eqn{\lambda < 0}{lambda < 0} is undefined beyond
+\eqn{-1/\lambda}{-1/lambda}, so the mean of a back-transformed normal
+distribution is \code{NA} when it is wide enough to reach this limit. Divergence is identified from the growth of
+the integral over successive blocks of the tails. If the expectation
+can't be computed accurately, including when it can't be determined
+whether it diverges, \code{NA} is returned with a warning.
 
-\deqn{
-    \mathrm{Var}(Y) \approx [g'(\mu_X)]^2\sigma_X^2 + \frac{1}{2}[g''(\mu_X)\sigma_X^2]^2
-  }{
-    Var(Y) ~= [g'(mu_X)]^2 sigma_X^2 + (1/2) [g''(mu_X) sigma_X^2]^2
-  }
-
-where \eqn{g'} is the first derivative (Jacobian) computed numerically
-using \code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}.
+\strong{Variance}: Computed in the same way as the mean, as
+\eqn{\mathrm{Var}(Y) = E[(g(X) - E(Y))^2]}{Var(Y) = E[(g(X) - E(Y))^2]}.
 
 \strong{Probability density function (p.d.f)}: Using the change of variables
 formula:
@@ -157,5 +172,5 @@ generate(dist, 10) # rlnorm(10, 0, 0.5)
 
 }
 \seealso{
-\code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[numDeriv:hessian]{numDeriv::hessian()}}
+\code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[stats:integrate]{stats::integrate()}}
 }
