@@ -11,9 +11,11 @@ dist_sample(x, times = 5000)
 distributions, a vector (one distribution), a matrix with a row of draws
 for each distribution, or a list of vectors. For multivariate
 distributions, an n x m x k array (m draws of k variates for each of n
-distributions), or a list of m x k matrices. A \code{\link[posterior:rvar]{posterior::rvar()}} gives one
-distribution, with each of its elements as a variate. Data frames in a list
-are used as matrices, with a column for each variate.
+distributions), or a list of m x k matrices or data frames. The variates can
+have several dimensions, such as the steps of a sequence and the variables
+measured at each step, given as an n x m x k1 x k2 array or a list of
+m x k1 x k2 arrays. A \code{\link[posterior:rvar]{posterior::rvar()}} gives one distribution, with each
+of its elements as a variate.
 
 For distributions, \code{dist_sample()} draws a sample from each. The variates of
 multivariate distributions (such as the steps of a \code{\link[=dist_chain]{dist_chain()}}) are drawn
@@ -107,6 +109,10 @@ empirical sample.
 so \code{subvec::unfurl_longer()} gives a vector of dependent samples with one
 position per variate. Arithmetic and maths on these are computed draw by
 draw, as for \code{\link[posterior:rvar]{posterior::rvar()}}. See \link{class_variates}.
+
+\strong{Sequences}: The variates can be the steps of a sequence, where each draw
+is a path. This is different to the chains of an MCMC sampler, which are
+sequences of draws. Combine the draws of MCMC chains into one dimension.
 }
 \examples{
 # Univariate numeric samples
@@ -137,6 +143,16 @@ dist_sample(dist_gamma(2, 1:2), times = 500)
 # A joint sample from a data frame of draws
 draws <- data.frame(mu = rnorm(100, 5), sigma = rexp(100))
 subvec::unfurl_longer(dist_sample(list(draws)))
+
+# Paths of 5 steps for two variables, with dimensions for draws, steps and
+# variables
+paths <- array(
+  rnorm(100 * 5 * 2), c(100, 5, 2),
+  dimnames = list(NULL, step = 1:5, variable = c("x", "y"))
+)
+dist <- dist_sample(list(paths))
+subvec::unfurl_longer(dist, margin = "step")
+subvec::unfurl(dist)
 
 }
 \seealso{

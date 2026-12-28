@@ -157,6 +157,42 @@ test_that("chains of other families are simulated", {
   expect_error(exp(steps), "Use samples")
 })
 
+test_that("functions of a chain can use the step number", {
+  dist <- dist_chain(function(y, i) dist_normal(y, sqrt(i)), 1, steps = 3)
+  expect_equal(variance(dist)[1, ], c(1, 3, 6))
+  expect_equal(mean(dist_chain(function(y) dist_normal(y, 1), 0, function(s, y, i) y + i, steps = 4))[1, ], c(0, 1, 3, 6))
+  # Other arguments keep their defaults
+  expect_equal(variance(dist_chain(function(y, sd = 5) dist_normal(y, sd), 0, steps = 2))[1, ], c(25, 50))
+
+  # Seasonal states can be updated in place
+  s <- c(-10, 0, 12)
+  dist <- dist_chain(
+    function(x, i) dist_normal(x$l + x$s[, (i - 1) %% 3 + 1], 0.05 * abs(x$l)),
+    list(l = 100, s = s),
+    function(x, y, i) {
+      k <- (i - 1) %% 3 + 1
+      e <- y - x$l - x$s[, k]
+      x$l <- x$l + 0.4 * e
+      x$s[, k] <- x$s[, k] + 0.2 * e
+      x
+    }, steps = 8
+  )
+  shifted <- dist_chain(
+    function(x) dist_normal(x$l + x$s[, 1], 0.05 * abs(x$l)),
+    list(l = 100, s = s),
+    function(x, y) {
+      e <- y - x$l - x$s[, 1]
+      list(l = x$l + 0.4 * e, s = cbind(x$s[, -1], x$s[, 1] + 0.2 * e))
+    }, steps = 8
+  )
+  expect_equal(format(dist), "chain[8]")
+  set.seed(1)
+  a <- generate(dist, 5)
+  set.seed(1)
+  expect_equal(a, generate(shifted, 5))
+  expect_equal(density(dist, a[[1]]), density(shifted, a[[1]]))
+})
+
 test_that("steps can be samples, such as bootstrapped residuals", {
   set.seed(1)
   e <- c(-3, 0, 1, 2)
@@ -231,4 +267,32 @@ test_that("dist_sample() draws from distributions", {
   draws <- data.frame(a = 1:3, b = c(2, 5, 1))
   expect_equal(dist_sample(list(draws)), dist_sample(list(as.matrix(draws))))
   expect_equal(variates(dist_sample(list(draws))), c("a", "b"))
+})
+
+test_that("samples can have several dimensions of variates", {
+  set.seed(1)
+  x <- array(rnorm(20 * 3 * 2), c(20, 3, 2), dimnames = list(NULL, step = NULL, variable = c("a", "b")))
+  dist <- dist_sample(list(x))
+  expect_equal(variates(dist), list(step = c("1", "2", "3"), variable = c("a", "b")))
+  expect_equal(mean(dist)[1, ], as.vector(apply(x, 2:3, mean)), ignore_attr = TRUE)
+  expect_length(unfurl_longer(dist, margin = "step"), 3)
+  expect_length(unfurl_longer(dist, margin = "variable"), 2)
+  wide <- unfurl(dist)
+  expect_equal(mean(wide$b[3] - wide$a[1]), mean(x[, 3, 2] - x[, 1, 1]))
+
+  # An array with a row for each distribution, and samples of different sizes
+  y <- array(rnorm(2 * 20 * 3 * 2), c(2, 20, 3, 2))
+  dist <- dist_sample(y)
+  expect_length(dist, 2)
+  expect_equal(dist, dist_sample(list(y[1, , , ], y[2, , , ])))
+  expect_equal(mean(dist)[2, ], as.vector(apply(y[2, , , ], 2:3, mean)), ignore_attr = TRUE)
+  expect_equal(format(dist_sample(list(y[1, , , ], y[1, 1:5, , ]))), c("sample[20]", "sample[5]"))
+  expect_equal(is.na(dist_sample(list(y[1, , , ], NA))), c(FALSE, TRUE))
+  # One step is still a dimension
+  expect_equal(lengths(variates(dist_sample(list(array(y[1, , 1, ], c(20, 1, 2)))))), 1:2)
+  expect_error(dist_sample(list(y[1, , , ], y[1, , 1:2, ])), "same variates")
+  expect_error(dist_sample(list(y[1, , , ], y[1, , , 1])), "same variates")
+  # Classed matrices are used as matrices
+  m <- structure(matrix(1:6, 3), class = c("draws_matrix", "matrix"))
+  expect_equal(dist_sample(list(m)), dist_sample(list(matrix(1:6, 3))))
 })

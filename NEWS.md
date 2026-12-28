@@ -47,7 +47,8 @@
   each of its elements as a variate (#27).
 * `dist_sample()` accepts distributions, and draws a sample from each with
   `dist_sample(dist, times)`. Multivariate distributions are sampled jointly. It
-  also accepts data frames of draws in a list, with a column for each variate.
+  also accepts data frames of draws in a list, with a column for each variate, and
+  arrays with several dimensions of variates, such as steps and variables.
 * Added `dist_chain()`, for sequences where the distribution of each step depends
   on the steps before it, such as random walks, Markov chains, and the forecasts
   of ARIMA and ETS models. It is described by functions for the distribution of

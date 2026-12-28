@@ -8,7 +8,8 @@ dist_chain(dist, init, update = NULL, steps)
 }
 \arguments{
 \item{dist}{A function of the state, which gives the (univariate) distribution
-of the next step.}
+of the next step. Functions with an argument named \code{i} are also given the
+number of the step, such as \verb{function(state, i)}.}
 
 \item{init}{The initial state of each chain. For states of a single number, a
 vector with a number for each chain. For states with several parts, a named
@@ -17,7 +18,9 @@ names has the state of each chain, such as \code{list(c(1, 2))} for one chain
 with a state of two numbers.}
 
 \item{update}{A function of the state and the value of the step (\code{y}), which
-gives the next state. By default the next state is the value of the step.}
+gives the next state. By default the next state is the value of the step. It
+is also given the number of the step (which has the value \code{y}) if it has an
+argument named \code{i}.}
 
 \item{steps}{The number of steps in each chain. A chain of one step is the
 distribution given by \code{dist}.}
@@ -49,6 +52,9 @@ by giving it as \code{matrix(x, 1)}.
 
 Parameters can be part of the state, which allows them to differ between
 chains. Change only the other parts of the state in \code{update} to keep them.
+
+The step number \code{i} is a single number from 1 to \code{steps}, which is the same for
+all paths.
 
 In the following, let \eqn{Y_1, \ldots, Y_h} be the steps of the chain, and
 \eqn{f(y \mid x)} be the density of \code{dist} given the state \eqn{x}.
@@ -91,6 +97,9 @@ steps <- subvec::unfurl_longer(dist)
 hilo(steps, 80)
 generate(steps, 3)
 steps[4] - steps[3]
+
+# A random walk with steps that become more variable
+variance(dist_chain(function(y, i) dist_normal(y, i), init = 10, steps = 4))
 
 # Simple exponential smoothing for two series, with their own parameters
 dist_chain(

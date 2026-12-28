@@ -137,7 +137,7 @@ test_that("dist_sample() takes a vector, matrix, array or list", {
   expect_identical(is.na(dist_sample(list(1:3, NA))), c(FALSE, TRUE))
   expect_error(dist_sample(list(1:3, NULL)), "NULL")
   expect_error(dist_sample(list(factor("a"))), "logical, integer")
-  expect_error(dist_sample(array(1, c(1, 1, 1, 1))), "4 dimensions")
+  expect_equal(mean(dist_sample(array(1:4, c(1, 1, 2, 2))))[1, ], 1:4, ignore_attr = TRUE)
 })
 
 test_that("arithmetic on dist_sample() keeps the shape of the samples", {

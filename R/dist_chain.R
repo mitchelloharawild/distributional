@@ -14,14 +14,17 @@
 #' (see [class_variates]).
 #'
 #' @param dist A function of the state, which gives the (univariate) distribution
-#'   of the next step.
+#'   of the next step. Functions with an argument named `i` are also given the
+#'   number of the step, such as `function(state, i)`.
 #' @param init The initial state of each chain. For states of a single number, a
 #'   vector with a number for each chain. For states with several parts, a named
 #'   list (one chain), or a data frame with a row for each chain. A list without
 #'   names has the state of each chain, such as `list(c(1, 2))` for one chain
 #'   with a state of two numbers.
 #' @param update A function of the state and the value of the step (`y`), which
-#'   gives the next state. By default the next state is the value of the step.
+#'   gives the next state. By default the next state is the value of the step. It
+#'   is also given the number of the step (which has the value `y`) if it has an
+#'   argument named `i`.
 #' @param steps The number of steps in each chain. A chain of one step is the
 #'   distribution given by `dist`.
 #'
@@ -39,6 +42,9 @@
 #'
 #'   Parameters can be part of the state, which allows them to differ between
 #'   chains. Change only the other parts of the state in `update` to keep them.
+#'
+#'   The step number `i` is a single number from 1 to `steps`, which is the same for
+#'   all paths.
 #'
 #'   In the following, let \eqn{Y_1, \ldots, Y_h} be the steps of the chain, and
 #'   \eqn{f(y \mid x)} be the density of `dist` given the state \eqn{x}.
@@ -84,6 +90,9 @@
 #' hilo(steps, 80)
 #' generate(steps, 3)
 #' steps[4] - steps[3]
+#'
+#' # A random walk with steps that become more variable
+#' variance(dist_chain(function(y, i) dist_normal(y, i), init = 10, steps = 4))
 #'
 #' # Simple exponential smoothing for two series, with their own parameters
 #' dist_chain(
@@ -214,16 +223,16 @@ chain_states <- function(x, i) {
   stats::setNames(parts, names(states[[1L]]))
 }
 
-# Evaluate a call of a function given by the user, describing any errors
-chain_call <- function(expr, arg) {
-  rlang::try_fetch(expr, error = function(cnd) {
+# Call a function given by the user for step `i`, describing any errors
+chain_call <- function(arg, f, i, ...) {
+  rlang::try_fetch(if ("i" %in% names(formals(f))) f(..., i = i) else f(...), error = function(cnd) {
     abort(sprintf("Can't compute the `%s` function of a chain.", arg), class = "chain_error", parent = cnd, call = NULL)
   })
 }
 
-# The distribution of the next step for each of `n` paths
-chain_step <- function(dist, state, n) {
-  d <- chain_call(dist(state), "dist")
+# The distribution of step `i` for each of `n` paths
+chain_step <- function(dist, state, n, i) {
+  d <- chain_call("dist", dist, i, state)
   if (!is_distribution(d)) {
     abort(sprintf("The `dist` function of a chain must give a distribution, not <%s>.", class(d)[1L]), call = NULL)
   }
@@ -239,7 +248,7 @@ chain_step <- function(dist, state, n) {
 # The distribution of the first step for each of the chains `i`, which share
 # their functions
 chain_first <- function(x, i) {
-  chain_step(x[["dist"]][[i[1L]]], chain_states(x, i), length(i))
+  chain_step(x[["dist"]][[i[1L]]], chain_states(x, i), length(i), 1L)
 }
 
 # Step through paths of the chains `i` (one path for each), which share their
@@ -251,8 +260,8 @@ chain_paths <- function(x, i, value) {
   state <- chain_states(x, i)
   y <- matrix(0, length(i), h)
   for (t in seq_len(h)) {
-    y[, t] <- value(chain_step(dist, state, length(i)), t)
-    if (t < h) state <- chain_call(update(state, rep_len(y[, t], max(length(i), 2L))), "update")
+    y[, t] <- value(chain_step(dist, state, length(i), t), t)
+    if (t < h) state <- chain_call("update", update, t, state, rep_len(y[, t], max(length(i), 2L)))
   }
   y
 }
