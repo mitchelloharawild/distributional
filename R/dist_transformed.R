@@ -33,8 +33,10 @@
 #'   that is monotonic where \eqn{X} has mass but not in its far tails (for
 #'   example \eqn{g(x) = x^2} applied to a Normal whose mass is positive) is
 #'   therefore treated as monotonic. When \eqn{g} is *not* monotonic over the
-#'   region of mass, `cdf()` and `quantile()` are not well-defined from the
-#'   single stored `inverse` and return `NA` with a warning.
+#'   region of mass, `density()`, `cdf()` and `quantile()` are not well-defined
+#'   from the single stored `inverse` and return `NA` with a warning. The
+#'   `mean()`, `variance()` and `generate()` methods don't use the inverse, so
+#'   also support non-monotonic transformations.
 #'
 #'   The exception is a non-monotonic transformation of a distribution on the
 #'   integers (such as `(dist_poisson(3) - 3)^2`). Its `cdf()`, `density()`
@@ -255,7 +257,9 @@ transformed_support <- function(dist, tf, inv, base_sup = support(dist)) {
   dir <- transformed_dir(tf, dist, p)
   for (i in vec_seq_along(dist)) {
     lim_i <- suppressWarnings(tf(lim[[i]]))
-    if (all(!is.na(lim_i)) && dir[i] != 0L) {
+    # The limits are also wrong if they contradict the direction where there is
+    # mass, such as both being Inf for `dist_normal(10, 1)^2`
+    if (all(!is.na(lim_i)) && dir[i] != 0L && lim_ordered(lim[[i]], lim_i, dir[i])) {
       # A decreasing transform swaps the limits, and with them their closedness.
       if (is.unsorted(lim_i)) {
         lim_i <- rev(lim_i)
@@ -276,6 +280,12 @@ transformed_support <- function(dist, tf, inv, base_sup = support(dist)) {
     ), list(tf = tf))
   }
   new_support_region(proto, lim, closed)
+}
+
+# Whether the image `to` of the limits `from` is in the order given by the
+# direction `dir` of the transformation
+lim_ordered <- function(from, to, dir) {
+  from[1L] == from[2L] || (if (dir == 1L) to[1L] < to[2L] else to[1L] > to[2L])
 }
 
 # The prototype of the support of a transformed distribution on the integers
@@ -427,7 +437,17 @@ density.dist_transformed <- function(x, at, ...){
       d[discrete] <- transformed_mass(sub(dist, discrete), tf, inv, sub(at, discrete), ...)
     }
     if (!all(discrete)) {
-      cont <- !discrete
+      # The stored inverse only gives one of the points mapped to `at` by a
+      # non-monotonic transformation, so its density is unknown
+      nonmono <- !discrete
+      nonmono[nonmono] <- transformed_dir(tf, sub(dist, nonmono)) == 0L
+      if (any(nonmono)) {
+        warn_nonmonotonic("the density")
+        d[nonmono] <- NA_real_
+      }
+      cont <- !discrete & !nonmono
+    }
+    if (!all(discrete) && any(cont)) {
       at_c <- sub(at, cont)
       inv_f <- function(v) suppressWarnings(inv(v))
       jacobian <- vapply(at_c, numDeriv::jacobian, numeric(1L), func = inv_f)
@@ -467,10 +487,7 @@ transformed_inner <- function(.f, dist, tf, a, name, ..., tail = "lower", decrea
   i <- which(dir == 0L)
   if (length(i) && !is.null(nonmonotonic)) out[i] <- nonmonotonic(i)
   if (anyNA(out[i])) {
-    warning(sprintf(
-      "Cannot compute %s of a non-monotonic transformation over the distribution's region of mass, returning `NA`.",
-      name
-    ))
+    warn_nonmonotonic(name)
   }
   for (d in c(1L, -1L)) {
     i <- which(dir == d)
@@ -489,6 +506,13 @@ transformed_inner <- function(.f, dist, tf, a, name, ..., tail = "lower", decrea
     }
   }
   out
+}
+
+warn_nonmonotonic <- function(name) {
+  warning(sprintf(
+    "Cannot compute %s of a non-monotonic transformation over the distribution's region of mass, returning `NA`.",
+    name
+  ), call. = FALSE)
 }
 
 # For a decreasing transformation `g`, the swapped tail gives P(g(X) <= q) as

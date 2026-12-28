@@ -42,8 +42,10 @@ rather than at the (frequently infinite) support limits. A transformation
 that is monotonic where \eqn{X} has mass but not in its far tails (for
 example \eqn{g(x) = x^2} applied to a Normal whose mass is positive) is
 therefore treated as monotonic. When \eqn{g} is \emph{not} monotonic over the
-region of mass, \code{cdf()} and \code{quantile()} are not well-defined from the
-single stored \code{inverse} and return \code{NA} with a warning.
+region of mass, \code{density()}, \code{cdf()} and \code{quantile()} are not well-defined
+from the single stored \code{inverse} and return \code{NA} with a warning. The
+\code{mean()}, \code{variance()} and \code{generate()} methods don't use the inverse, so
+also support non-monotonic transformations.
 
 The exception is a non-monotonic transformation of a distribution on the
 integers (such as \code{(dist_poisson(3) - 3)^2}). Its \code{cdf()}, \code{density()}

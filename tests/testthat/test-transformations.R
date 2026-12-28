@@ -840,3 +840,35 @@ test_that("mean() of vectors of transformed discrete distributions", {
   )
   expect_equal(m, c(NA, 12 / (1 - exp(-12)), 40))
 })
+
+test_that("density() of non-monotonic transformations is NA with a warning", {
+  expect_warning(d <- density(dist_normal()^2, c(1, 2)), "density of a non-monotonic")
+  expect_equal(d, list(c(NA_real_, NA_real_)))
+  # Even without an inverse
+  expect_warning(d <- density(abs(dist_normal()), 1), "non-monotonic")
+  expect_equal(d, NA_real_)
+  expect_warning(d <- log_density(dist_normal()^2, 1), "non-monotonic")
+  expect_equal(d, NA_real_)
+  # Alongside distributions for which it is monotonic, with one warning
+  x <- dist_normal(c(0, 10, 0), 1)^2
+  w <- testthat::capture_warnings(d <- density(x, 81))
+  expect_length(w, 1L)
+  expect_equal(d, c(NA, dnorm(9, 10) / 18, NA), tolerance = 1e-6)
+  # Discrete distributions sum over the points instead
+  expect_no_warning(d <- density((dist_poisson(3) - 3)^2, 1))
+  expect_equal(d, dpois(2, 3) + dpois(4, 3))
+})
+
+test_that("limits of the support which contradict the transformation are unknown", {
+  x <- dist_normal(10, 1)^2
+  expect_equal(field(support(x), "lim")[[1]], c(NA_real_, NA_real_))
+  expect_equal(cdf(x, 81), pnorm(9, 10))
+  expect_equal(density(x, 81), dnorm(9, 10) / 18, tolerance = 1e-6)
+  # Both limits are 0
+  x <- dist_transformed(dist_normal(10, 1), function(x) 1 / x, function(x) 1 / x)
+  expect_equal(cdf(x, 0.1), 0.5)
+  expect_equal(density(x, 0.1), dnorm(0) * 100, tolerance = 1e-6)
+  # Limits which are in order are kept
+  expect_equal(field(support(dist_uniform(1, 2)^2), "lim")[[1]], c(1, 4))
+  expect_equal(field(support(-dist_uniform(1, 2)), "lim")[[1]], c(-2, -1))
+})

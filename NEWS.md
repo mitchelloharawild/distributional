@@ -175,6 +175,13 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `density()` and `cdf()` of transformations which are only monotonic where the
+  distribution has mass, such as `dist_normal(10, 1)^2`, are no longer 0. Both
+  limits of its support were `Inf`, and are now unknown.
+* `density()` of non-monotonic transformations of continuous distributions, such
+  as `dist_normal()^2`, is now `NA` with a warning, as for `cdf()` and
+  `quantile()`. It only included one of the points with the same transformed
+  value, so was too small.
 * `cdf()` and equicoordinate `quantile()` of `dist_multivariate_t()` with a
   non-zero `mu` are now those of the distribution given by `density()` and
   `generate()`, rather than of a noncentral t distribution.
