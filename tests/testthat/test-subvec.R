@@ -1,8 +1,3 @@
-library(subvec, include.only = c(
-  "unfurl_longer", "unfurl_wider", "unfurl", "furl", "furl_narrower", "furl_shorter",
-  "sv_dim", "sv_margin", "subvalues"
-))
-
 sigma2 <- matrix(c(1, 0.5, 0.5, 4), 2)
 mvn2 <- dist_multivariate_normal(list(c(1, 2)), list(sigma2))
 mvn3 <- dist_multivariate_normal(list(c(3, 4, 5)), list(diag(c(1, 4, 9))))

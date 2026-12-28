@@ -1,8 +1,3 @@
-library(subvec, include.only = c(
-  "unfurl_longer", "unfurl_wider", "unfurl", "furl", "furl_narrower", "furl_shorter",
-  "sv_dim", "sv_margin", "subvalues"
-))
-
 vars <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
 sigma6 <- diag(6) + 0.5
 joint6 <- function() {

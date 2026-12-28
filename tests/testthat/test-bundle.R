@@ -1,5 +1,3 @@
-library(subvec, include.only = c("unfurl_longer", "furl", "subvalues"))
-
 sigma2 <- matrix(c(1, 0.5, 0.5, 4), 2)
 mvn2 <- dist_multivariate_normal(list(c(1, 2)), list(sigma2))
 b <- bundle(dist_normal(0, 1), mvn2, dist_gamma(2, 1))
