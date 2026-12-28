@@ -2,6 +2,9 @@
 
 ## Improvements
 
+* `mean()` and `variance()` now use point masses instead of a grid of quantiles
+  when the integer support can be enumerated, improving accuracy for truncated
+  discrete distributions (@mvanhorn, #175).
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
   `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
   `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
