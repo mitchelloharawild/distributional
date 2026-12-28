@@ -41,7 +41,8 @@
 #'   **Non-monotonic transformations**: When \eqn{g} isn't monotonic, such as for
 #'   `dist_normal()^2` or `abs(dist_normal())`, or there is no `inverse`,
 #'   \eqn{X} is split into pieces on which it is monotonic. These are found
-#'   numerically from \eqn{g} alone. The c.d.f. is then
+#'   numerically from \eqn{g} alone, with one search over the range of all
+#'   distributions that share the transformation. The c.d.f. is then
 #'   \deqn{
 #'     F_Y(y) = P(g(X) \le y) = \sum_i P(a_i < X \le b_i)
 #'   }{

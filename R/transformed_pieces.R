@@ -810,51 +810,84 @@ pieces_limit <- function(g, lim) {
 # The limits of g(X), and whether they are included (`closed`). These are `NA` if
 # they are unknown, as g is undefined at a limit of X and is still moving there.
 pieces_range <- function(pieces) {
+  if (!any(pieces$ok)) {
+    unknown <- rep(NA_real_, pieces$n)
+    return(list(lower = unknown, upper = unknown, closed = rep(list(c(FALSE, FALSE)), pieces$n)))
+  }
   sup <- support(pieces$dist)
+  lims <- lapply(field(sup, "lim"), function(l) if (length(l) == 2L) as.double(l) else c(NA_real_, NA_real_))
+  key <- vec_group_id(vctrs::new_data_frame(list(
+    a = vapply(lims, `[`, numeric(1L), 1L), b = vapply(lims, `[`, numeric(1L), 2L)
+  )))
+  closed <- field(sup, "closed")
   # The nodes in the range of each distribution
-  nodes <- rbind(
-    findInterval(pieces$lo, pieces$x, left.open = TRUE), findInterval(pieces$hi, pieces$x)
-  )
-  nodes[, !pieces$ok] <- 0L
-  ends <- lapply(c(-1, 1), function(s) {
-    out <- vapply(seq_len(pieces$n), function(i) {
-      j <- seq_len(nodes[2L, i] - nodes[1L, i]) + nodes[1L, i]
-      j <- j[!is.na(pieces$y[j])]
-      if (!length(j)) return(c(NA_real_, 0))
-      x <- pieces$x[j]
-      y <- s * pieces$y[j]
-      lim <- as.double(field(sup, "lim")[[i]])
-      y_lim <- s * pieces_limit(pieces$g, lim)
-      largest <- max(y, y_lim, na.rm = TRUE)
+  first <- findInterval(pieces$lo, pieces$x, left.open = TRUE) + 1L
+  last <- findInterval(pieces$hi, pieces$x)
 
-      # Is it reached inside of the support?
-      inside <- x > max(lim[1L], -Inf, na.rm = TRUE) & x < min(lim[2L], Inf, na.rm = TRUE)
-      at <- x[inside & y == largest]
-      if (length(at) && abs(largest) > 1e6 * abs(stats::median(y))) {
+  # An infinite support can have turning points that no distribution is near to
+  further <- if (any(is.infinite(unlist(lims)))) search_further(pieces)
+
+  near_ends <- range(pieces$x, 0) + c(-1, 1) * 2^20 * diff(range(pieces$x))
+  value <- matrix(NA_real_, pieces$n, 2L)
+  reached <- matrix(FALSE, pieces$n, 2L)
+  for (k in unique(key[pieces$ok])) {
+    i <- which(key == k & pieces$ok)
+    lim <- lims[[i[1L]]]
+    all_y <- pieces_limit(pieces$g, lim)
+    nodes <- if (any(is.infinite(lim))) further else pieces
+    inside <- which(nodes$x > max(lim[1L], -Inf, na.rm = TRUE) &
+      nodes$x < min(lim[2L], Inf, na.rm = TRUE) & !is.na(nodes$y))
+    x <- nodes$x[inside]
+    for (end in 1:2) {
+      s <- c(-1, 1)[end]
+      y <- s * nodes$y[inside]
+      y_lim <- s * all_y
+      if (!length(y)) next
+      largest <- max(y, y_lim, na.rm = TRUE)
+      at <- x[y == largest]
+      if (length(at) && is.finite(largest) && abs(largest) > 1e6 * abs(stats::median(y))) {
         # At a pole, g is much smaller at points which are very close
-        near <- pieces$g(at[1L] + c(-1, 1) * 1e6 * pieces$narrow[i])
+        near <- pieces$g(at[1L] + c(-1, 1) * 1e6 * min(pieces$narrow[i]))
         if (all(abs(near) < abs(largest) / 2, na.rm = TRUE)) largest <- Inf
       }
-      # In the far tails, g could underflow to its limit, or not have reached the
-      # largest value yet
-      body <- x >= pieces$body[1L, i] & x <= pieces$body[2L, i]
-      if (is.finite(largest) && !any(inside & body & y == largest)) {
-        if (anyNA(y_lim)) return(c(NA_real_, 0))
-        if (largest <= max(y_lim)) {
-          at <- numeric()
-        } else if (length(at) == 1L && at %in% x[c(1L, length(x))]) {
-          return(c(NA_real_, 0))
-        }
+      value[i, end] <- s * largest
+      if (is.infinite(largest)) next
+
+      # If g isn't defined at the limits, it could keep increasing towards them. It
+      # doesn't if searching much further has no larger value (such as for `sin()`).
+      almost <- largest - 8 * .Machine$double.eps * abs(largest)
+      if (anyNA(y_lim) && !any(y[x >= near_ends[1L] & x <= near_ends[2L]] >= almost)) {
+        value[i, end] <- NA_real_
+        next
       }
-      closed <- length(at) || any(field(sup, "closed")[[i]] & y_lim == largest, na.rm = TRUE)
-      c(s * largest, closed && is.finite(largest))
-    }, numeric(2L))
-    list(value = out[1L, ], closed = out[2L, ] == 1)
-  })
+      in_tail <- length(at) > 0L && !any(largest <= y_lim, na.rm = TRUE)
+      at_end <- in_tail && length(at) == 1L && at %in% range(x)
+      # In the far tails, g could underflow to its limit
+      for (r in i) {
+        j <- seq_len(max(last[r] - first[r] + 1L, 0L)) + first[r] - 1L
+        j <- j[pieces$x[j] >= pieces$body[1L, r] & pieces$x[j] <= pieces$body[2L, r]]
+        j <- j[pieces$x[j] > lim[1L] & pieces$x[j] < lim[2L]]
+        in_body <- any(s * pieces$y[j] >= almost, na.rm = TRUE)
+        if (!in_body && at_end) value[r, end] <- NA_real_
+        reached[r, end] <- in_body || in_tail || any(closed[[r]] & y_lim == largest, na.rm = TRUE)
+      }
+    }
+  }
+  value[is.na(value[, 1L]) | is.na(value[, 2L]), ] <- NA_real_
   list(
-    lower = ends[[1L]]$value, upper = ends[[2L]]$value,
-    closed = Map(c, ends[[1L]]$closed, ends[[2L]]$closed)
+    lower = value[, 1L], upper = value[, 2L], closed = Map(c, reached[, 1L], reached[, 2L])
   )
+}
+
+# The nodes of `pieces`, and those from searching further towards infinity at
+# increasing distances
+search_further <- function(pieces) {
+  ends <- range(pieces$x)
+  steps <- (ends[2L] - ends[1L]) * 2^seq(-4, 40, by = 0.5)
+  x <- c(ends[1L] - steps, pieces$x, ends[2L] + steps)
+  x <- sort(unique(x[is.finite(x)]))
+  all_far <- function(a, b) rep(TRUE, length(a))
+  find_pieces(pieces$g, x, rep(1L, length(x)), min(pieces$narrow, na.rm = TRUE), all_far)
 }
 
 # ------------------------------------------------------------------------------

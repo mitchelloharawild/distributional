@@ -50,7 +50,8 @@ most the probability of the tail in which it changes direction, which is up to
 \strong{Non-monotonic transformations}: When \eqn{g} isn't monotonic, such as for
 \code{dist_normal()^2} or \code{abs(dist_normal())}, or there is no \code{inverse},
 \eqn{X} is split into pieces on which it is monotonic. These are found
-numerically from \eqn{g} alone. The c.d.f. is then
+numerically from \eqn{g} alone, with one search over the range of all
+distributions that share the transformation. The c.d.f. is then
 \deqn{
     F_Y(y) = P(g(X) \le y) = \sum_i P(a_i < X \le b_i)
   }{

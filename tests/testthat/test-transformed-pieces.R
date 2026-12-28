@@ -322,6 +322,10 @@ test_that("density() and support() at the ends of the range", {
   # The turning point or pole is in the far tails
   expect_equal(limits(dist_normal(20, 1)^2), c(0, Inf))
   expect_equal(limits(transformed(dist_normal(3, 0.2), function(x) 1 / x)), c(-Inf, Inf))
-  # or is too far to be found
-  expect_equal(limits(transformed(dist_normal(100, 1), function(x) x^2)), c(NA_real_, NA_real_))
+  # or further away
+  x <- dist_normal(c(100, 1e4, -300), c(1, 0.1, 2))
+  expect_equal(field(support(x^2), "lim"), rep(list(c(0, Inf)), 3))
+  expect_equal(field(support(transformed(x, function(x) 1 / x)), "lim"), rep(list(c(-Inf, Inf)), 3))
+  expect_equal(field(support(sin(x)), "lim"), rep(list(c(-1, 1)), 3))
+  expect_equal(limits(dist_gamma(1e4, 1)^2), c(0, Inf))
 })
