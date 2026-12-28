@@ -301,7 +301,11 @@ direction_probs_far <- local({
 # Direction of the transformation `f` for each of the distributions in `dist`:
 # 1L = increasing, -1L = decreasing, 0L = non-monotonic or undefined at some of the
 # quantiles at `p`. This is checked once for each distinct distribution.
-transformed_dir <- function(f, dist, p = direction_probs) {
+#
+# If the inverse `inv` is given, the direction is also 0L where it isn't the inverse
+# for these distributions. For example, `sqrt()` is only the inverse of `x^2` for
+# positive values, and so not for `dist_normal(-10, 1)^2`.
+transformed_dir <- function(f, dist, p = direction_probs, inv = NULL) {
   n <- vec_size(dist)
   # Shortcut for identity function (used widely in ggdist)
   if(!is.primitive(f) && identical(body(f), as.name(names(formals(f))))) {
@@ -325,7 +329,23 @@ transformed_dir <- function(f, dist, p = direction_probs) {
   }
   todo <- which(is.na(dir))
   dir[todo] <- vapply(q[todo], function(qi) monotonic_dir_q(f, qi), integer(1L))
+  if (!is.null(inv) && all(lengths(q) == length(p)) && !is.matrix(q[[1L]])) {
+    dir[!is_inverse(f, inv, matrix(as.double(unlist(q)), nrow = length(p)), p)] <- 0L
+  }
   dir[id]
+}
+
+# Whether `inv` gives the values back at the median or near the quartiles, from the
+# quantiles `q` (in columns) at `p`. This is only to notice the inverse for another
+# part of `f`, so allows for `inv` to be approximate. Values where `inv` is
+# undefined are left for the methods, which don't use them.
+is_inverse <- function(f, inv, q, p) {
+  k <- vapply(c(0.25, 0.5, 0.75), function(at) which.min(abs(p - at)), integer(1L))
+  x <- q[k, , drop = FALSE]
+  y <- tryCatch(suppressWarnings(inv(f(as.vector(x)))), error = function(e) NULL)
+  if (length(y) != length(x)) return(rep(TRUE, ncol(q)))
+  allowed <- rep((x[3L, ] - x[1L, ]) / 2, each = 3L) + 1e-6 * abs(x)
+  colSums(abs(as.double(y) - x) > allowed) %in% c(0:2, NA)
 }
 
 # The support of the distributions `dist` transformed by `tf`, from the
@@ -477,7 +497,7 @@ transformed_preimage <- function(tf, inv, at) {
 # flat section. These (and those without an inverse) don't use the preimage.
 transformed_mass <- function(dist, tf, inv, at, ...) {
   at <- vec_recycle(at, vec_size(dist))
-  dir <- transformed_dir(tf, dist)
+  dir <- transformed_dir(tf, dist, inv = inv)
   y <- transformed_preimage(tf, inv, at)
   if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass", dir = dir))
   out <- dist_paired(point_mass, dist, at = y, ...)
@@ -531,7 +551,7 @@ density.dist_transformed <- function(x, at, ...){
     if (any(discrete)) {
       d[discrete] <- transformed_mass(sub(dist, discrete), tf, inv, sub(at, discrete), ...)
     }
-    dir <- transformed_dir(tf, dist)
+    dir <- transformed_dir(tf, dist, inv = inv)
     cont <- !discrete & dir != 0L & !is.null(inv)
     if (any(cont)) {
       at_c <- sub(at, cont)
@@ -632,7 +652,7 @@ cdf.dist_transformed <- function(x, q, ..., tail = "lower"){
   transformed_by_group(x, function(dist, tf, inv, idx) {
     q <- transformed_arg(q, idx, n)
     q <- vec_recycle(q, vec_size(dist))
-    dir <- transformed_dir(tf, dist)
+    dir <- transformed_dir(tf, dist, inv = inv)
     # The support of a multivariate distribution has a limit for each variate
     if (any(slot_dims(dist) > 1L)) {
       check_inverse(inv, "cdf")

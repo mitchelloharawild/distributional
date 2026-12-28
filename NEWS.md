@@ -340,6 +340,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   (@chenyangsu, #168).
 * `cdf()`, `density()` and `support()` of `dist_transformed(dist_missing(), ...)`
   no longer give an error.
+* `cdf()` and `density()` of transformations with an inverse for different values
+  than those of the distribution, such as `dist_normal(-10, 1)^2` (as `sqrt()` is
+  positive) and `sin(dist_normal(3, 0.1))`, are no longer 0 or 1. The inverse
+  isn't used for these.
 
 ## Other changes
 

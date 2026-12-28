@@ -900,3 +900,21 @@ test_that("transformations of missing distributions", {
     expect_equal(field(support(x), "lim"), list(c(NA_real_, NA_real_), c(NA_real_, NA_real_), c(0, Inf)))
   })
 })
+
+test_that("inverses which are for another part of the transformation", {
+  # sqrt() is positive
+  x <- dist_normal(-10, 1)^2
+  expect_equal(cdf(x, 81), pnorm(-9, -10, lower.tail = FALSE))
+  expect_equal(cdf(x, 81, tail = "upper"), pnorm(-9, -10))
+  expect_equal(density(x, 81), dnorm(-9, -10) / 18, tolerance = 1e-6)
+  expect_equal(quantile(x, 0.3), qnorm(0.7, -10)^2)
+  expect_equal(cdf(dist_normal(c(-10, 10), 1)^2, 81), pnorm(c(-1, -1)))
+  # asin() and atan() are the nearest to 0
+  x <- dist_normal(3, 0.1)
+  expect_equal(cdf(sin(x), 0.1), pnorm(pi - asin(0.1), 3, 0.1, lower.tail = FALSE))
+  expect_equal(cdf(tan(x), -0.1), pnorm(pi - atan(0.1), 3, 0.1))
+  # On the integers
+  x <- (dist_poisson(2) - 30)^2
+  expect_equal(cdf(x, 28^2), ppois(1, 2, lower.tail = FALSE))
+  expect_equal(density(x, c(28, 29)^2)[[1]], dpois(2:1, 2))
+})
