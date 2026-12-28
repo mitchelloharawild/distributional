@@ -144,7 +144,7 @@ chain_steps <- function(h, call = rlang::caller_env()) {
 # A parameter with a vector for each distribution, as a list
 chain_param_list <- function(x, arg, call) {
   if (inherits(x, "ts")) x <- as.vector(x)
-  if (!vec_is_list(x)) x <- as_param_array(x, 1L, double(), arg = arg, call = call)
+  if (vec_is_list(x)) x[vapply(x, is.null, logical(1L))] <- list(numeric()) else x <- as_param_array(x, 1L, double(), arg = arg, call = call)
   if (is.matrix(x)) return(lapply(seq_len(nrow(x)), function(i) as.vector(x[i, ])))
   lapply(x, function(v) vec_cast(as.vector(v), double(), x_arg = arg, call = call))
 }

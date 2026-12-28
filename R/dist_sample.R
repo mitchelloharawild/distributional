@@ -142,12 +142,13 @@ sample_from_rvar <- function(x) {
   draws <- posterior::draws_of(x)
   d <- dim(draws)[-1L]
   vars <- dimnames(draws)[-1L]
+  dim_names <- names(vars)
   draws <- matrix(draws, nrow = nrow(draws))
   if (ncol(draws) == 1L) return(dist_sample(list(as.vector(draws))))
   out <- dist_sample(list(draws))
   if (sum(d > 1L) > 1L) {
     vars <- lapply(seq_along(d), function(k) vars[[k]] %||% as.character(seq_len(d[k])))
-    variates(out) <- stats::setNames(vars, names(dimnames(draws)))
+    variates(out) <- stats::setNames(vars, dim_names)
   } else if (!is.null(vars[[which.max(d)]])) {
     variates(out) <- vars[[which.max(d)]]
   }

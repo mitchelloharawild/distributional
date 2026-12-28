@@ -104,3 +104,73 @@ test_that("rvars are samples of their joint distribution", {
   a <- posterior::rvar(array(rnorm(60), c(10, 2, 3)), dimnames = list(g = c("a", "b"), NULL))
   expect_equal(unname(variates(dist_sample(a))), list(c("a", "b"), c("1", "2", "3")))
 })
+
+test_that("distributions at different positions of each operand are the same", {
+  v <- unfurl_longer(c(dist_arima(2, ar = 0.5), dist_arima(2, d = 1, mu = 10)))
+  expect_equal(sum(v[c(1, 3)] - v[c(3, 1)]), dist_normal(0, 0))
+  expect_equal(joint_cov(v[c(1, 3)] - v[c(3, 1)]), 2 * rbind(c(1, -1), c(-1, 1)))
+  v <- unfurl_longer(dist_multivariate_normal(rep(list(c(0, 0)), 3), list(diag(2), 2 * diag(2), 3 * diag(2))))
+  expect_equal(variance(sum(v[c(1, 3, 5)] - v[c(3, 5, 1)])), 0)
+})
+
+test_that("linear operations agree with matrix algebra", {
+  set.seed(1)
+  S <- list(crossprod(matrix(rnorm(9), 3)), 4 * outer(1:2, 1:2, pmin), matrix(2))
+  Sigma <- matrix(0, 6, 6)
+  Sigma[1:3, 1:3] <- S[[1]]
+  Sigma[4:5, 4:5] <- S[[2]]
+  Sigma[6, 6] <- S[[3]]
+  mu <- c(1, 2, 3, 0, 0, 5)
+  v <- unfurl_longer(c(
+    dist_multivariate_normal(list(1:3), S[1]), dist_arima(2, d = 1, sigma = 2), dist_normal(5, sqrt(2))
+  ))
+  for (k in 1:30) {
+    i <- sample(6, 5, replace = TRUE)
+    # Univariate distributions are independent between operands
+    j <- sample(5, 5, replace = TRUE)
+    a <- rnorm(5)
+    A <- a * diag(6)[i, ]
+    r <- sum(v[i] * a - v[j])
+    # `v * a` is a new distribution, so is independent of `v`
+    expect_equal(mean(r), sum(A %*% mu) - sum(mu[j]))
+    expect_equal(variance(r), sum(A %*% Sigma %*% t(A)) + sum(Sigma[j, j]))
+    W <- diag(6)[i, ] - diag(6)[j, ]
+    expect_equal(variance(sum(v[i] - v[j])), sum(W %*% Sigma %*% t(W)))
+  }
+})
+
+test_that("variate names are only kept for whole distributions", {
+  d <- dist_multivariate_normal(list(c(a = 1, b = 2), c(3, 4)), list(diag(2), diag(2)))
+  z <- unfurl_longer(d)
+  expect_equal(variates(furl(z * 1)), c("a", "b"))
+  expect_equal(unname(mean(furl(z[c(1, 4, 3, 2)] * 1))), rbind(1:2, 4:3))
+  expect_null(variates(furl(z[c(1, 4, 3, 2)] * 1)))
+  expect_null(variates(furl(z + dist_normal(0, 1))))
+})
+
+test_that("arithmetic of empty variates is empty", {
+  expect_length(walk[0] + walk[1], 0)
+  expect_length(walk[0] - walk[0], 0)
+  expect_length(walk[0] + dist_normal(1), 0)
+  expect_length(walk[0] > walk[1], 0)
+  expect_length(diff(walk[1]), 0)
+})
+
+test_that("missing distributions can be removed from sums", {
+  v <- unfurl_longer(c(dist_normal(1:2), dist_missing(1)))
+  expect_equal(sum(v, na.rm = TRUE), dist_normal(3, sqrt(2)))
+  expect_true(is.na(sum(v)))
+})
+
+test_that("constants and bundles of normal variates are supported", {
+  expect_equal(furl(walk + dist_degenerate(3)), furl(walk + 3))
+  expect_equal(sum(c(walk, 5)), sum(walk) + 5)
+  expect_equal(sum(unfurl_longer(marginals(furl(walk)))), dist_normal(10, sqrt(10)))
+})
+
+test_that("rvars keep the names of their dimensions", {
+  skip_if_not_installed("posterior")
+  x <- posterior::rvar(array(rnorm(60), c(10, 2, 3)), dimnames = list(g = c("a", "b"), t = c("x", "y", "z")))
+  expect_named(variates(dist_sample(x)), c("g", "t"))
+  expect_length(unfurl_longer(dist_sample(x), margin = "g"), 2)
+})

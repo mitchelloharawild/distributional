@@ -56,6 +56,7 @@ test_that("ARIMA distributions are vectorised", {
   expect_equal(is.na(dist_arima(2, ar = c(0.1, NA), y = NULL) |> c(dist_arima(2))), c(TRUE, FALSE))
   expect_equal(is.na(dist_arima(2, sigma = c(1, NA))), c(FALSE, TRUE))
 
+  expect_equal(dist_arima(3, ar = list(NULL, 0.5), y = 1)[1], dist_arima(3))
   # One step is a normal distribution
   expect_equal(dist_arima(1, ar = 0.5, y = 2), dist_normal(1, 1))
   expect_equal(dist_arima(1:2, d = 1, y = 2)[1], dist_normal(2, 1))

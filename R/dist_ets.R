@@ -122,7 +122,12 @@ dist_ets <- function(h, error = "A", trend = "N", season = "N",
     phi = dbl(phi, "phi"), sigma = dbl(sigma, "sigma"), l = dbl(l, "l"),
     b = dbl(b %||% NaN, "b"), s = chain_param_list(s %||% numeric(), "s", rlang::current_env())
   )
-  ets_check_type(args$error, c("A", "M"), "error")
+  missing <- is.na(args$error) | is.na(args$trend) | is.na(args$season)
+  args[c("error", "trend", "season")] <- lapply(args[c("error", "trend", "season")], function(x) {
+    x[missing] <- "N"
+    x
+  })
+  ets_check_type(args$error[!missing], c("A", "M"), "error")
   ets_check_type(args$trend, c("N", "A", "Ad", "M", "Md"), "trend")
   ets_check_type(args$season, c("N", "A", "M"), "season")
   if (any(args$sigma < 0, na.rm = TRUE)) abort("The `sigma` parameter of an ETS distribution must be non-negative.")
@@ -138,7 +143,7 @@ dist_ets <- function(h, error = "A", trend = "N", season = "N",
   args$s[!seasonal] <- list(0)
 
   n <- length(args$h)
-  missing <- vapply(seq_len(n), function(i) anyNA(unlist(lapply(args, `[[`, i))), logical(1L))
+  missing <- missing | vapply(seq_len(n), function(i) anyNA(unlist(lapply(args, `[[`, i))), logical(1L))
   linear <- args$error == "A" & args$trend %in% c("N", "A", "Ad") & args$season != "M"
   out <- rep(dist_missing(1L), n)
 

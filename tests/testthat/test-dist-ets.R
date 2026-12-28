@@ -126,6 +126,7 @@ test_that("ETS distributions are vectorised", {
   expect_equal(unique(family(dist[1:3])), "ets")
   expect_equal(density(dist[1:2], cbind(10, 11)), c(density(dist[1], cbind(10, 11)), density(dist[2], cbind(10, 11))))
 
+  expect_equal(is.na(dist_ets(3, c("A", NA), alpha = 0.1)), c(FALSE, TRUE))
   # One step is a normal distribution
   expect_equal(dist_ets(1, c("A", "M"), alpha = 0.5, l = 10, sigma = 0.1), dist_normal(10, c(0.1, 1)))
 })

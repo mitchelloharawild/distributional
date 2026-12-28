@@ -49,29 +49,28 @@ variates_operand <- function(x, op) {
 # of `distribution` vectors). Repeated distributions are matched in order.
 match_joints <- function(a, b) {
   id <- length(a$x) + seq_along(b$x)
-  free <- which(a$w > 1L)
-  recs <- lapply(free, dist_elem, x = a$x)
-  for (k in which(b$w > 1L)) {
-    rec <- dist_elem(b$x, k)
-    m <- which(vapply(recs, identical, logical(1L), rec))[1L]
-    if (is.na(m)) next
-    id[k] <- free[m]
-    free <- free[-m]
-    recs <- recs[-m]
+  key <- function(loc, k) {
+    hash <- vapply(k, function(i) rlang::hash(dist_elem(loc$x, i)), character(1L))
+    paste(hash, stats::ave(seq_along(hash), hash, FUN = seq_along))
   }
+  multi_a <- which(a$w > 1L)
+  multi_b <- which(b$w > 1L)
+  at <- match(key(b, multi_b), key(a, multi_a))
+  id[multi_b[!is.na(at)]] <- multi_a[at[!is.na(at)]]
   id
 }
 
 # Group positions which share a distribution, from the matrix `ids` of the
-# distributions of each position (a column for each operand)
+# distributions of each position (a column for each operand). Groups are labelled
+# with the smallest label of any position they are linked to.
 joint_components <- function(ids) {
-  group <- match(ids[, 1L], unique(ids[, 1L]))
-  if (ncol(ids) == 1L) return(group)
+  group <- seq_len(nrow(ids))
+  label <- integer(max(ids, 0L))
   repeat {
-    new <- group
-    for (k in seq_len(ncol(ids))) {
-      new <- stats::ave(new, ids[, k], FUN = min)
-    }
+    # The smallest label is assigned last, so it is the one kept
+    o <- order(rep(group, ncol(ids)), decreasing = TRUE)
+    label[ids[o]] <- rep(group, ncol(ids))[o]
+    new <- do.call(pmin, lapply(seq_len(ncol(ids)), function(k) label[ids[, k]]))
     if (identical(new, group)) return(group)
     group <- new
   }
@@ -93,27 +92,85 @@ gaussian_moments.dist_mvnorm <- function(x) {
   list(mu = param_slice(x[["mu"]], 1L), sigma = param_slice(x[["sigma"]], 1L))
 }
 
-# The joint distribution of `weights %*% x + shift`, for the independent
-# distributions `recs` (single records) stacked in `x`, or `NULL` if unsupported
-linear_joint <- function(recs, weights, shift) {
-  if (length(recs) == 1L && inherits(recs[[1L]], "dist_mvt")) {
-    x <- recs[[1L]]
-    mu <- as.vector(weights %*% param_slice(x[["mu"]], 1L)) + shift
-    sigma <- weights %*% param_slice(x[["sigma"]], 1L) %*% t(weights)
-    if (length(mu) == 1L) return(dist_student_t(x[["df"]], mu, sqrt(sigma[1L])))
-    return(dist_multivariate_t(x[["df"]], list(mu), list(sigma)))
-  }
-  moments <- lapply(recs, gaussian_moments)
+#' @export
+gaussian_moments.dist_degenerate <- function(x) {
+  if (!is.numeric(x[["x"]])) return(NULL)
+  list(mu = as.double(x[["x"]]), sigma = matrix(0))
+}
+#' @export
+gaussian_moments.bundle <- function(x) {
+  moments <- lapply(dist_chop(field(x, "dist")[[1L]]), function(d) gaussian_moments(dist_elem(d, 1L)))
   if (any(vapply(moments, is.null, logical(1L)))) return(NULL)
-  mu <- as.vector(weights %*% unlist(lapply(moments, `[[`, "mu"))) + shift
+  mu <- unlist(lapply(moments, `[[`, "mu"))
   sigma <- matrix(0, length(mu), length(mu))
-  end <- cumsum(lengths(lapply(moments, `[[`, "mu")))
-  for (k in seq_along(moments)) {
-    w <- weights[, seq(to = end[k], length.out = length(moments[[k]]$mu)), drop = FALSE]
-    sigma <- sigma + w %*% moments[[k]]$sigma %*% t(w)
+  end <- 0L
+  for (m in moments) {
+    at <- end + seq_along(m$mu)
+    sigma[at, at] <- m$sigma
+    end <- end + length(m$mu)
   }
-  if (length(mu) == 1L) return(dist_normal(mu, sqrt(sigma[1L])))
-  dist_multivariate_normal(list(mu), list((sigma + t(sigma)) / 2))
+  list(mu = mu, sigma = sigma)
+}
+
+# The joint distribution of the sum of `coef[[k]] * x[at[[k]]]` over `k`, plus
+# `shift`, for the independent distributions `recs` (single records) stacked in
+# `x`: a multivariate t distribution, the moments of a normal distribution, or
+# `NULL` if unsupported. `combine` is a linear function of the columns of a
+# matrix, which is applied to the result.
+linear_joint <- function(recs, at, coef, shift, combine = NULL) {
+  mvt <- length(recs) == 1L && inherits(recs[[1L]], "dist_mvt")
+  moments <- if (mvt) {
+    x <- recs[[1L]]
+    list(list(mu = param_slice(x[["mu"]], 1L), sigma = param_slice(x[["sigma"]], 1L)))
+  } else {
+    lapply(recs, gaussian_moments)
+  }
+  if (any(vapply(moments, is.null, logical(1L)))) return(NULL)
+
+  x_mu <- unlist(lapply(moments, `[[`, "mu"))
+  x_sigma <- matrix(0, length(x_mu), length(x_mu))
+  end <- 0L
+  for (m in moments) {
+    i <- end + seq_along(m$mu)
+    x_sigma[i, i] <- m$sigma
+    end <- end + length(m$mu)
+  }
+  mu <- shift
+  sigma <- 0
+  for (k in seq_along(at)) {
+    mu <- mu + coef[[k]] * x_mu[at[[k]]]
+    for (l in seq_along(at)) {
+      sigma <- sigma + tcrossprod(coef[[k]], coef[[l]]) * x_sigma[at[[k]], at[[l]], drop = FALSE]
+    }
+  }
+  if (!is.null(combine)) {
+    mu <- as.vector(combine(as.matrix(mu)))
+    sigma <- combine(t(combine(sigma)))
+  }
+  if (!mvt) return(list(mu = mu, sigma = sigma))
+  if (length(mu) == 1L) return(dist_student_t(x[["df"]], mu, sqrt(sigma[1L])))
+  dist_multivariate_t(x[["df"]], list(mu), list(sigma))
+}
+
+# Distributions from the results of `joint_compute()`. Normal distributions and
+# samples are each built together, which is much faster than combining them.
+joint_dists <- function(x) {
+  type <- vapply(x, function(r) {
+    if (is_distribution(r)) return("dist")
+    paste(if (is.null(r$sigma)) "sample" else "normal", if (length(r$mu) == 1L) "1" else "k")
+  }, character(1L))
+  parts <- lapply(split(x, factor(type, unique(type))), function(r) {
+    if (is_distribution(r[[1L]])) return(do.call(c, r))
+    if (is.null(r[[1L]]$sigma)) return(dist_sample(lapply(r, `[[`, "draws")))
+    mu <- lapply(r, `[[`, "mu")
+    sigma <- lapply(r, `[[`, "sigma")
+    if (length(mu[[1L]]) == 1L) return(dist_normal(unlist(mu), sqrt(unlist(sigma))))
+    dist_multivariate_normal(mu, sigma)
+  })
+  at <- order(unlist(split(seq_along(x), factor(type, unique(type)))))
+  # `c()` would check the parameters for missing values, which is slow for draws
+  # and large covariance matrices
+  class_distribution(unname(parts))[at]
 }
 
 abort_variates_op <- function(op, dist) {
@@ -129,19 +186,19 @@ sample_matrix <- function(x) {
 }
 
 # Compute the joint distribution of an operation on the positions `pos` of the
-# operands `args`:
+# operands `args`, for `joint_dists()`:
 #
 # * `draws_fn(draws, pos)` gives the draws of the result from a list of the
 #   draws of each operand (a matrix with a column for each position).
 # * `linear` has the coefficient of each operand (`coef`, a list) and the
 #   constant (`shift`) for each position, or is `NULL` if `op` isn't linear.
-# * `combine` is a matrix of weights applied to the result (for cumulative and
-#   total sums).
-joint_compute <- function(op, args, ids, pos, draws_fn, linear, combine = NULL) {
+# * `combine` is applied to the columns of the result (for cumulative and total
+#   sums).
+joint_compute <- function(pos, op, args, ids, draws_fn, linear, combine = NULL) {
   u <- unique(as.vector(ids[pos, ]))
-  recs <- lapply(u, function(id) {
-    k <- which(ids[pos, , drop = FALSE] == id, arr.ind = TRUE)[1L, ]
-    dist_elem(args[[k[[2L]]]]$x, args[[k[[2L]]]]$i[pos[k[[1L]]]])
+  recs <- lapply(match(u, ids[pos, ]) - 1L, function(at) {
+    a <- args[[at %/% length(pos) + 1L]]
+    dist_elem(a$x, a$i[pos[at %% length(pos) + 1L]])
   })
 
   if (all(vapply(recs, inherits, logical(1L), "dist_sample"))) {
@@ -157,25 +214,15 @@ joint_compute <- function(op, args, ids, pos, draws_fn, linear, combine = NULL) 
       vapply(pos, function(p) draws[[match(ids[p, k], u)]][, args[[k]]$j[p]], draws[[1L]][, 1L])
     })
     draws <- lapply(draws, matrix, nrow = m)
-    out <- draws_fn(draws, pos)
-    if (is.null(dim(out)) || ncol(out) == 1L) return(dist_sample(list(as.vector(out))))
-    return(dist_sample(list(out)))
+    out <- as.matrix(draws_fn(draws, pos))
+    return(list(draws = if (ncol(out) == 1L) as.vector(out) else out, mu = seq_len(ncol(out))))
   }
 
   out <- if (!is.null(linear)) {
     w <- vapply(recs, function(r) n_variates(r), integer(1L))
     offset <- cumsum(w) - w
-    weights <- matrix(0, length(pos), sum(w))
-    for (k in seq_along(args)) {
-      at <- cbind(seq_along(pos), offset[match(ids[pos, k], u)] + args[[k]]$j[pos])
-      weights[at] <- weights[at] + linear$coef[[k]][pos]
-    }
-    shift <- linear$shift[pos]
-    if (!is.null(combine)) {
-      weights <- combine %*% weights
-      shift <- as.vector(combine %*% shift)
-    }
-    linear_joint(recs, weights, shift)
+    at <- lapply(seq_along(args), function(k) offset[match(ids[pos, k], u)] + args[[k]]$j[pos])
+    linear_joint(recs, at, lapply(linear$coef, `[`, pos), linear$shift[pos], combine)
   }
   out %||% abort_variates_op(op, do.call(c, lapply(recs, function(r) {
     d <- wrap_dist(list(r))
@@ -191,7 +238,7 @@ joint_compute <- function(op, args, ids, pos, draws_fn, linear, combine = NULL) 
 variates_compute <- function(op, args, native_fn, draws_fn, linear = NULL, missing = FALSE) {
   n <- length(args[[1L]]$i)
   ids <- vapply(args, `[[`, integer(n), "i")
-  ids <- matrix(ids, n)
+  ids <- matrix(ids, n, length(args))
   if (length(args) == 2L) ids[, 2L] <- match_joints(args[[1L]], args[[2L]])[ids[, 2L]]
   ok <- which(!missing & stats::complete.cases(ids))
   index <- rep(NA_integer_, n)
@@ -200,32 +247,34 @@ variates_compute <- function(op, args, native_fn, draws_fn, linear = NULL, missi
   group <- joint_components(ids[ok, , drop = FALSE])
   multi <- Reduce(`|`, lapply(args, function(a) a$w[a$i[ok]] > 1L))
   native <- !(group %in% group[multi | duplicated(group)])
-  out <- list()
+  out <- NULL
   if (any(native)) {
     pos <- ok[native]
     dists <- lapply(args, function(a) {
       variates(a$x) <- NULL
       a$x[a$i[pos]]
     })
-    out <- list(native_fn(dists, pos))
+    out <- native_fn(dists, pos)
     index[pos] <- seq_along(pos)
   }
   size <- sum(native)
-  for (pos in unname(split(ok[!native], group[!native]))) {
-    out <- c(out, list(joint_compute(op, args, ids, pos, draws_fn, linear)))
-    index[pos] <- size + seq_along(pos)
-    size <- size + length(pos)
+  joint <- unname(split(ok[!native], group[!native]))
+  index[unlist(joint)] <- size + seq_along(unlist(joint))
+  if (length(joint)) {
+    joints <- joint_dists(lapply(joint, joint_compute, op = op, args = args, ids = ids, draws_fn = draws_fn, linear = linear))
+    out <- if (is.null(out)) joints else class_distribution(list(out, joints))
   }
-  dist <- do.call(c, out)
 
   # The names of the variates still apply if each result has all of them
   a <- args[[1L]]
   vars <- variates(a$x)
   if (!is.null(vars) && !any(native) && length(ok) == n &&
-      identical(a$j, unlist(lapply(a$w, seq_len)))) {
-    variates(dist) <- vars
+      identical(a$i, rep(seq_along(a$w), a$w)) &&
+      identical(a$j, unlist(lapply(a$w, seq_len))) &&
+      identical(lengths(joint), as.integer(a$w))) {
+    variates(out) <- vars
   }
-  class_variates(x = dist, i = index)
+  class_variates(x = out, i = index)
 }
 
 # Restore the dimensions and names of the operands to the result
@@ -325,15 +374,15 @@ variates_ops <- function(op, e1, e2) {
 }
 
 # Apply a function of all positions jointly (such as `cumsum()`), where the
-# positions are the variates of one joint distribution. `combine` is a matrix of
-# weights if the function is linear.
+# positions are the variates of one joint distribution. `combine` applies the
+# function to each column of a matrix, if it is linear.
 variates_joint <- function(op, a, draws_fn, combine) {
   n <- length(a$i)
-  joint_compute(
-    op, list(a), matrix(a$i, n), seq_len(n), draws_fn,
+  joint_dists(list(joint_compute(
+    seq_len(n), op, list(a), matrix(a$i, n), draws_fn,
     linear = if (!is.null(combine)) list(coef = list(rep(1, n)), shift = numeric(n)),
     combine = combine
-  )
+  )))
 }
 
 #' @method Math distributional::variates
@@ -361,9 +410,9 @@ variates_joint <- function(op, a, draws_fn, combine) {
   out <- variates_joint(
     op, a,
     draws_fn = function(d, pos) matrix(t(apply(d[[1L]], 1L, f)), ncol = k),
-    combine = if (.Generic == "cumsum") lower.tri(diag(k), diag = TRUE) * 1
+    combine = if (.Generic == "cumsum") function(x) matrix(apply(x, 2L, cumsum), nrow(x))
   )
-  class_variates(x = out, i = c(keep, rep(NA_integer_, n - k)))
+  variates_layout(class_variates(x = out, i = c(keep, rep(NA_integer_, n - k))), x)
 }
 
 #' @method Summary distributional::variates
@@ -385,13 +434,14 @@ variates_joint <- function(op, a, draws_fn, combine) {
   }
   if (anyNA(a$i)) return(dist_missing(1L))
   if (!length(a$i)) return(dist_degenerate(f(numeric())))
-  if (.Generic == "sum" && all(a$w == 1L) && !anyDuplicated(a$i) &&
-      !all(family(a$x) == "sample")) {
-    return(sum(a$x))
+  dist <- a$x[a$i]
+  if (.Generic == "sum" && all(a$w[a$i] == 1L) && !anyDuplicated(a$i) &&
+      !all(family(dist) == "sample")) {
+    return(sum(dist))
   }
   variates_joint(
     op, a,
     draws_fn = function(d, pos) matrix(apply(d[[1L]], 1L, f)),
-    combine = if (.Generic == "sum") matrix(1, 1L, length(a$i))
+    combine = if (.Generic == "sum") function(x) t(colSums(x))
   )
 }
