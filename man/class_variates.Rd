@@ -50,6 +50,14 @@ with a column for each. These are the statistics of the variates of the
 joint distributions, which are also those of their marginal distributions.
 \code{\link[=generate]{generate()}} draws from the joint distributions, so the draws of the
 variates of a distribution keep their dependence.
+
+\code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives a data frame with a column for each variate.
+Each column refers to the joint distributions, so it has all of their
+information. Separate calls of \code{\link[=generate]{generate()}} for each column are separate
+draws of the joint distributions, so the draws of different columns are
+independent. To draw the variates jointly, use \code{\link[subvec:furl]{subvec::furl()}} on the
+columns first. Combining the columns into one vector (as
+\code{tidyr::pivot_longer()} does) also treats them as separate distributions.
 }
 \examples{
 d <- c(

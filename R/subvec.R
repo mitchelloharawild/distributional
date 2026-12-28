@@ -41,6 +41,14 @@
 #' [generate()] draws from the joint distributions, so the draws of the
 #' variates of a distribution keep their dependence.
 #'
+#' [subvec::unfurl_wider()] gives a data frame with a column for each variate.
+#' Each column refers to the joint distributions, so it has all of their
+#' information. Separate calls of [generate()] for each column are separate
+#' draws of the joint distributions, so the draws of different columns are
+#' independent. To draw the variates jointly, use [subvec::furl()] on the
+#' columns first. Combining the columns into one vector (as
+#' `tidyr::pivot_longer()` does) also treats them as separate distributions.
+#'
 #' @param ... Passed to [subvec::class_subvec()]: the distributions `x` and
 #'   the index `i` locating each variate. Use [subvec::unfurl_longer()] instead.
 #'

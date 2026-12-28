@@ -247,6 +247,12 @@ test_that("variates are columns of a tibble", {
   expect_equal(covariance(furl(fc[2, c("a", "b")]))[[1]], covariance(d[2])[[1]])
   expect_error(furl(fc[c("b", "a")]), "in order")
 
+  # Without any distributions
+  empty <- subvec::unfurl_wider(d[0])
+  expect_named(empty, c("a", "b"))
+  expect_equal(furl(vctrs::vec_rbind(empty, fc[c("a", "b")])), d)
+  expect_length(furl(empty), 0L)
+
   # Matrices of variates can be a column
   m <- array(unfurl_longer(d), c(2L, 3L))
   expect_output(print(tibble::tibble(m = t(m))), "MVN[2][1]", fixed = TRUE)
