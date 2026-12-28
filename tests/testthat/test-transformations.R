@@ -812,3 +812,31 @@ test_that("mean() gives one warning for a vector of transformed distributions", 
   w <- testthat::capture_warnings(m <- mean(c(x, x)))
   expect_length(w, 1L)
 })
+
+test_that("mean() of vectors of transformed discrete distributions", {
+  # Several families and transformations, including those without finite moments
+  k <- c(0.5, 3, 200)
+  x <- c(
+    dist_transformed(dist_poisson(k), function(x) x^2, sqrt),
+    dist_transformed(dist_binomial(5, 0.3), exp, log),
+    2 * dist_poisson(1e6) + 1,
+    dist_transformed(dist_geometric(c(0.5, 0.8)), exp, log),
+    dist_transformed(dist_poisson(NA), exp, log),
+    dist_transformed(dist_poisson(2), log, exp)
+  )
+  expect_equal(mean(x), c(
+    k + k^2, (0.7 + 0.3 * exp(1))^5, 2e6 + 1, Inf, 0.8 / (1 - 0.2 * exp(1)), NA, -Inf
+  ))
+  expect_equal(variance(x), c(
+    4 * k^3 + 6 * k^2 + k, (0.7 + 0.3 * exp(2))^5 - (0.7 + 0.3 * exp(1))^10, 4e6,
+    NA, Inf, NA, NA
+  ))
+  expect_equal(mean(x), vapply(seq_along(x), function(i) mean(x[i]), numeric(1L)))
+  # With undefined values
+  g <- function(x) ifelse(x < 1, NA, x)
+  expect_warning(
+    m <- mean(dist_transformed(dist_poisson(c(1, 12, 40)), g, identity)),
+    "`NA` for 1 of 3 distributions.*ignores.* for 1 of 3 distributions"
+  )
+  expect_equal(m, c(NA, 12 / (1 - exp(-12)), 40))
+})

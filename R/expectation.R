@@ -267,7 +267,9 @@ expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
 }
 
 # The mean or variance (`stat`) of transformed distributions `x`. Those which
-# aren't found by `expect_score_grid()` are computed one at a time.
+# aren't found together by `expect_score_grid()` (for smooth transformations of
+# continuous distributions) or `transformed_lattice_moments()` (for distributions
+# on the integers) are computed one at a time.
 transformed_moments <- function(x, stat) {
   n <- vec_size(x)
   dist <- x[["dist"]]
@@ -287,7 +289,10 @@ transformed_moments <- function(x, stat) {
     dist <- vec_c(!!!dist)
   }
 
-  out <- expect_score_grid(dist, tf)[[stat]]
+  lattice <- is_lattice(dist) & !(stats::family(dist) %in% c("sample", "mixture", NA))
+  out <- rep(NA_real_, n)
+  if (any(lattice)) out[lattice] <- transformed_lattice_moments(dist[lattice], tf[lattice], stat)
+  if (!all(lattice)) out[!lattice] <- expect_score_grid(dist[!lattice], tf[!lattice])[[stat]]
   todo <- which(is.na(out))
   if (!length(todo)) return(out)
 
@@ -320,6 +325,31 @@ transformed_moments <- function(x, stat) {
   out[undefined > 1e-12 & !is.finite(out)] <- NA_real_
   expect_warn(stat, is.na(out), failed, undefined)
   out
+}
+
+# The mean or variance of distributions `dist` on the integers transformed by
+# `tf`, which is missing if it isn't defined or can't be computed.
+transformed_lattice_moments <- function(dist, tf, stat) {
+  start <- suppressWarnings(stats::median(dist))
+  group <- fn_group_id(tf)
+  g <- function(k, i) {
+    out <- numeric(length(k))
+    for (j in split(seq_along(k), group[i])) out[j] <- as.double(tf[[i[j[1L]]]](k[j]))
+    out
+  }
+  # Moments about a likely value (rather than 0), to avoid cancellation
+  centre <- suppressWarnings(g(round(start), seq_along(start)))
+  centre[!is.finite(centre)] <- 0
+  lim <- vapply(field(support(dist), "lim"), function(l) {
+    if (length(l) == 2L) as.double(l) else c(NA_real_, NA_real_)
+  }, numeric(2L))
+  # The mean can be finite when the variance isn't, so doesn't use the squares
+  m <- lattice_expect(dist, function(k, i) {
+    d <- g(k, i) - centre[i]
+    if (stat == "mean") d else cbind(d, d^2)
+  }, lim[1L, ], lim[2L, ], start, cols = if (stat == "mean") 1L else 2L)
+  if (stat == "mean") return(centre + m[, 1L])
+  ifelse(is.finite(m[, 1L]), m[, 2L] - m[, 1L]^2, NA_real_)
 }
 
 # (Not inlined, so that each function has its own environment)
