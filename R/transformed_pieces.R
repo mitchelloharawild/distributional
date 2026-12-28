@@ -1,8 +1,9 @@
 # Probabilities, densities and quantiles of g(X) for a continuous X, where the
 # transformation g isn't monotonic or has no inverse. Only g itself is needed.
 #
-# * `transformed_pieces()` splits X into pieces on which g is monotonic. It
-#   depends only on g and the distributions, for many distributions at once.
+# * `transformed_pieces()` splits X into pieces on which g is monotonic. These
+#   depend only on g, so there is one search for them (`search_pieces()`) over the
+#   range of all distributions. `pieces_of()` gives those for each distribution.
 # * `pieces_cross()` finds where each piece crosses a value y, for many values.
 # * `pieces_cdf()`, `pieces_mass()`, `pieces_density()` and `pieces_quantile()`
 #   use the crossings, and `pieces_range()` gives the limits of the support.
@@ -24,6 +25,17 @@ pieces_tol <- 1e-8
 # Normal scores of the initial grid, which reaches far enough for the relative
 # accuracy of very small tail probabilities
 pieces_grid <- c(-37:-9, seq(-160, 160) / 20, 9:37)
+# Fewer normal scores, for distributions where `pieces_steps()` points between these
+# quantiles are enough. The closest are to notice a distribution that isn't
+# continuous.
+pieces_knots <- c(
+  -37, -30, -24, -19, -15, -12, -10, seq(-16, 0) / 2, 0.01, 0.02, 0.03,
+  seq(1, 16) / 2, 10, 12, 15, 19, 24, 30, 37
+)
+pieces_steps <- function(z) {
+  far <- abs(z[-1L]) > 8 | abs(z[-length(z)]) > 8
+  pmax(round(diff(z) / ifelse(far, 1, 0.05)), 1)
+}
 
 # The size of a change in `y` that can be explained by rounding error
 rounding_error <- function(y1, y2) {
@@ -55,43 +67,196 @@ has_point_mass <- function(dist) {
   out
 }
 
-# Split `dist` into pieces on which `tf` is monotonic. This gives:
-# * nodes `x` (sorted within each distribution `id`) with values `y`
-# * pieces from node `start` to node `end` of distribution `piece_id`, with
+# Split the distributions `dist` into pieces on which `tf` is monotonic. This gives:
+# * nodes `x` (in order) with values `y`, which are shared by all distributions
+# * pieces from node `start` to node `end`, for distribution `piece_id` with
 #   probability `mass`. Those of a distribution are `piece_n` consecutive pieces
 #   from `piece_1`.
 # * `undefined`, the probability that g is undefined
 # * `unresolved`, the probability of cells (between neighbouring nodes) in which
 #   g isn't monotonic. This limits the error of the c.d.f.
 # * `ok`, which is `FALSE` if the quantiles of X are missing or have point masses
-transformed_pieces <- function(dist, tf, max_nodes = 2e4, max_rounds = 12L) {
-  n <- vec_size(dist)
+transformed_pieces <- function(dist, tf) {
+  pieces_of(search_pieces(dist, tf))
+}
+
+# The pieces only depend on g, so there is one search for them over the range of
+# all of the distributions. The distributions are described by `pieces_grids()`.
+search_pieces <- function(dist, tf) {
   g <- function(x) {
     y <- as.double(suppressWarnings(tf(x)))
     if (length(y) == length(x)) y else rep_len(y, length(x))
   }
+  grid <- pieces_grids(dist)
+  out <- c(list(dist = dist, g = g), grid[c("ok", "missing", "median", "narrow", "body", "lo", "hi")])
+  out <- c(out, find_pieces(g, grid$x, grid$id, grid$id_narrow, grid$is_far))
 
-  # Evaluate g at quantiles over evenly spaced normal scores, using the upper
-  # tail above the median
-  z <- pieces_grid
-  q <- tryCatch(suppressWarnings(rbind(
-    matrix(unlist(quantile(dist, stats::pnorm(z[z <= 0]))), ncol = n),
-    matrix(unlist(quantile(dist, stats::pnorm(-z[z > 0]), tail = "upper")), ncol = n)
-  )), error = function(e) matrix(NA_real_, length(z), n))
-  centre <- q[abs(z) <= 4, , drop = FALSE]
-  ok <- colSums(!is.finite(centre)) == 0 &
-    colSums(centre[-1L, , drop = FALSE] <= centre[-nrow(centre), , drop = FALSE]) %in% 0
-  ok <- ok & !has_point_mass(dist)
-  median <- q[z == 0, ]
-  # Cells narrower than this have a negligible probability
-  narrow <- 1e-13 * (q[z == 0.5, ] - q[z == -0.5, ])
-  body <- q[c(which(z == -8), which(z == 8)), , drop = FALSE]
-  q[, !ok] <- NA_real_
+  # The pieces that overlap the range of each distribution
+  out$first <- findInterval(out$lo, out$x[out$to]) + 1L
+  out$size <- pmax(findInterval(out$hi, out$x[out$from], left.open = TRUE) - out$first + 1L, 0L)
+  out$size[!out$ok] <- 0L
+  out$unresolved <- pieces_unresolved(out)
+  # These are `NA`, and can have very many pieces
+  out$size[out$unresolved > pieces_tol] <- 0L
+  out
+}
 
+# The pieces of the distributions `i` from `search_pieces()`
+pieces_of <- function(search, i = seq_along(search$ok)) {
+  each <- c("ok", "missing", "median", "narrow", "lo", "hi", "unresolved")
+  out <- c(
+    list(dist = search$dist[i], n = length(i), body = search$body[, i, drop = FALSE]),
+    search[c("g", "x", "y")], lapply(search[each], `[`, i)
+  )
+  size <- search$size[i]
+  id <- rep(seq_along(i), size)
+  k <- rep(search$first[i], size) + sequence(size) - 1L
+  out$start <- search$from[k]
+  out$end <- search$to[k]
+  out$piece_id <- id
+  out$piece_n <- size
+  out$piece_1 <- cumsum(size) - size + 1L
+
+  # The probability of being beyond each end, from the nearest tail. The outermost
+  # pieces extend to the limits of X, unless g is undefined there.
+  lower <- out$x[out$start]
+  upper <- out$x[out$end]
+  lower[lower <= out$lo[id]] <- -Inf
+  upper[upper >= out$hi[id]] <- Inf
+  p1 <- p2 <- numeric(length(id))
+  j <- which(is.finite(lower))
+  p1[j] <- pieces_tail(out, id[j], lower[j])
+  j <- which(is.finite(upper))
+  p2[j] <- pieces_tail(out, id[j], upper[j])
+  out[c("lower", "upper", "p_lower", "p_upper")] <- list(lower, upper, p1, p2)
+  out$mass <- pieces_between(out, id, lower, p1, upper, p2)
+  out$undefined <- pmax(1 - sum_by(out$mass, id, out$n), 0)
+  # (unknown for those that aren't resolved, which have no pieces)
+  out$undefined[out$undefined < 1e-13 | out$unresolved > pieces_tol] <- 0
+  out
+}
+
+# Sums of `v` for each `id` in 1 to `n`
+sum_by <- function(v, id, n) {
+  out <- numeric(n)
+  if (length(id)) out[unique(id)] <- rowsum(v, id, reorder = FALSE)
+  out
+}
+
+# The probability of cells in which g isn't monotonic, for each distribution
+pieces_unresolved <- function(search) {
+  n <- length(search$ok)
+  a <- search$x[search$bad]
+  b <- search$x[search$bad + 1L]
+  first <- findInterval(search$lo, b) + 1L
+  size <- pmax(findInterval(search$hi, a, left.open = TRUE) - first + 1L, 0L)
+  size[!search$ok] <- 0L
+  if (sum(as.double(size)) > 1e6) {
+    # Too many to add, so use the probability of being beyond the nearest of these
+    # cells to the median
+    id <- which(size > 0L)
+    median <- search$median[id]
+    left <- findInterval(median, a, left.open = TRUE)
+    right <- findInterval(median, b) + 1L
+    p <- numeric(length(id))
+    j <- which(left > 0L)
+    p[j] <- pieces_tail(search, id[j], pmin(b[left[j]], median[j]))
+    j <- which(right <= length(a))
+    p[j] <- p[j] + pieces_tail(search, id[j], pmax(a[right[j]], median[j]))
+    return(sum_by(p, id, n))
+  }
+  id <- rep(seq_len(n), size)
+  k <- rep(first, size) + sequence(size) - 1L
+  a <- a[k]
+  b <- b[k]
+  sum_by(pieces_between(
+    search, id, a, pieces_tail(search, id, a), b, pieces_tail(search, id, b)
+  ), id, n)
+}
+
+# The initial grid `x` over the range from `lo` to `hi` of each distribution. This is
+# at least as fine as the quantiles of each distribution over evenly spaced normal
+# scores, and is in separate parts `id` where the ranges don't overlap.
+pieces_grids <- function(dist) {
+  n <- vec_size(dist)
+  point_mass <- has_point_mass(dist)
+  lo <- hi <- median <- narrow <- rep(NA_real_, n)
+  body <- matrix(NA_real_, 2L, n)
+  ok <- logical(n)
+
+  # Most distributions are smooth, so points between fewer quantiles are enough
+  fine <- stats::family(dist) %in% c("mixture", "convolved", "truncated", "wrap", "percentile")
+  # Limit how many quantiles are held in memory at once
+  chunks <- split(seq_len(n), list(fine, (seq_len(n) - 1L) %/% 1000L), drop = TRUE)
+  nodes <- lapply(unname(chunks), function(i) {
+    # Use the upper tail above the median
+    z <- if (fine[i[1L]]) pieces_grid else pieces_knots
+    q <- tryCatch(suppressWarnings(rbind(
+      matrix(unlist(quantile(dist[i], stats::pnorm(z[z <= 0]))), ncol = length(i)),
+      matrix(unlist(quantile(dist[i], stats::pnorm(-z[z > 0]), tail = "upper")), ncol = length(i))
+    )), error = function(e) matrix(NA_real_, length(z), length(i)))
+    centre <- q[abs(z) <= 4, , drop = FALSE]
+    ok[i] <<- !point_mass[i] & colSums(!is.finite(centre)) == 0 &
+      colSums(centre[-1L, , drop = FALSE] <= centre[-nrow(centre), , drop = FALSE]) %in% 0
+    median[i] <<- q[z == 0, ]
+    # Cells narrower than this have a negligible probability
+    narrow[i] <<- 1e-13 * (q[z == 0.5, ] - q[z == -0.5, ])
+    body[, i] <<- q[c(which(z == -8), which(z == 8)), ]
+
+    q[!is.finite(q)] <- NA
+    q[, !ok[i]] <- NA
+    lo[i] <<- suppressWarnings(apply(q, 2L, min, na.rm = TRUE))
+    hi[i] <<- suppressWarnings(apply(q, 2L, max, na.rm = TRUE))
+    a <- q[-length(z), , drop = FALSE]
+    size <- rep(pieces_steps(z), length(i))
+    width <- (q[-1L, , drop = FALSE] - a) / size
+    use <- which(width > 0)
+    size <- size[use]
+    width <- rep(width[use], size)
+    x <- rep(a[use], size) + (sequence(size) - 1) * width
+    if (n == 1L) list(x = x, width = width) else thin_grid(x, width)
+  })
+  x <- unlist(lapply(nodes, `[[`, "x"))
+  if (length(nodes) > 1L) x <- thin_grid(x, unlist(lapply(nodes, `[[`, "width")))$x
+
+  # Join the ranges that overlap
+  use <- which(ok)
+  use <- use[order(lo[use])]
+  furthest <- cummax(hi[use])
+  new <- c(TRUE, lo[use][-1L] > furthest[-length(use)])[seq_along(use)]
+  id <- cumsum(new)
+  begin <- lo[use][new]
+  x <- sort(unique(c(x, begin, furthest[c(new[-1L], TRUE)[seq_along(use)]])))
+  body_lo <- sort(body[1L, use])
+  body_hi <- sort(body[2L, use])
+  list(
+    x = x, id = findInterval(x, begin),
+    # Whether no distribution is within 8 standard deviations
+    is_far = function(a, b) findInterval(b, body_lo) <= findInterval(a, body_hi),
+    id_narrow = as.vector(tapply(narrow[use], id, min)),
+    ok = ok, missing = is.na(median), median = median, narrow = narrow, body = body, lo = lo, hi = hi
+  )
+}
+
+# Remove points `x` that are close to others, relative to the `width` of the cells
+# they are from. Widths are only compared with those of a similar size, so that the
+# grid is fine enough for each distribution when they have different scales.
+thin_grid <- function(x, width) {
+  size <- 2^(floor(log2(width)) - 1)
+  keep <- !duplicated(vctrs::vec_group_id(vctrs::new_data_frame(list(size = size, at = floor(x / size)))))
+  list(x = x[keep], width = width[keep])
+}
+
+# Find pieces of g that are monotonic, from an initial grid `x` with parts `id` (in
+# order). The pieces are from node `from` to node `to`, and the cells after the nodes
+# `bad` aren't monotonic. There can be up to `max_nodes` for each in the initial grid.
+# Cells between a and b are in the far tails of all distributions if `is_far(a, b)`.
+find_pieces <- function(g, x, id, narrow, is_far, max_nodes = 60, max_rounds = 30L) {
+  n <- length(narrow)
+  max_nodes <- pmin(max_nodes * tabulate(id, n), 2e6)
   # `turn` marks turning points which have been located. `check` and `bad` are
   # for the cell after each node, if it needs to be checked and isn't monotonic.
-  keep <- is.finite(q)
-  nodes <- list(x = q[keep], id = col(q)[keep])
+  nodes <- list(x = x, id = id)
   nodes$y <- g(nodes$x)
   nodes$turn <- nodes$bad <- logical(length(nodes$x))
   nodes$check <- !nodes$turn
@@ -166,12 +331,30 @@ transformed_pieces <- function(dist, tf, max_nodes = 2e4, max_rounds = 12L) {
     split <- rowSums(is.na(y)) > 0 | (rowSums(s < 0) > 0 & rowSums(s > 0) > 0)
     if (!any(split)) break
 
-    # Split these cells, unless there are too many
-    size <- tabulate(nodes$id, n) + length(at) * tabulate(nodes$id[cells[split]], n)
-    full <- split & (size[nodes$id[cells]] > max_nodes | round == max_rounds)
+    # Only split cells in the far tails once, as they have a negligible probability
+    if (round > 1L) {
+      far <- split & is_far(nodes$x[cells], nodes$x[cells + 1L])
+      nodes$bad[cells[far]] <- TRUE
+      split <- split & !far
+    }
+
+    # Split these cells. If there are too many, use some of the space that is left
+    # for the narrowest and `wait` with the others. The narrowest have the most
+    # probability, or are for the distributions with the smallest scale.
+    wait <- logical(length(cells))
+    size <- tabulate(nodes$id, n)
+    space <- (max_nodes - size) / length(at)
+    if (round > 1L) space <- space / 2
+    for (k in which(tabulate(nodes$id[cells[split]], n) > space)) {
+      j <- which(split & nodes$id[cells] == k)
+      wait[j[rank(width[j], ties.method = "first") > space[k]]] <- TRUE
+    }
+    # There is no more space when most of it has been used
+    full <- split & (round == max_rounds | (wait & size[nodes$id[cells]] > 0.8 * max_nodes[nodes$id[cells]]))
     nodes$bad[cells[full]] <- TRUE
-    split <- split & !full
+    split <- split & !full & !wait
     if (round == 1L) nodes$check <- nodes$id %in% nodes$id[cells[split]]
+    nodes$check[cells[wait & !full]] <- TRUE
     if (any(split)) {
       nodes <- add_nodes(nodes, rep(nodes$id[cells[split]], length(at)), as.vector(inner[split, ]))
     }
@@ -195,42 +378,7 @@ transformed_pieces <- function(dist, tf, max_nodes = 2e4, max_rounds = 12L) {
   start <- cells[begins]
   end <- cells[c(begins[-1L] - 1L, length(cells))[seq_along(begins)]] + 1L
 
-  # The probability of being beyond each end, from the nearest tail
-  out <- list(dist = dist, g = g, n = n, x = x, y = y, id = id, median = median, narrow = narrow,
-              start = start, end = end, piece_id = id[start])
-  p1 <- pieces_tail(out, out$piece_id, x[start])
-  p2 <- pieces_tail(out, out$piece_id, x[end])
-  # The outermost pieces extend to the limits of X
-  lower <- x[start]
-  upper <- x[end]
-  first <- !duplicated(id)[start]
-  last <- !duplicated(id, fromLast = TRUE)[end]
-  lower[first] <- -Inf
-  upper[last] <- Inf
-  p1[first] <- 0
-  p2[last] <- 0
-  out[c("lower", "upper", "p_lower", "p_upper")] <- list(lower, upper, p1, p2)
-  out$mass <- pieces_between(out, out$piece_id, lower, p1, upper, p2)
-  out$piece_1 <- match(seq_len(n), out$piece_id)
-  out$piece_n <- tabulate(out$piece_id, n)
-
-  total <- function(v, id) {
-    res <- numeric(n)
-    if (length(id)) res[unique(id)] <- rowsum(v, id, reorder = FALSE)
-    res
-  }
-  out$undefined <- pmax(1 - total(out$mass, out$piece_id), 0)
-  out$undefined[out$undefined < 1e-13] <- 0
-  bad <- which(nodes$bad)
-  out$unresolved <- total(pieces_between(
-    out, id[bad], x[bad], pieces_tail(out, id[bad], x[bad]),
-    x[bad + 1L], pieces_tail(out, id[bad], x[bad + 1L])
-  ), id[bad])
-  out$ok <- ok
-  out$body <- body
-  # Distributions can be missing, rather than have quantiles that aren't usable
-  out$missing <- is.na(median)
-  out
+  list(x = x, y = y, from = start, to = end, bad = which(nodes$bad))
 }
 
 # The probability that X is beyond `x` for distributions `i`, in the lower tail if
@@ -357,8 +505,8 @@ find_roots <- function(f, a, b, f_a, f_b, max_steps = 100L) {
 # for each pair `k` of a value and a `piece`, with whether g is `below` y at the
 # start and end of the piece, the crossing `x` between them (if these differ),
 # the difference `error` of g(x) from y (which isn't small at a jump), and the
-# `cell` it is in.
-pieces_cross <- function(pieces, i, y, strict = FALSE) {
+# `cell` it is in. Without `roots`, only the cell is found.
+pieces_cross <- function(pieces, i, y, strict = FALSE, roots = TRUE) {
   size <- pieces$piece_n[i]
   k <- rep(seq_along(i), size)
   piece <- rep(pieces$piece_1[i], size) + sequence(size) - 1L
@@ -385,6 +533,9 @@ pieces_cross <- function(pieces, i, y, strict = FALSE) {
       from <- ifelse(wide & same, mid, from)
       to <- ifelse(wide & !same, mid, to)
     }
+    cell[j] <- from
+  }
+  if (roots && length(j)) {
     # A value equal to y is on the side given by `strict`, so that this finds the
     # end of a flat section
     nudge <- function(d) {
@@ -397,7 +548,6 @@ pieces_cross <- function(pieces, i, y, strict = FALSE) {
     )
     x[j] <- root$x
     error[j] <- root$f
-    cell[j] <- from
   }
   list(k = k, piece = piece, below1 = below1, below2 = below2, x = x, error = error, cell = cell)
 }
@@ -406,13 +556,31 @@ pieces_cross <- function(pieces, i, y, strict = FALSE) {
 # that g is defined
 pieces_cdf <- function(pieces, i, y, tail = "lower", strict = FALSE) {
   cross <- pieces_cross(pieces, i, y, strict)
+  pieces_sum(pieces, i, cross, cross$x, tail)
+}
+
+# The lowest and highest that `pieces_cdf()` can be, given the cells that the
+# crossings are in. This is much faster, as the crossings aren't needed.
+pieces_cdf_bounds <- function(pieces, i, y, tail = "lower") {
+  cross <- pieces_cross(pieces, i, y, roots = FALSE)
+  # The probability increases with the crossing if the start is included
+  increasing <- cross$below1 == (tail == "lower")
+  list(
+    lower = pieces_sum(pieces, i, cross, pieces$x[cross$cell + !increasing], tail),
+    upper = pieces_sum(pieces, i, cross, pieces$x[cross$cell + increasing], tail)
+  )
+}
+
+# The probability of the parts of each piece on the side of y given by `tail`, when
+# it is crossed at `x`
+pieces_sum <- function(pieces, i, cross, x, tail) {
   piece <- cross$piece
   in1 <- cross$below1 == (tail == "lower")
   in2 <- cross$below2 == (tail == "lower")
   p <- ifelse(in1 & in2, pieces$mass[piece], 0)
-  j <- which(!is.na(cross$x))
+  j <- which(!is.na(x))
   if (length(j)) {
-    x <- cross$x[j]
+    x <- x[j]
     id <- i[cross$k[j]]
     piece <- piece[j]
     p_x <- pieces_tail(pieces, id, x)
@@ -422,29 +590,37 @@ pieces_cdf <- function(pieces, i, y, tail = "lower", strict = FALSE) {
       pieces_between(pieces, id, x, p_x, pieces$upper[piece], pieces$p_upper[piece])
     )
   }
-  out <- numeric(length(i))
-  k <- unique(cross$k)
-  out[k] <- rowsum(p, cross$k, reorder = FALSE)
-  pmin(out / (1 - pieces$undefined[i]), 1)
+  pmin(sum_by(p, cross$k, length(i)) / (1 - pieces$undefined[i]), 1)
 }
 
-# Which cells are flat, as g(X) has a point mass at their value
-pieces_flat <- function(pieces) {
-  m <- length(pieces$x)
-  which(
-    pieces$id[-1L] == pieces$id[-m] & pieces$y[-1L] == pieces$y[-m] &
-      pieces$x[-1L] - pieces$x[-m] > pieces$narrow[pieces$id[-m]]
-  )
-}
-
-# Whether g(X) has a point mass at `y`
+# Whether g(X) has a point mass at `y`, from a flat section of g in its range
 pieces_has_mass <- function(pieces, i, y) {
-  flat <- pieces_flat(pieces)
-  vec_in(
-    # Adding 0 so that 0 matches -0
-    vctrs::new_data_frame(list(i = as.integer(i), y = y + 0)),
-    vctrs::new_data_frame(list(i = as.integer(pieces$id[flat]), y = pieces$y[flat] + 0))
+  out <- logical(length(y))
+  m <- length(pieces$x)
+  flat <- which(pieces$y[-1L] == pieces$y[-m])
+  if (!length(flat)) return(out)
+  # Neighbouring flat cells with the same value are one section
+  value <- pieces$y[flat]
+  new <- c(TRUE, diff(flat) != 1L | value[-1L] != value[-length(value)])
+  a <- pieces$x[flat[new]]
+  b <- pieces$x[flat[c(new[-1L], TRUE)] + 1L]
+  # (0 matches -0)
+  value <- pieces$y[flat[new]] + 0
+  o <- order(value)
+  first <- findInterval(y, value[o], left.open = TRUE) + 1L
+  size <- findInterval(y, value[o]) - first + 1L
+  size[is.na(size)] <- 0L
+  k <- rep(seq_along(y), size)
+  section <- o[rep(first, size) + sequence(size) - 1L]
+  a <- pmax(a[section], pieces$lo[i[k]])
+  b <- pmin(b[section], pieces$hi[i[k]])
+  j <- which(b - a > pieces$narrow[i[k]])
+  id <- i[k[j]]
+  mass <- pieces_between(
+    pieces, id, a[j], pieces_tail(pieces, id, a[j]), b[j], pieces_tail(pieces, id, b[j])
   )
+  out[k[j][mass > 0]] <- TRUE
+  out
 }
 
 # P(g(X) = y)
@@ -505,7 +681,7 @@ pieces_slope <- function(g, x, lower, upper, width) {
   one_sided <- pmin(below, above) < 1e-7 * (abs(x) + width)
   step <- ifelse(
     one_sided,
-    pmin(0.05 * width, 0.2 * pmax(below, above)) * ifelse(above > below, 1, -1),
+    pmin(pmax(0.05 * width, 1e-5 * abs(x)), 0.2 * pmax(below, above)) * ifelse(above > below, 1, -1),
     pmin(pmax(0.25 * width, 1e-5 * abs(x)), 0.45 * pmin(below, above))
   )
   d <- vapply(0:3, function(j) {
@@ -551,27 +727,38 @@ pieces_quantile <- function(pieces, i, p, tail = "lower") {
     out
   }
 
+  # Whether y is below the quantile. The bounds are usually enough to know this.
+  is_below <- function(y, k) {
+    out <- logical(length(y))
+    for (up in unique(upper[k])) {
+      j <- which(upper[k] == up)
+      bounds <- pieces_cdf_bounds(pieces, i[k[j]], y[j], if (up) "upper" else "lower")
+      p_j <- p[k[j]]
+      lowest <- if (up) p_j - bounds$upper else bounds$lower - p_j
+      highest <- if (up) p_j - bounds$lower else bounds$upper - p_j
+      # (allowing for rounding error)
+      out[j] <- highest < 0
+      unsure <- j[highest >= -1e-14 * p_j - 1e-300 & lowest <= 1e-14 * p_j + 1e-300]
+      out[unsure] <- excess(y[unsure], k[unsure]) < 0
+    }
+    out
+  }
+
   # Find which values at the nodes the quantile is between by bisection
-  o <- order(pieces$id, pieces$y)
-  o <- o[!is.na(pieces$y[o])]
-  o <- o[!duplicated(vctrs::new_data_frame(list(pieces$id[o], pieces$y[o])))]
-  node_y <- pieces$y[o]
-  from <- match(i, pieces$id[o])
-  to <- from + tabulate(pieces$id[o], pieces$n)[i] - 1L
+  node_y <- sort(unique(pieces$y))
   k <- seq_along(p)
-  f_from <- excess(node_y[from], k)
-  f_to <- excess(node_y[to], k)
+  from <- rep(1L, length(p))
+  to <- rep(length(node_y), length(p))
   # The quantile is at one of the ends
-  to <- ifelse(f_from >= 0, from, to)
+  to[!is_below(node_y[from], k)] <- 1L
   while (length(j <- which(to - from > 1L))) {
     mid <- (from[j] + to[j]) %/% 2L
-    f_mid <- excess(node_y[mid], j)
-    below <- f_mid < 0
+    below <- is_below(node_y[mid], j)
     from[j[below]] <- mid[below]
-    f_from[j[below]] <- f_mid[below]
     to[j[!below]] <- mid[!below]
-    f_to[j[!below]] <- f_mid[!below]
   }
+  f_from <- excess(node_y[from], k)
+  f_to <- excess(node_y[to], k)
   a <- pmax(node_y[from], -.Machine$double.xmax)
   b <- node_y[to]
   out <- b
@@ -624,9 +811,15 @@ pieces_limit <- function(g, lim) {
 # they are unknown, as g is undefined at a limit of X and is still moving there.
 pieces_range <- function(pieces) {
   sup <- support(pieces$dist)
+  # The nodes in the range of each distribution
+  nodes <- rbind(
+    findInterval(pieces$lo, pieces$x, left.open = TRUE), findInterval(pieces$hi, pieces$x)
+  )
+  nodes[, !pieces$ok] <- 0L
   ends <- lapply(c(-1, 1), function(s) {
     out <- vapply(seq_len(pieces$n), function(i) {
-      j <- which(pieces$id == i & !is.na(pieces$y))
+      j <- seq_len(nodes[2L, i] - nodes[1L, i]) + nodes[1L, i]
+      j <- j[!is.na(pieces$y[j])]
       if (!length(j)) return(c(NA_real_, 0))
       x <- pieces$x[j]
       y <- s * pieces$y[j]
@@ -634,16 +827,25 @@ pieces_range <- function(pieces) {
       y_lim <- s * pieces_limit(pieces$g, lim)
       largest <- max(y, y_lim, na.rm = TRUE)
 
-      # Is it reached inside of the support, before g could underflow?
-      inside <- x > max(lim[1L], -Inf, na.rm = TRUE) & x < min(lim[2L], Inf, na.rm = TRUE) &
-        x >= pieces$body[1L, i] & x <= pieces$body[2L, i]
+      # Is it reached inside of the support?
+      inside <- x > max(lim[1L], -Inf, na.rm = TRUE) & x < min(lim[2L], Inf, na.rm = TRUE)
       at <- x[inside & y == largest]
       if (length(at) && abs(largest) > 1e6 * abs(stats::median(y))) {
         # At a pole, g is much smaller at points which are very close
         near <- pieces$g(at[1L] + c(-1, 1) * 1e6 * pieces$narrow[i])
         if (all(abs(near) < abs(largest) / 2, na.rm = TRUE)) largest <- Inf
       }
-      if (!length(at) && anyNA(y_lim) && is.finite(largest)) return(c(NA_real_, 0))
+      # In the far tails, g could underflow to its limit, or not have reached the
+      # largest value yet
+      body <- x >= pieces$body[1L, i] & x <= pieces$body[2L, i]
+      if (is.finite(largest) && !any(inside & body & y == largest)) {
+        if (anyNA(y_lim)) return(c(NA_real_, 0))
+        if (largest <= max(y_lim)) {
+          at <- numeric()
+        } else if (length(at) == 1L && at %in% x[c(1L, length(x))]) {
+          return(c(NA_real_, 0))
+        }
+      }
       closed <- length(at) || any(field(sup, "closed")[[i]] & y_lim == largest, na.rm = TRUE)
       c(s * largest, closed && is.finite(largest))
     }, numeric(2L))
@@ -698,9 +900,11 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
   }
 
   todo <- which(!lattice & lengths(groups) > 0L)
-  # Limit how many distributions and pieces are held in memory at once
-  for (i in split(todo, (seq_along(todo) - 1L) %/% 1000L)) {
-    pieces <- transformed_pieces(dist[i], tf)
+  search <- if (length(todo)) search_pieces(dist[todo], tf)
+  # Limit how many pieces are held in memory at once
+  for (b in split(seq_along(todo), cumsum(as.double(search$size)) %/% 1e6)) {
+    pieces <- pieces_of(search, b)
+    i <- todo[b]
     k <- unlist(groups[i], use.names = FALSE)
     j <- rep(seq_along(i), lengths(groups[i]))
     undefined[k] <- ifelse(pieces$ok, pieces$undefined, 0)[j]

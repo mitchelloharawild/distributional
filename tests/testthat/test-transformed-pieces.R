@@ -272,3 +272,56 @@ test_that("support() of non-monotonic transformations", {
   expect_equal(limits(transformed(dist_normal(), function(x) x * sin(x))), c(NA_real_, NA_real_))
   expect_equal(limits(transformed(dist_normal(), function(x) sin(5000 * x))), c(NA_real_, NA_real_))
 })
+
+test_that("the search for pieces is shared by all distributions", {
+  evaluated <- 0
+  g <- function(x) {
+    evaluated <<- evaluated + length(x)
+    x^2
+  }
+  search_pieces(dist_normal(), g)
+  once <- evaluated
+  evaluated <- 0
+  search <- search_pieces(dist_normal(seq(-1, 1, length.out = 1000)), g)
+  expect_lt(evaluated, 5 * once)
+  expect_equal(range(search$size), c(2, 2))
+
+  # Distributions with different scales and locations
+  mu <- c(0, 0.01, 1, -3, 1e4, 1e6, 0)
+  sigma <- c(1, 1e-3, 20, 0.05, 1, 1e-2, 1e6)
+  x <- dist_normal(mu, sigma)
+  y <- (mu + sigma)^2
+  expect_equal(diag(do.call(cbind, cdf(x^2, y))), pnorm(sqrt(y), mu, sigma) - pnorm(-sqrt(y), mu, sigma))
+  # These are the same as for each distribution by itself
+  x <- transformed(x[1:4], function(x) sin(3 * x) + x / 10)
+  single <- function(f, ...) vapply(1:4, function(i) f(x[i], ...), numeric(1L))
+  expect_equal(quantile(x, 0.3), single(quantile, 0.3))
+  expect_equal(cdf(x, 0.2), single(cdf, 0.2))
+
+  # Heavy tails, and different families
+  x <- c(dist_cauchy(0, c(0.01, 1, 50)), dist_student_t(2), dist_gamma(2, 1), dist_beta(2, 3))
+  p <- function(q) c(pcauchy(q, 0, c(0.01, 1, 50)), pt(q, 2), pgamma(q, 2, 1), pbeta(q, 2, 3))
+  expect_equal(cdf(x^2, 0.49), p(0.7) - p(-0.7))
+  # Those which are too wide to resolve don't prevent others
+  expect_warning(p <- cdf(sin(dist_normal(0, c(1, 1e7))), 0.5), "accurately")
+  expect_equal(p, c(cdf(sin(dist_normal()), 0.5), NA))
+
+  # A point mass is only for the distributions that have it in their range
+  x <- transformed(dist_normal(c(0, 100, 5), c(1, 1, 0.01)), function(x) pmax(abs(x), 1))
+  expect_equal(density(x, 1), c(Inf, 0, 0))
+  expect_equal(point_mass(x, 1), c(pnorm(1) - pnorm(-1), 0, 0))
+})
+
+test_that("density() and support() at the ends of the range", {
+  # The point at -1 is the limit of a truncated distribution
+  x <- dist_truncated(dist_normal(0.5), -1, 2)
+  y <- 1 - 1e-6
+  expect_equal(density(x^2, y), (density(x, -sqrt(y)) + density(x, sqrt(y))) / (2 * sqrt(y)), tolerance = 1e-6)
+  expect_true(is.finite(density(x^2, 1)))
+  limits <- function(x) field(support(x), "lim")[[1]]
+  # The turning point or pole is in the far tails
+  expect_equal(limits(dist_normal(20, 1)^2), c(0, Inf))
+  expect_equal(limits(transformed(dist_normal(3, 0.2), function(x) 1 / x)), c(-Inf, Inf))
+  # or is too far to be found
+  expect_equal(limits(transformed(dist_normal(100, 1), function(x) x^2)), c(NA_real_, NA_real_))
+})
