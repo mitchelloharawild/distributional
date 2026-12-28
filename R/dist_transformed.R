@@ -440,11 +440,13 @@ support.dist_transformed <- function(x, ...) {
     lim <- field(sup, "lim")
     closed <- field(sup, "closed")
 
-    # Limits of transformations which aren't monotonic over the whole support
-    unknown <- which(
-      vapply(lim, function(l) length(l) == 2L && all(is.na(l)), logical(1L)) &
-        !vapply(field(base_sup, "lim"), anyNA, logical(1L))
-    )
+    # Limits of transformations which aren't monotonic over the whole support. Without
+    # an inverse, a finite limit may also be included for an infinite limit of the
+    # base distribution (such as 0 for `pmax(x, 0)`).
+    unknown <- which(.mapply(function(from, to) {
+      length(to) == 2L && !anyNA(from) &&
+        (all(is.na(to)) || is.null(inv) && any(is.infinite(from)) && any(is.finite(to)))
+    }, list(field(base_sup, "lim"), lim), NULL) == TRUE)
     lattice <- support_is_lattice(base_sup)[unknown]
     for (i in unknown[lattice]) {
       points <- transformed_points(dist[i], tf)
@@ -562,7 +564,9 @@ density.dist_transformed <- function(x, at, ...){
         dist_paired(density, sub(dist, cont), at = inv_f(at_c), ...) * abs(jacobian)
       }, error = function(e) NA_real_)
     }
-    d <- clamp_support(d, at, transformed_support(dist, tf, base_sup, dir), 0, 0, outside = TRUE)
+    if (!is.null(inv)) {
+      d <- clamp_support(d, at, transformed_support(dist, tf, base_sup, dir), 0, 0, outside = TRUE)
+    }
 
     # The stored inverse only gives one of the points mapped to `at` by a
     # non-monotonic transformation, or there may not be one

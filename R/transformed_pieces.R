@@ -651,7 +651,8 @@ pieces_density <- function(pieces, i, y) {
   cell[at] <- end[at] - 1L
   error <- ifelse(is.na(cross$x), 0, abs(cross$error))
   # At a jump or a pole, g passes y without being equal to it
-  change <- pmin(abs(pieces$y[cell + 1L] - pieces$y[cell]), .Machine$double.xmax)
+  change <- abs(pieces$y[cell + 1L] - pieces$y[cell])
+  change[is.infinite(change)] <- 0
   j <- which(!is.na(x) & error <= 1e-7 * pmax(abs(y[k]), change))
 
   out <- numeric(length(y))

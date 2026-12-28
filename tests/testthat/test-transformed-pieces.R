@@ -329,3 +329,34 @@ test_that("density() and support() at the ends of the range", {
   expect_equal(field(support(sin(x)), "lim"), rep(list(c(-1, 1)), 3))
   expect_equal(limits(dist_gamma(1e4, 1)^2), c(0, Inf))
 })
+
+test_that("density() at jumps and point masses of the limits", {
+  # The pole is found exactly, so has an infinite value next to a finite one
+  for (pole in c(1, 0.5, -1.19)) {
+    x <- transformed(dist_normal(0.5, 0.4), function(x) 1 / (x - pole))
+    y <- c(-5, -1, 0.7, 2)
+    expect_equal(density(x, y)[[1]], dnorm(pole + 1 / y, 0.5, 0.4) / y^2, tolerance = 1e-6)
+  }
+
+  # Limits that are included, although they are from an infinite limit
+  closed <- function(x) field(support(x), "closed")[[1]]
+  x <- dist_transformed(dist_normal(), function(x) pmax(x, 0))
+  expect_equal(density(x, c(-1, 0, 1))[[1]], c(0, Inf, dnorm(1)))
+  expect_equal(closed(x), c(TRUE, FALSE))
+  x <- dist_transformed(dist_poisson(3), function(x) pmin(x, 2))
+  expect_equal(density(x, 1:3)[[1]], c(dpois(1, 3), ppois(1, 3, lower.tail = FALSE), 0))
+  expect_equal(closed(x), c(TRUE, TRUE))
+  # and those that aren't
+  x <- dist_transformed(dist_normal(), exp)
+  expect_equal(density(x, 0), 0)
+  expect_equal(closed(x), c(FALSE, FALSE))
+})
+
+test_that("narrow components of mixtures are found", {
+  narrow <- dist_normal(0.5, 1e-4)
+  x <- dist_mixture(dist_normal(), narrow, weights = c(0.9, 0.1))
+  f <- function(x) abs(x - 0.5)
+  p <- function(q) 0.9 * (pnorm(0.5 + q) - pnorm(0.5 - q)) + 0.1 * (2 * pnorm(q, 0, 1e-4) - 1)
+  y <- c(1e-5, 1e-4, 1)
+  expect_equal(cdf(transformed(x, f), y)[[1]], p(y))
+})
