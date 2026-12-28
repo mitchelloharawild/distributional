@@ -71,11 +71,17 @@ A multivariate distribution can only be furled with all of its variates, in thei
 furl(variates[3])
 ```
 
-When the marginal distributions are needed, ask for them explicitly with `marginalise()`:
+When the marginal distributions are needed, ask for them explicitly with `marginalise()`. It replaces each multivariate distribution with a *bundle* of its marginal distributions: their joint distribution if they were independent, printed as their product. The number of distributions and variates is unchanged, so unfurled variates are marginalised in place:
 
 ```{r}
-marginalise(variates[3])
 marginalise(dist)
+furl(marginalise(variates[3]))
+```
+
+The variates of a bundle have distributions of their own, so the marginal distribution of each variate is the value of its position:
+
+```{r}
+subvalues(unfurl(marginalise(dist)))
 ```
 
 ## Shapes of statistics
