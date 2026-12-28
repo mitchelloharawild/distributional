@@ -3,7 +3,7 @@
 ## New features
 
 * Distributions can be unfurled into their variates with the subvec package.
-  `subvec::unfurl()` of a distribution vector gives a `class_variates` vector
+  `subvec::unfurl_longer()` of a distribution vector gives a `class_variates` vector
   with one position per variate, which refers to the variate of its joint
   distribution (univariate distributions take one position). Subsetting the
   positions keeps the joint distributions, and `subvec::furl()` gives them

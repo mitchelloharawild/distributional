@@ -1,4 +1,4 @@
-library(subvec, include.only = c("unfurl", "furl", "subvalues"))
+library(subvec, include.only = c("unfurl_longer", "furl", "subvalues"))
 
 sigma2 <- matrix(c(1, 0.5, 0.5, 4), 2)
 mvn2 <- dist_multivariate_normal(list(c(1, 2)), list(sigma2))
@@ -57,13 +57,13 @@ test_that("marginal distributions of bundles are those of their components", {
   m <- marginalise(b)
   expect_identical(n_variates(m), 4L)
   expect_equal(
-    subvalues(unfurl(m)),
+    subvalues(unfurl_longer(m)),
     c(dist_normal(c(0, 1, 2), c(1, 1, 2)), dist_gamma(2, 1))
   )
 })
 
 test_that("some of the variates of a bundle can be furled", {
-  v <- unfurl(c(dist_normal(1, 2), b))
+  v <- unfurl_longer(c(dist_normal(1, 2), b))
   # The univariate components have values of their own
   expect_equal(v[[2]], dist_normal(0, 1))
   expect_equal(furl(v[5]), dist_gamma(2, 1))

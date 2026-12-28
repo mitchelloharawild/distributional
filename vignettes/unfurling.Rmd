@@ -34,21 +34,21 @@ dist
 | Form | Created by | Positions | Statistics |
 |---|---|---|---|
 | Furled | `c()`, `dist_*()`, `furl()` | One per distribution | A matrix row per distribution, a `list` if the numbers of variates differ |
-| Unfurled | `unfurl()` | One per variate | An atomic vector, one value per variate |
+| Unfurled | `unfurl_longer()` | One per variate | An atomic vector, one value per variate |
 
 ```{r}
 mean(dist)          # furled
-mean(unfurl(dist))  # unfurled
+mean(unfurl_longer(dist))  # unfurled
 ```
 
 ## Furled and unfurled vectors
 
-`unfurl()` (from the [subvec](https://github.com/mitchelloharawild/subvec) package) turns a vector of distributions into a vector of their variates. `furl()` reverses this, giving back the distributions.
+`unfurl_longer()` (from the [subvec](https://github.com/mitchelloharawild/subvec) package) turns a vector of distributions into a vector of their variates. `furl()` reverses this, giving back the distributions.
 
 ![Unfurling gives each variate of a multivariate distribution its own position, and furling gives back the distributions.](diagrams/unfurl.svg){width=80%}
 
 ```{r}
-variates <- unfurl(dist)
+variates <- unfurl_longer(dist)
 variates
 ```
 
@@ -81,7 +81,7 @@ furl(marginalise(variates[3]))
 The variates of a bundle have distributions of their own, so the marginal distribution of each variate is the value of its position:
 
 ```{r}
-subvalues(unfurl(marginalise(dist)))
+subvalues(unfurl_longer(marginalise(dist)))
 ```
 
 ## Shapes of statistics
@@ -113,7 +113,7 @@ Statistics of an unfurled vector give one value per position, so the result is a
 ```{r}
 mean(variates)
 variance(variates)
-mean(unfurl(mvn))
+mean(unfurl_longer(mvn))
 ```
 
 The values are the same as the furled result, flattened in order of the variates. The same applies to `median()`, `skewness()`, `kurtosis()`, `hilo()` and other statistics:

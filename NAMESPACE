@@ -794,7 +794,7 @@ importFrom(subvec,
   sv_subslice,
   sv_widths,
   sv_wrap,
-  unfurl
+  unfurl_longer
 )
 importFrom(utils,.DollarNames)
 importFrom(vecvec,class_vecvec)

@@ -11,7 +11,7 @@ marginalize(x, ...)
 }
 \arguments{
 \item{x}{A distribution vector, or a \code{class_variates} vector (from
-\code{\link[subvec:unfurl]{subvec::unfurl()}} of a distribution vector).}
+\code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} of a distribution vector).}
 
 \item{...}{Unused.}
 }
@@ -29,7 +29,7 @@ distributions and their variates. Univariate distributions are unchanged.
 
 The variates of a bundle of univariate distributions have distributions of
 their own, so the marginal distributions are the values of their unfurled
-variates: \code{subvec::subvalues(subvec::unfurl(marginalise(x)))}. Unfurled
+variates: \code{subvec::subvalues(subvec::unfurl_longer(marginalise(x)))}. Unfurled
 variates can also be marginalised, keeping their positions.
 
 Marginal distributions are supported for the multivariate normal (giving
@@ -47,10 +47,10 @@ m <- marginalise(d)
 m
 
 # The marginal distribution of each variate
-subvec::subvalues(subvec::unfurl(m))
+subvec::subvalues(subvec::unfurl_longer(m))
 
 # The variates of bundles can be furled on their own
-v <- marginalise(subvec::unfurl(d))
+v <- marginalise(subvec::unfurl_longer(d))
 subvec::furl(v[3])
 
 }

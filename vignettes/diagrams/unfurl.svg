@@ -9,7 +9,7 @@
 <text x="100.0" y="166.0" font-size="26" font-family="'DejaVu Sans Mono', Consolas, monospace" font-weight="700" fill="#000000" text-anchor="middle" xml:space="preserve">(distribution)</text>
 <line x1="225.0" y1="52.0" x2="411.0" y2="52.0" stroke="#000000" stroke-width="4.0" stroke-linecap="butt"/>
 <path d="M425.0,52.0 L407.0,41.0 L407.0,63.0 Z" fill="#000000"/>
-<text x="325.0" y="34.0" font-size="26" font-family="'DejaVu Sans Mono', Consolas, monospace" font-weight="700" fill="#000000" text-anchor="middle" xml:space="preserve">unfurl()</text>
+<text x="325.0" y="34.0" font-size="26" font-family="'DejaVu Sans Mono', Consolas, monospace" font-weight="700" fill="#000000" text-anchor="middle" xml:space="preserve">unfurl_longer()</text>
 <line x1="425.0" y1="108.0" x2="239.0" y2="108.0" stroke="#000000" stroke-width="4.0" stroke-linecap="butt"/>
 <path d="M225.0,108.0 L243.0,97.0 L243.0,119.0 Z" fill="#000000"/>
 <text x="325.0" y="150.0" font-size="26" font-family="'DejaVu Sans Mono', Consolas, monospace" font-weight="700" fill="#000000" text-anchor="middle" xml:space="preserve">furl()</text>

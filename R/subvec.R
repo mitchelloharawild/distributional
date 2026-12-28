@@ -3,7 +3,7 @@
 #' @description
 #' `r lifecycle::badge('experimental')`
 #'
-#' [subvec::unfurl()] of a distribution vector gives a `class_variates` vector
+#' [subvec::unfurl_longer()] of a distribution vector gives a `class_variates` vector
 #' with one position per variate: a multivariate distribution spans as many
 #' positions as it has variates, and a univariate distribution takes one
 #' position. The joint distributions are kept whole, so the dependence
@@ -38,14 +38,14 @@
 #' variates of a distribution keep their dependence.
 #'
 #' @param ... Passed to [subvec::class_subvec()]: the distributions `x` and
-#'   the index `i` locating each variate. Use [subvec::unfurl()] instead.
+#'   the index `i` locating each variate. Use [subvec::unfurl_longer()] instead.
 #'
 #' @examples
 #' d <- c(
 #'   dist_normal(1, 2),
 #'   dist_multivariate_normal(list(c(1, 2)), list(matrix(c(4, 2, 2, 3), 2)))
 #' )
-#' v <- subvec::unfurl(d)
+#' v <- subvec::unfurl_longer(d)
 #' v
 #' mean(v)
 #' variance(v)
@@ -60,7 +60,7 @@
 #' # Marginal distributions are taken explicitly
 #' subvec::furl(marginalise(v[3]))
 #'
-#' @importFrom subvec unfurl sv_widths sv_subslice sv_subindex sv_wrap
+#' @importFrom subvec unfurl_longer sv_widths sv_subslice sv_subindex sv_wrap
 #' @export
 class_variates <- S7::new_class(
   "variates",
@@ -68,7 +68,7 @@ class_variates <- S7::new_class(
   package = "distributional"
 )
 
-S7::method(unfurl, class_distribution) <- function(x, ...) {
+S7::method(unfurl_longer, class_distribution) <- function(x, ...) {
   class_variates(x = x)
 }
 
@@ -114,7 +114,7 @@ variate_marginals <- function(x, i, j) {
 #'
 #' The variates of a bundle of univariate distributions have distributions of
 #' their own, so the marginal distributions are the values of their unfurled
-#' variates: `subvec::subvalues(subvec::unfurl(marginalise(x)))`. Unfurled
+#' variates: `subvec::subvalues(subvec::unfurl_longer(marginalise(x)))`. Unfurled
 #' variates can also be marginalised, keeping their positions.
 #'
 #' Marginal distributions are supported for the multivariate normal (giving
@@ -124,7 +124,7 @@ variate_marginals <- function(x, i, j) {
 #' components) and bundle families.
 #'
 #' @param x A distribution vector, or a `class_variates` vector (from
-#'   [subvec::unfurl()] of a distribution vector).
+#'   [subvec::unfurl_longer()] of a distribution vector).
 #' @param ... Unused.
 #'
 #' @return An object like `x`, with the distributions marginalised.
@@ -138,10 +138,10 @@ variate_marginals <- function(x, i, j) {
 #' m
 #'
 #' # The marginal distribution of each variate
-#' subvec::subvalues(subvec::unfurl(m))
+#' subvec::subvalues(subvec::unfurl_longer(m))
 #'
 #' # The variates of bundles can be furled on their own
-#' v <- marginalise(subvec::unfurl(d))
+#' v <- marginalise(subvec::unfurl_longer(d))
 #' subvec::furl(v[3])
 #'
 #' @export

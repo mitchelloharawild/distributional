@@ -1,27 +1,27 @@
-library(subvec, include.only = c("unfurl", "furl", "subvalues"))
+library(subvec, include.only = c("unfurl_longer", "furl", "subvalues"))
 
 sigma2 <- matrix(c(1, 0.5, 0.5, 4), 2)
 mvn2 <- dist_multivariate_normal(list(c(1, 2)), list(sigma2))
 mvn3 <- dist_multivariate_normal(list(c(3, 4, 5)), list(diag(c(1, 4, 9))))
 
-test_that("unfurl() gives a position per variate", {
+test_that("unfurl_longer() gives a position per variate", {
   d <- c(dist_normal(1, 2), mvn2, mvn3)
-  v <- unfurl(d)
+  v <- unfurl_longer(d)
   expect_true(S7::S7_inherits(v, class_variates))
   expect_length(v, 6L)
   expect_equal(format(v[c(1, 3)]), c("N(1, 4)", "MVN[2][2]"))
   expect_equal(vctrs::vec_ptype_abbr(v), "variates")
 
   # Univariate distributions take one position each
-  u <- unfurl(dist_normal(1:3))
+  u <- unfurl_longer(dist_normal(1:3))
   expect_length(u, 3L)
   expect_equal(furl(u[3:1]), dist_normal(3:1))
 
-  expect_length(unfurl(d[0]), 0L)
-  expect_length(furl(unfurl(d)[0]), 0L)
+  expect_length(unfurl_longer(d[0]), 0L)
+  expect_length(furl(unfurl_longer(d)[0]), 0L)
 })
 
-test_that("furl() reverses unfurl()", {
+test_that("furl() reverses unfurl_longer()", {
   d <- c(
     dist_normal(1, 2), mvn2, mvn3,
     dist_multinomial(5, list(c(0.2, 0.3, 0.5))),
@@ -30,12 +30,12 @@ test_that("furl() reverses unfurl()", {
     dist_sample(list(matrix(1:6, 3))),
     NA
   )
-  expect_equal(format(furl(unfurl(d))), format(d))
-  expect_equal(mean(furl(unfurl(d))), mean(d))
+  expect_equal(format(furl(unfurl_longer(d))), format(d))
+  expect_equal(mean(furl(unfurl_longer(d))), mean(d))
 })
 
 test_that("furling needs all the variates of a distribution, in order", {
-  v <- unfurl(c(mvn2, dist_normal(9), mvn3))
+  v <- unfurl_longer(c(mvn2, dist_normal(9), mvn3))
 
   expect_equal(furl(v[c(4, 5, 6, 3)]), c(mvn3, dist_normal(9)))
   expect_error(furl(v[2]), "Can't furl variate 2 of `MVN\\[2\\]`")
@@ -45,20 +45,20 @@ test_that("furling needs all the variates of a distribution, in order", {
 })
 
 test_that("subsetting the variates keeps their joint distribution", {
-  v <- unfurl(c(mvn2, mvn3))
+  v <- unfurl_longer(c(mvn2, mvn3))
   s <- v[c(4, 2)]
   expect_equal(mean(s), c(4, 2))
-  expect_equal(furl(unfurl(mvn2)[1:2]), mvn2)
+  expect_equal(furl(unfurl_longer(mvn2)[1:2]), mvn2)
 })
 
 test_that("a variate of a multivariate distribution has no value of its own", {
-  v <- unfurl(c(dist_normal(1, 2), mvn2, NA))
+  v <- unfurl_longer(c(dist_normal(1, 2), mvn2, NA))
   expect_equal(v[[1]], dist_normal(1, 2))
   expect_error(v[[2]], "Can't take variate 1 of `MVN\\[2\\]` on its own")
   expect_error(subvalues(v), "marginalise")
   expect_error(vctrs::vec_cast(v[2:3], new_dist()), "marginalise")
   expect_equal(subvalues(v[c(1, 4)]), c(dist_normal(1, 2), NA))
-  expect_equal(vctrs::vec_cast(unfurl(dist_normal(1:2)), new_dist()), dist_normal(1:2))
+  expect_equal(vctrs::vec_cast(unfurl_longer(dist_normal(1:2)), new_dist()), dist_normal(1:2))
 })
 
 test_that("marginalise() gives bundles of the marginal distributions", {
@@ -68,12 +68,12 @@ test_that("marginalise() gives bundles of the marginal distributions", {
   expect_identical(n_variates(m), c(1L, 2L, NA))
   expect_match(format(m[2]), "^N\\(1, 1\\) (x|\u00d7) N\\(2, 4\\)$")
   expect_equal(m[1], dist_normal(1, 2))
-  expect_equal(subvalues(unfurl(m)), c(dist_normal(c(1, 1, 2), c(2, 1, 2)), NA))
+  expect_equal(subvalues(unfurl_longer(m)), c(dist_normal(c(1, 1, 2), c(2, 1, 2)), NA))
   expect_identical(marginalize, marginalise)
 
   # Marginalising unfurled variates keeps their positions
-  expect_equal(furl(marginalise(unfurl(d))), m)
-  v <- unfurl(c(mvn2, mvn3))
+  expect_equal(furl(marginalise(unfurl_longer(d))), m)
+  v <- unfurl_longer(c(mvn2, mvn3))
   mv <- marginalise(v[c(4, NA, 2)])
   expect_true(S7::S7_inherits(mv, class_variates))
   expect_equal(subvalues(mv), c(dist_normal(4, 2), NA, dist_normal(2, 2)))
@@ -88,7 +88,7 @@ test_that("marginalise() gives bundles of the marginal distributions", {
 })
 
 test_that("marginal distributions of other families", {
-  marginal <- function(x) subvalues(unfurl(marginalise(x)))
+  marginal <- function(x) subvalues(unfurl_longer(marginalise(x)))
   expect_equal(
     marginal(dist_multivariate_t(df = 3, mu = list(c(0, 1, 2)), sigma = list(diag(c(1, 4, 9))))),
     dist_student_t(3, 0:2, 1:3)
@@ -110,16 +110,16 @@ test_that("marginal distributions of other families", {
 })
 
 test_that("mean() and variance() give the moments of each variate", {
-  v <- unfurl(c(dist_normal(1, 2), mvn2, mvn3))
+  v <- unfurl_longer(c(dist_normal(1, 2), mvn2, mvn3))
   expect_equal(mean(v), c(1, 1, 2, 3, 4, 5))
   expect_equal(variance(v), c(4, 1, 4, 1, 4, 9))
   expect_equal(mean(v[c(6, NA, 2)]), c(5, NA, 1))
-  expect_equal(mean(unfurl(dist_normal(1:3))), 1:3)
-  expect_equal(variance(unfurl(dist_dirichlet(list(c(1, 2, 3))))), variance(dist_dirichlet(list(c(1, 2, 3))))[1L, ])
+  expect_equal(mean(unfurl_longer(dist_normal(1:3))), 1:3)
+  expect_equal(variance(unfurl_longer(dist_dirichlet(list(c(1, 2, 3))))), variance(dist_dirichlet(list(c(1, 2, 3))))[1L, ])
 })
 
 test_that("variates combine with numbers and univariate distributions", {
-  v <- unfurl(mvn2)
+  v <- unfurl_longer(mvn2)
   out <- c(v, dist_normal(9))
   expect_true(S7::S7_inherits(out, class_variates))
   expect_equal(mean(out), c(1, 2, 9))
@@ -133,7 +133,7 @@ test_that("variates combine with numbers and univariate distributions", {
   # furled again; its other variates can be marginalised first
   v[2] <- dist_normal(7)
   expect_error(furl(v), "marginalise")
-  m <- unfurl(marginalise(mvn2))
+  m <- unfurl_longer(marginalise(mvn2))
   m[2] <- dist_normal(7)
   expect_equal(furl(m), c(dist_normal(1), dist_normal(7)))
 
@@ -143,8 +143,8 @@ test_that("variates combine with numbers and univariate distributions", {
 
 test_that("statistics give the statistic of each variate", {
   d <- c(dist_normal(1, 2), mvn2, NA)
-  v <- unfurl(d)
-  m <- subvalues(unfurl(marginalise(d)))
+  v <- unfurl_longer(d)
+  m <- subvalues(unfurl_longer(marginalise(d)))
 
   expect_equal(median(v), median(m))
   expect_equal(skewness(v), skewness(m))
@@ -173,7 +173,7 @@ test_that("statistics give the statistic of each variate", {
 
 test_that("generate() draws the variates jointly", {
   rho <- dist_multivariate_normal(list(c(0, 0)), list(matrix(c(1, 0.99, 0.99, 1), 2)))
-  v <- unfurl(c(dist_normal(5, 0), rho, NA))
+  v <- unfurl_longer(c(dist_normal(5, 0), rho, NA))
   set.seed(1)
   g <- generate(v, 500)
   expect_length(g, 4L)

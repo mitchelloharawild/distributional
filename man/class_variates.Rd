@@ -8,12 +8,12 @@ class_variates(...)
 }
 \arguments{
 \item{...}{Passed to \code{\link[subvec:class_subvec]{subvec::class_subvec()}}: the distributions \code{x} and
-the index \code{i} locating each variate. Use \code{\link[subvec:unfurl]{subvec::unfurl()}} instead.}
+the index \code{i} locating each variate. Use \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} instead.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
-\code{\link[subvec:unfurl]{subvec::unfurl()}} of a distribution vector gives a \code{class_variates} vector
+\code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} of a distribution vector gives a \code{class_variates} vector
 with one position per variate: a multivariate distribution spans as many
 positions as it has variates, and a univariate distribution takes one
 position. The joint distributions are kept whole, so the dependence
@@ -52,7 +52,7 @@ d <- c(
   dist_normal(1, 2),
   dist_multivariate_normal(list(c(1, 2)), list(matrix(c(4, 2, 2, 3), 2)))
 )
-v <- subvec::unfurl(d)
+v <- subvec::unfurl_longer(d)
 v
 mean(v)
 variance(v)
