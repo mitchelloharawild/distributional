@@ -1,4 +1,7 @@
-library(subvec, include.only = c("unfurl_longer", "furl", "furl_narrower", "subvalues"))
+library(subvec, include.only = c(
+  "unfurl_longer", "unfurl_wider", "unfurl", "furl", "furl_narrower", "furl_shorter",
+  "sv_dim", "sv_margin", "subvalues"
+))
 
 sigma2 <- matrix(c(1, 0.5, 0.5, 4), 2)
 mvn2 <- dist_multivariate_normal(list(c(1, 2)), list(sigma2))
@@ -195,12 +198,12 @@ test_that("unfurl_wider() gives a column per variate", {
   expect_equal(mean(m$V2), c(2, 4))
   # Each column refers to the joint distributions
   expect_equal(m$V2@x, d)
-  expect_equal(format(furl(furl_narrower(m))), format(d))
+  expect_equal(format(furl_narrower(m)), format(d))
 
   variates(d) <- c("a", "b")
   m <- subvec::unfurl_wider(d)
   expect_named(m, c("a", "b"))
-  expect_equal(furl(furl_narrower(m)), d)
+  expect_equal(furl_narrower(m), d)
   expect_error(subvec::unfurl_wider(c(dist_normal(), d)), "different widths")
 })
 
@@ -211,9 +214,9 @@ test_that("missing distributions unfurl with the number of variates of the other
   m <- subvec::unfurl_wider(x)
   expect_named(m, c("a", "b"))
   expect_equal(mean(m$b), c(2, NA, 4))
-  expect_equal(furl(furl_narrower(m)), x)
-  expect_identical(format(furl(furl_narrower(m))), format(x))
-  expect_identical(is.na(furl(furl_narrower(m))), c(FALSE, TRUE, FALSE))
+  expect_equal(furl_narrower(m), x)
+  expect_identical(format(furl_narrower(m)), format(x))
+  expect_identical(is.na(furl_narrower(m)), c(FALSE, TRUE, FALSE))
   expect_identical(dim(subvec::unfurl_wider(x[2])), c(1L, 2L))
 
   # The missing distribution keeps its variates when subset and combined
@@ -243,15 +246,15 @@ test_that("variates are columns of a tibble", {
   fc <- tibble::tibble(h = 1:3, subvec::unfurl_wider(d))
   expect_named(fc, c("h", "a", "b"))
   expect_equal(mean(fc$b), c(10, 20, NA))
-  expect_equal(furl(furl_narrower(fc[3:2, c("a", "b")])), d[3:2])
-  expect_equal(covariance(furl(furl_narrower(fc[2, c("a", "b")])))[[1]], covariance(d[2])[[1]])
-  expect_error(furl(furl_narrower(fc[c("b", "a")])), "in order")
+  expect_equal(furl_narrower(fc[3:2, c("a", "b")]), d[3:2])
+  expect_equal(covariance(furl_narrower(fc[2, c("a", "b")]))[[1]], covariance(d[2])[[1]])
+  expect_error(furl_narrower(fc[c("b", "a")]), "in order")
 
   # Without any distributions
   empty <- subvec::unfurl_wider(d[0])
   expect_named(empty, c("a", "b"))
-  expect_equal(furl(furl_narrower(vctrs::vec_rbind(empty, fc[c("a", "b")]))), d)
-  expect_length(furl(furl_narrower(empty)), 0L)
+  expect_equal(furl_narrower(vctrs::vec_rbind(empty, fc[c("a", "b")])), d)
+  expect_length(furl_narrower(empty), 0L)
 
   # Matrices of variates can be a column
   m <- array(unfurl_longer(d), c(2L, 3L))

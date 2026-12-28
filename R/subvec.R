@@ -26,6 +26,7 @@
 #' such as one series, furls to the joint distribution of its variates. This is
 #' supported for multivariate normal, multivariate t, degenerate and sample
 #' distributions, and mixtures and bundles of them.
+#'
 #' Bundles are the exception. A bundle is the joint distribution of
 #' components which are independent of each other (each keeping its own
 #' dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
@@ -46,14 +47,26 @@
 #' [generate()] draws from the joint distributions, so the draws of the
 #' variates of a distribution keep their dependence.
 #'
+#' For variates arranged as an array, [subvec::unfurl_longer()] and
+#' [subvec::unfurl_wider()] unfurl one dimension at a time, and
+#' [subvec::unfurl()] unfurls all of them into rows and columns. A position then
+#' refers to several variates (a slice of the array, such as one series) until
+#' every dimension is unfurled. Statistics of such a position are those of the
+#' joint distribution of its variates, as for a furled distribution. Its
+#' [mean()][mean.distribution()] and [variance()] are a row of a matrix, points
+#' (such as `at`) are a matrix with a column for each of its variates, and its
+#' draws are a matrix. Other than the mean, variance and draws, these are
+#' supported for the distributions which can be furled in parts.
+#'
 #' [subvec::unfurl_wider()] gives a data frame with a column for each variate,
-#' or for each variate along one dimension of an array of variates.
+#' or for each slice along one dimension of an array of variates.
 #' Each column refers to the joint distributions, so it has all of their
 #' information. Separate calls of [generate()] for each column are separate
 #' draws of the joint distributions, so the draws of different columns are
-#' independent. To draw the variates jointly, gather the columns with
-#' [subvec::furl_narrower()] first. [subvec::furl()] of these gives back the
-#' distributions. Combining the columns into one vector (as
+#' independent. To draw the variates jointly, furl the columns with
+#' [subvec::furl_narrower()] first, which gives back the distributions (or
+#' positions with all of the columns, if other dimensions are still unfurled).
+#' Combining the columns into one vector (as
 #' `tidyr::pivot_longer()` does) also treats them as separate distributions.
 #'
 #' @param ... Passed to [subvec::class_subvec()]: the distributions `x` and
@@ -79,6 +92,14 @@
 #' # Marginal distributions are taken explicitly
 #' subvec::furl(marginalise(v[3]))
 #'
+#' # Slices of an array of variates have joint distributions
+#' y <- dist_multivariate_normal(list(1:6), list(diag(6) + 0.5))
+#' variates(y) <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
+#' s <- subvec::unfurl_longer(y, margin = "series")
+#' s
+#' mean(s)
+#' density(s, cbind(1, 2))
+#'
 #' @importFrom subvec unfurl_longer sv_widths sv_dim sv_dimnames sv_subslice sv_subindex sv_wrap
 #' @export
 class_variates <- S7::new_class(
@@ -87,7 +108,7 @@ class_variates <- S7::new_class(
   package = "distributional"
 )
 
-S7::method(unfurl_longer, class_distribution) <- function(x, ...) {
+S7::method(unfurl_longer, class_distribution) <- function(x, ..., margin = NULL) {
   # Missing distributions store the number of variates of the others, if they
   # agree, or else of the named dimensions
   w <- n_variates(x)
@@ -302,10 +323,12 @@ S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
 }
 
 # A variate without a value of its own is itself, still in its joint
-# distribution (so tibbles with matrices of variates can be printed)
+# distribution (so tibbles with matrices of variates can be printed), and so is
+# a slice of an array of variates
 #' @method [[ distributional::variates
 #' @export
 `[[.distributional::variates` <- function(x, i, ...) {
+  if (!is.null(subvec::sv_margin(x))) return(x[i])
   tryCatch(NextMethod(), distributional_error_joint_variate = function(e) x[i])
 }
 
@@ -349,11 +372,15 @@ variate_matrix <- function(res, k) {
   .part = subvec::sv_part_matrix
 )
 
-# The marginal distribution of the variate at each position of `x`, as a
-# distribution vector
+# The marginal distribution of the variate at each position of `x`, or the joint
+# distribution of its variates for slices of an array, as a distribution vector
 position_marginals <- function(x) {
-  out <- subvec::sv_apply(x, identity, .part = variate_marginals)
-  # Without any (non-missing) positions, sv_apply() gives logical NAs
+  out <- if (is.null(subvec::sv_margin(x))) {
+    subvec::sv_apply(x, identity, .part = variate_marginals)
+  } else {
+    subvec::sv_furl_each(x)
+  }
+  # Without any (non-missing) positions, there may be no distributions
   if (!inherits(out, "distribution")) out <- vec_init(new_dist(), length(x))
   out
 }
@@ -369,9 +396,10 @@ variates_stat <- function(.f) {
 # A statistic `.f` of each position at a point (`at`, `q` or `p`): a vector
 # of points aligned with the positions (recycled) gives a value for each
 # position, and a list of such vectors gives a data frame with a column for
-# each.
+# each. Slices of an array of variates take points as furled distributions do.
 variates_stat_at <- function(x, .f, at, ..., arg) {
   m <- position_marginals(x)
+  if (!is.null(subvec::sv_margin(x))) return(.f(m, at, ...))
   if (is.list(at) && !is.data.frame(at)) {
     at <- lapply(at, vec_recycle, size = length(x), x_arg = arg)
     return(.f(m, at, ...))
@@ -429,11 +457,12 @@ variates_stat_at <- function(x, .f, at, ..., arg) {
 `hdr.distributional::variates` <- variates_stat(hdr)
 
 # Draws of each position, drawn jointly from the distribution of its variate
-# (so the draws of the variates of a distribution keep their dependence).
+# (so the draws of the variates of a distribution keep their dependence). Slices
+# of an array of variates have a matrix of draws, with a column for each variate.
 #' @method generate distributional::variates
 #' @export
 `generate.distributional::variates` <- function(x, times, ...) {
-  subvec::sv_apply(
+  out <- subvec::sv_apply(
     x,
     function(d) {
       .mapply(function(g, k) {
@@ -445,4 +474,6 @@ variates_stat_at <- function(x, .f, at, ..., arg) {
     },
     .part = subvec::sv_part_cols
   )
+  if (is.null(subvec::sv_margin(x)) || !is.list(out)) return(out)
+  lapply(out, function(g) if (!is.null(g)) do.call(cbind, g))
 }

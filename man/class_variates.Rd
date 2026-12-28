@@ -36,6 +36,7 @@ the array, whatever the order of the positions. A regular part of the array,
 such as one series, furls to the joint distribution of its variates. This is
 supported for multivariate normal, multivariate t, degenerate and sample
 distributions, and mixtures and bundles of them.
+
 Bundles are the exception. A bundle is the joint distribution of
 components which are independent of each other (each keeping its own
 dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
@@ -56,14 +57,26 @@ joint distributions, which are also those of their marginal distributions.
 \code{\link[=generate]{generate()}} draws from the joint distributions, so the draws of the
 variates of a distribution keep their dependence.
 
+For variates arranged as an array, \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} and
+\code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} unfurl one dimension at a time, and
+\code{\link[subvec:unfurl]{subvec::unfurl()}} unfurls all of them into rows and columns. A position then
+refers to several variates (a slice of the array, such as one series) until
+every dimension is unfurled. Statistics of such a position are those of the
+joint distribution of its variates, as for a furled distribution. Its
+\link[=mean.distribution]{mean()} and \code{\link[=variance]{variance()}} are a row of a matrix, points
+(such as \code{at}) are a matrix with a column for each of its variates, and its
+draws are a matrix. Other than the mean, variance and draws, these are
+supported for the distributions which can be furled in parts.
+
 \code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives a data frame with a column for each variate,
-or for each variate along one dimension of an array of variates.
+or for each slice along one dimension of an array of variates.
 Each column refers to the joint distributions, so it has all of their
 information. Separate calls of \code{\link[=generate]{generate()}} for each column are separate
 draws of the joint distributions, so the draws of different columns are
-independent. To draw the variates jointly, gather the columns with
-\code{\link[subvec:furl_narrower]{subvec::furl_narrower()}} first. \code{\link[subvec:furl]{subvec::furl()}} of these gives back the
-distributions. Combining the columns into one vector (as
+independent. To draw the variates jointly, furl the columns with
+\code{\link[subvec:furl_narrower]{subvec::furl_narrower()}} first, which gives back the distributions (or
+positions with all of the columns, if other dimensions are still unfurled).
+Combining the columns into one vector (as
 \code{tidyr::pivot_longer()} does) also treats them as separate distributions.
 }
 \examples{
@@ -85,5 +98,13 @@ subvec::furl(v[2:3])
 
 # Marginal distributions are taken explicitly
 subvec::furl(marginalise(v[3]))
+
+# Slices of an array of variates have joint distributions
+y <- dist_multivariate_normal(list(1:6), list(diag(6) + 0.5))
+variates(y) <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
+s <- subvec::unfurl_longer(y, margin = "series")
+s
+mean(s)
+density(s, cbind(1, 2))
 
 }

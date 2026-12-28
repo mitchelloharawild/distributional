@@ -157,7 +157,18 @@ vec_ptype_abbr_distribution <- function(x, ...){
 # where `format()` was always just per-element character formatting.
 #' @export
 format.distribution <- function(x, ...) {
-  apply_dist(x, format, ..., .ptype = character())
+  out <- apply_dist(x, format, ..., .ptype = character())
+  vars <- variates(x)
+  if (!is.list(vars)) return(out)
+  # Families shown with their number of variates show the dimensions of an array
+  for (w in unique(stats::na.omit(n_variates(x)))) {
+    d <- paste(variate_dims(vars, w), collapse = ",")
+    out <- sub(
+      sprintf("^(MVN|MVT|Dirichlet|Multinomial\\(.*\\)|Degen|bundle)\\[%i\\]", w),
+      sprintf("\\1[%s]", d), out
+    )
+  }
+  out
 }
 vec_ptype_full_distribution <- function(x, ...){
   "distribution"
@@ -226,8 +237,10 @@ format.pillar_distribution <- function(x, width, ...) {
 #' with the first dimension varying fastest. One of the dimensions can be `NULL`
 #' (without names): its extent follows from the number of variates, so it can
 #' differ between distributions. Statistics still have a column for each
-#' variate, without names. [subvec::unfurl_wider()] gives a column for each
-#' variate along one dimension, and rows for the others.
+#' variate, without names. [subvec::unfurl()] gives a column for each variate
+#' along one dimension, and rows for the others. [subvec::unfurl_longer()] and
+#' [subvec::unfurl_wider()] unfurl one dimension at a time (see
+#' [class_variates]).
 #'
 #' @param x The distribution(s).
 #' @param value A character vector of variate names, a list of names for each
@@ -244,7 +257,7 @@ format.pillar_distribution <- function(x, width, ...) {
 #' # Two measurements of each of three series
 #' y <- dist_multivariate_normal(list(1:6), list(diag(6)))
 #' variates(y) <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
-#' subvec::unfurl_wider(y)
+#' subvec::unfurl(y)
 #'
 #' @export
 variates <- function(x) {

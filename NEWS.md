@@ -18,9 +18,12 @@
   agree. This adds subvec to Imports.
 * The variates of a distribution can be arranged as an array, such as several
   measurements of each of several series, by giving `variates()` a list with
-  the names of each dimension. `subvec::unfurl_wider()` then gives a column for
-  each variate along one dimension and rows for the others, and furling part of
-  the array (such as one series) gives the joint distribution of its variates.
+  the names of each dimension. Distributions then show their dimensions, such as
+  `MVN[3,2]`. `subvec::unfurl_longer()` and `subvec::unfurl_wider()` unfurl one
+  dimension into positions or columns, and `subvec::unfurl()` unfurls all of them
+  into rows and columns. Positions which are slices of the array (such as one
+  series) have the statistics of the joint distribution of their variates.
+  Furling part of the array gives the joint distribution of its variates.
 * `marginalise()` (or `marginalize()`) replaces each multivariate distribution
   with a bundle of its marginal distributions, removing the dependence between
   its variates. A bundle is the joint distribution of components which are
