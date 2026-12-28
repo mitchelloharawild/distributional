@@ -444,7 +444,7 @@ test_that("sqrt-scale transformed quantiles are ascending (fabletools#442)", {
 test_that("support and cdf of x^2 over a Normal (#129)", {
   d <- dist_transformed(dist_normal(2.3, 0.45), function(x) x^2, function(x) sqrt(x))
   # Mapping the limits of the normal would give (Inf, Inf)
-  expect_equal(field(support(distributional:::dist_elem(d, 1)), "lim")[[1]], c(NA_real_, NA_real_))
+  expect_equal(field(support(distributional:::dist_elem(d, 1)), "lim")[[1]], c(0, Inf))
   expect_equal(unlist(cdf(d, c(1, 5, 10))), pnorm(sqrt(c(1, 5, 10)), 2.3, 0.45))
 })
 
@@ -876,7 +876,7 @@ test_that("mean() of vectors of transformed discrete distributions", {
 
 test_that("limits of the support aren't from limits which contradict the transformation", {
   x <- dist_normal(10, 1)^2
-  expect_equal(field(support(x), "lim")[[1]], c(NA_real_, NA_real_))
+  expect_equal(field(support(x), "lim")[[1]], c(0, Inf))
   expect_equal(cdf(x, 81), pnorm(9, 10))
   expect_equal(density(x, 81), dnorm(9, 10) / 18, tolerance = 1e-6)
   # Both limits are 0

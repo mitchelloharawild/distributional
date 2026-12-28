@@ -342,7 +342,35 @@ transformed_lattice_proto <- function(proto, pts, lim, tf) {
 #' @export
 support.dist_transformed <- function(x, ...) {
   transformed_by_group(x, function(dist, tf, inv, idx) {
-    transformed_support(dist, tf)
+    id <- vec_group_id(dist)
+    dist <- dist[!duplicated(id)]
+    base_sup <- support(dist)
+    sup <- transformed_support(dist, tf, base_sup)
+    lim <- field(sup, "lim")
+    closed <- field(sup, "closed")
+
+    # Limits of transformations which aren't monotonic over the whole support
+    unknown <- which(
+      vapply(lim, function(l) length(l) == 2L && all(is.na(l)), logical(1L)) &
+        !vapply(field(base_sup, "lim"), anyNA, logical(1L))
+    )
+    lattice <- support_is_lattice(base_sup)[unknown]
+    for (i in unknown[lattice]) {
+      points <- transformed_points(dist[i], tf)
+      if (is.null(points) || points$undefined > 1e-4) next
+      lim[[i]] <- points$lim
+      closed[[i]] <- !points$open
+    }
+    if (!all(lattice)) {
+      i <- unknown[!lattice]
+      pieces <- transformed_pieces(dist[i], tf)
+      range <- pieces_range(pieces)
+      ok <- pieces$ok & pieces$undefined <= 1e-4 & pieces$unresolved <= pieces_tol &
+        !is.na(range$lower) & !is.na(range$upper)
+      lim[i[ok]] <- Map(c, range$lower, range$upper)[ok]
+      closed[i[ok]] <- range$closed[ok]
+    }
+    vec_slice(new_support_region(field(sup, "x"), lim, closed), id)
   })
 }
 

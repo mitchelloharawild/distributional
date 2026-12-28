@@ -252,3 +252,23 @@ test_that("methods using quantiles of non-monotonic transformations", {
   expect_length(testthat::capture_warnings(hilo(x)), 1L)
   expect_length(testthat::capture_warnings(hdr(x)), 1L)
 })
+
+test_that("support() of non-monotonic transformations", {
+  limits <- function(x) field(support(x), "lim")[[1]]
+  expect_equal(limits(dist_normal()^2), c(0, Inf))
+  expect_equal(limits((dist_normal() - 1)^2 + 2), c(2, Inf))
+  expect_equal(limits(abs(dist_uniform(-2, 1))), c(0, 2))
+  expect_equal(limits(sin(dist_normal())), c(-1, 1))
+  expect_equal(limits(transformed(dist_normal(), function(x) 1 / x)), c(-Inf, Inf))
+  expect_equal(limits((dist_poisson(3) - 3)^2), c(0, Inf))
+  expect_equal(limits(-(dist_binomial(5, 0.5) - 3)^2), c(-9, 0))
+  # Inf - Inf at the limit
+  expect_equal(limits(transformed(dist_normal(), function(x) x^2 - x)), c(-0.25, Inf))
+  # Limits are only included if they are reached
+  x <- c(dist_normal()^2, transformed(dist_normal(), function(x) exp(-x^2)), abs(dist_uniform(-2, 1)))
+  expect_equal(format(support(x)), c("[0,Inf)", "(0,1]", "[0,2]"))
+
+  # Unknown
+  expect_equal(limits(transformed(dist_normal(), function(x) x * sin(x))), c(NA_real_, NA_real_))
+  expect_equal(limits(transformed(dist_normal(), function(x) sin(5000 * x))), c(NA_real_, NA_real_))
+})
