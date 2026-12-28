@@ -20,12 +20,12 @@
 #' the calling environment's search path is used to find the distribution
 #' functions. Alternatively, an arbitrary environment can also be provided here.
 #' @param discrete Is the wrapped distribution discrete, with all of its mass on
-#' integers? The default (`NULL`) detects this from the type of value returned
-#' by the random generation (`r`) function: integers for a discrete
-#' distribution, doubles for a continuous one. Use `TRUE` for a discrete
-#' distribution whose `r` function returns doubles, and `FALSE` for a continuous
-#' distribution whose `r` function returns integers. Discrete distributions with
-#' mass between the integers (such as on 0.5, 1, 1.5, ...) aren't supported.
+#' integers? The default (`NULL`) detects this from the random generation (`r`)
+#' and cumulative probability (`p`) functions: a distribution is discrete if `r`
+#' returns integers, or if it returns whole numbers and `p` is constant between
+#' them. Use `TRUE` or `FALSE` if this isn't correct, such as if there is no `r`
+#' function. Discrete distributions with mass between the integers (such as on
+#' 0.5, 1, 1.5, ...) aren't supported.
 # #' @param p,d,q,r The functions used to compute the p/d/q/r
 # #' (pdf/cdf/quantile/generate)
 #'
@@ -36,7 +36,7 @@
 #' depend on the specific distribution being wrapped.
 #'
 #' The limits of a wrapped distribution's `support()` are found from its `q` and
-#' `d` functions, and whether it is discrete from its `r` function unless
+#' `d` functions, and whether it is discrete from its `r` and `p` functions unless
 #' `discrete` is given. Methods such as `mean()`, `variance()` and `hdr()` treat
 #' the `d` function of a discrete distribution as a mass function, and that of a
 #' continuous distribution as a density. They are wrong if the type is wrong: the
@@ -53,8 +53,8 @@
 #' quantile(dist, 0.975) # qnorm()
 #' generate(dist, 10) # rnorm()
 #'
-#' # Distributions on the integers can be declared with `discrete = TRUE`,
-#' # which is needed when the `r` function returns doubles.
+#' # Distributions on the integers are detected, or can be declared with
+#' # `discrete = TRUE`.
 #' dist <- dist_wrap("binom", size = 10, prob = 0.3, discrete = TRUE)
 #' support(dist)
 #' mean(dist)
@@ -77,8 +77,6 @@ dist_wrap <- function(dist, ..., package = NULL, discrete = NULL){
     env <- as.environment(package)
   }
   par <- list2(dist = dist, env = list(env), ...)
-  # Only stored if it is given. A missing value for "detect the type" would make
-  # `==` of the distributions missing, as it compares their fields.
   if (!is.null(discrete)) {
     discrete <- vec_cast(discrete, logical())
     if (anyNA(discrete)) abort("`discrete` must be `TRUE`, `FALSE` or `NULL`, not `NA`.")
@@ -88,7 +86,10 @@ dist_wrap <- function(dist, ..., package = NULL, discrete = NULL){
   # Record fields must be named, so name unnamed (positional) arguments by order
   unnamed <- which(names(par) == "")
   names(par)[unnamed] <- paste0(".arg", seq_along(unnamed))
-  new_dist(!!!par, class = "dist_wrap")
+  out <- new_dist(!!!par, class = "dist_wrap")
+  if (!is.null(discrete)) return(out)
+  # Detected once here, rather than whenever the support is needed
+  new_dist(!!!par, discrete = wrap_is_discrete(out), class = "dist_wrap")
 }
 
 # Fields which describe the wrapped distribution itself, rather than parameters
@@ -208,9 +209,8 @@ parameters.dist_wrap <- function(x, ...) {
   dist_fields_except(x, c("env", "discrete"))
 }
 
-# The support is found as for any other distribution, which detects whether it is
-# discrete from the type of value returned by the `r` function. The `discrete`
-# argument of `dist_wrap()` overrides this.
+# The support is found as for any other distribution, except for whether it is
+# on the integers
 #' @export
 support.dist_wrap <- function(x, ...) {
   if (vec_size(x) != 1L) {
@@ -218,10 +218,8 @@ support.dist_wrap <- function(x, ...) {
   }
   out <- NextMethod()
   proto <- field(out, "x")[[1L]]
-  # `NULL` if it wasn't given
-  discrete <- x[["discrete"]]
-  if (!is.null(discrete) && (is.numeric(proto) || is.logical(proto))) {
-    storage.mode(proto) <- if (discrete) "integer" else "double"
+  if (is.numeric(proto) || is.logical(proto)) {
+    storage.mode(proto) <- if (x[["discrete"]]) "integer" else "double"
     field(out, "x") <- list(proto)
   }
   if (is.integer(proto) && !is.matrix(proto)) {
@@ -231,6 +229,31 @@ support.dist_wrap <- function(x, ...) {
     field(out, "closed") <- list(is.finite(lim))
   }
   out
+}
+
+# Whether each of the wrapped distributions `x` (a distribution vector) is on the
+# integers. This is if their draws are integers, or if they are whole numbers and
+# the c.d.f. is constant between them. The latter is not so for a continuous
+# distribution with a point mass (such as a zero inflated one), whose draws might
+# all be 0. It is `FALSE` if the functions needed don't exist.
+wrap_is_discrete <- function(x) {
+  tryCatch(suppressWarnings({
+    draws <- restore_rng(generate(x, 20), seed = 1)
+    out <- vapply(draws, function(d) is.integer(d) || is.logical(d), logical(1L))
+    # All large doubles are whole numbers
+    whole <- vapply(draws, function(d) {
+      is.double(d) && !is.matrix(d) && isTRUE(all(abs(d) < 1e9 & d == round(d)))
+    }, logical(1L))
+    check <- which(whole)
+    if (!length(check)) return(out)
+    dist <- rep(check, lengths(draws[check]))
+    at <- unlist(draws[check])
+    flat <- near(
+      dist_paired(cdf, x[dist], q = at), dist_paired(cdf, x[dist], q = at + 0.5)
+    )
+    out[check] <- vapply(split(flat %in% TRUE, dist), all, logical(1L))
+    out
+  }), error = function(e) rep(FALSE, length(x)))
 }
 
 # The smallest and largest integers of a wrapped discrete distribution, from its

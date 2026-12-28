@@ -78,9 +78,9 @@ dunif_env <- function(q0 = 0) {
 test_that("dist_wrap(discrete = TRUE) has a support on the integers", {
   env <- dunif_env()
 
-  # Detected from the (double) type of `rdunif()`, so treated as continuous
+  # The support is the same if it is detected
   d <- dist_wrap("dunif", min = 1, max = 6, package = env)
-  expect_equal(format(support(d)), "[1,6]")
+  expect_equal(format(support(d)), "{1,2,...,6}")
 
   d <- dist_wrap("dunif", min = 1, max = 6, package = env, discrete = TRUE)
   expect_equal(support(d), new_support_region(list(integer()), list(c(1, 6)), list(c(TRUE, TRUE))))
@@ -135,11 +135,12 @@ test_that("dist_wrap(discrete = ) is vectorised, combined and compared", {
   # With distributions whose type is detected
   auto <- dist_wrap("dunif", 1, 6, package = env)
   x <- c(auto, x[1], dist_wrap("norm", 1, 2))
-  expect_equal(format(support(x)), c("[1,6]", "{1,2,...,6}", "R"))
-  expect_equal(mean(x)[2:3], c(3.5, 1), tolerance = 1e-2)
+  expect_equal(format(support(x)), c("{1,2,...,6}", "{1,2,...,6}", "R"))
+  expect_equal(mean(x), c(3.5, 3.5, 1), tolerance = 1e-6)
 
   expect_equal(x == x, c(TRUE, TRUE, TRUE))
-  expect_false(auto == x[2])
+  expect_true(auto == x[2])
+  expect_false(auto == dist_wrap("dunif", 1, 6, package = env, discrete = FALSE))
 })
 
 test_that("dist_wrap(discrete = ) must be logical and not missing", {
@@ -175,4 +176,33 @@ test_that("dist_wrap() finds functions in packages which aren't attached", {
   skip_if("package:actuar" %in% search())
   x <- dist_wrap("invparalogis", package = "actuar", shape = 2, rate = 2)
   expect_equal(density(x, 1), actuar::dinvparalogis(1, shape = 2, rate = 2))
+})
+
+test_that("dist_wrap() detects discrete distributions with draws of doubles (#175)", {
+  env <- dunif_env()
+  d <- dist_wrap("dunif", min = 1, max = 6, package = env)
+  expect_equal(mean(d), 3.5)
+  expect_equal(variance(d), 35 / 12)
+  # Without changing the random numbers
+  set.seed(1)
+  seed <- .Random.seed
+  dist_wrap("dunif", min = 1, max = 6, package = env)
+  expect_identical(.Random.seed, seed)
+
+  is_discrete <- function(...) is.integer(field(support(dist_wrap(...)), "x")[[1]])
+  # A continuous distribution with mass at 0, which almost all of its draws are
+  env$dzexp <- function(x, p) ifelse(x == 0, p, (1 - p) * dexp(x))
+  env$pzexp <- function(q, p) ifelse(q < 0, 0, p + (1 - p) * pexp(q))
+  env$qzexp <- function(u, p) ifelse(u <= p, 0, qexp(pmax(0, u - p) / (1 - p)))
+  env$rzexp <- function(n, p) ifelse(runif(n) < p, 0, rexp(n))
+  expect_false(is_discrete("zexp", 0.999, package = env))
+  # Large values are whole numbers in floating point
+  expect_false(is_discrete("unif", 1e17, 2e17))
+  expect_false(is_discrete("norm", 0, 1))
+  # Without a c.d.f. it isn't known
+  env$dhalf <- env$ddunif
+  env$qhalf <- env$qdunif
+  env$rhalf <- env$rdunif
+  expect_false(is_discrete("half", 1, 6, package = env))
+  expect_true(is_discrete("half", 1, 6, package = env, discrete = TRUE))
 })

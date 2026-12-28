@@ -95,14 +95,23 @@ instead summed over its support,
 Following the closed-form moments of distributions such as
 \code{\link[=dist_cauchy]{dist_cauchy()}} and \code{\link[=dist_student_t]{dist_student_t()}}, the mean is \code{Inf} (or \code{-Inf})
 when the expectation diverges in one direction, and \code{NA} when it is
-undefined (it diverges in both directions, or \eqn{g(X)} is undefined
-with a probability of more than 1e-12). For example, the inverse of a Box-Cox
-transformation with \eqn{\lambda < 0}{lambda < 0} is undefined beyond
-\eqn{-1/\lambda}{-1/lambda}, so the mean of a back-transformed normal
-distribution is \code{NA} when it is wide enough to reach this limit. Divergence is identified from the growth of
-the integral over successive blocks of the tails. If the expectation
-can't be computed accurately, including when it can't be determined
-whether it diverges, \code{NA} is returned with a warning.
+undefined (it diverges in both directions). Divergence is identified from
+the growth of the integral over successive blocks of the tails. If the
+expectation can't be computed accurately, including when it can't be
+determined whether it diverges, \code{NA} is returned with a warning.
+
+\strong{Undefined transformations}: \eqn{g} may be undefined for some values of
+\eqn{X}, such as the square root or logarithm of a normal distribution. If
+this is in the tails of \eqn{X} with a probability of at most 1e-4, the mean
+and variance are of \eqn{g(X)} given that it is defined. This is the same as
+using \code{\link[=dist_truncated]{dist_truncated()}} to limit \eqn{X} to these values, and there is a
+warning if the probability is more than 1e-8. They are \code{NA} with a warning if
+the probability is larger, or if the result isn't finite. For example, the
+inverse of a Box-Cox transformation with \eqn{\lambda < 0}{lambda < 0} is
+undefined beyond \eqn{-1/\lambda}{-1/lambda}, and has an infinite
+expectation near this limit if \eqn{\lambda \ge -1}{lambda >= -1}. The mean of
+a back-transformed normal distribution is then \code{NA}, unless the probability
+of reaching the limit is less than 1e-12.
 
 \strong{Variance}: Computed in the same way as the mean, as
 \eqn{\mathrm{Var}(Y) = E[(g(X) - E(Y))^2]}{Var(Y) = E[(g(X) - E(Y))^2]}.

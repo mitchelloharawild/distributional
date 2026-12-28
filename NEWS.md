@@ -15,12 +15,11 @@
   and `dist_gamma()` and `dist_exponential()` with the same rate.
 * Products and ratios of independent `dist_lognormal()` distributions are now
   supported, giving log-normal distributions.
-* `dist_wrap()` gains a `discrete` argument, for whether the wrapped
-  distribution is on the integers. By default this is still detected from the
-  type of value returned by the `r` function, which is wrong for discrete
-  distributions whose `r` function returns doubles (such as
-  `extraDistr::rdunif()`). Their `mean()` and `variance()` were 0, and are now
-  correct with `discrete = TRUE` (#175).
+* `dist_wrap()` now detects discrete distributions whose `r` function returns
+  whole numbers as doubles (such as `extraDistr::rdunif()`), rather than only
+  integers. Their `mean()` and `variance()` were 0. The new `discrete` argument
+  declares whether the wrapped distribution is on the integers, if this isn't
+  detected correctly (#175).
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate
@@ -37,10 +36,14 @@
   expectation operator E[g(X)], including for non-monotonic `g`. Divergent
   expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
   that can't be computed accurately return `NA` with a warning. The returned
-  values change for any non-linear transformation (#180). In particular, the
-  mean is `NA` if `g(X)` is undefined with positive probability, which can
-  affect the point forecasts of models using a Box-Cox transformation with a
-  negative `lambda`.
+  values change for any non-linear transformation (#180).
+* `mean()` and `variance()` of transformations which are undefined for some
+  values, such as `sqrt(dist_normal(5, 1))`, ignore these values if they are in
+  the tails with a probability of at most 1e-4. This is the same as limiting the
+  distribution with `dist_truncated()`. Otherwise they are `NA`, which can affect
+  the point forecasts of models using a Box-Cox transformation with a negative
+  `lambda`. Both give one warning for a vector of distributions, unless the
+  probability is negligible.
 * Improved the performance of transformed distributions with many different
   transformations, such as the forecasts of many models.
 * Improved the performance of evaluating a `dist_convolved()` at many values, by
