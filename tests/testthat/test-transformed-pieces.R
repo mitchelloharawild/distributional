@@ -178,3 +178,77 @@ test_that("expensive work isn't repeated for each point", {
   # (other than finding the preimage of each point)
   expect_lt(evaluated, once + 2 * 500)
 })
+
+test_that("quantile() of non-monotonic transformations", {
+  p <- c(1e-6, 0.01, 0.3, 0.5, 0.9, 0.999, 1 - 1e-9)
+  expect_equal(quantile(dist_normal()^2, p)[[1]], qchisq(p, 1), tolerance = 1e-8)
+  expect_equal(quantile(abs(dist_normal()), p)[[1]], qnorm((1 + p) / 2), tolerance = 1e-8)
+  expect_equal(quantile(abs(dist_normal()), 1e-20, tail = "upper"), qnorm(5e-21, lower.tail = FALSE))
+  expect_equal(quantile(dist_normal(2, 1)^2, c(0.001, 0.01))[[1]], qchisq(c(0.001, 0.01), 1, 4), tolerance = 1e-8)
+  # Further into the tails than the direction is usually checked
+  expect_equal(quantile(dist_normal(5, 1)^2, 1e-7), qchisq(1e-7, 1, 25), tolerance = 1e-6)
+  # The limits of the support
+  expect_equal(quantile(dist_normal()^2, c(0, 1))[[1]], c(0, Inf))
+  expect_equal(quantile(dist_normal(10, 1)^2, c(0, 1))[[1]], c(0, Inf))
+  expect_equal(quantile(sin(dist_normal()), c(0, 1), tail = "upper")[[1]], c(1, -1))
+
+  # A point mass
+  x <- transformed(dist_normal(), function(x) pmax(abs(x), 1))
+  expect_equal(quantile(x, c(0.01, 0.68, 0.9))[[1]], c(1, 1, qnorm(0.95)))
+  # Undefined values
+  expect_equal(suppressWarnings(quantile(sqrt(dist_normal(4, 1)), 1e-6)),
+    sqrt(qnorm(1e-6 * pnorm(4) + pnorm(-4), 4)), tolerance = 1e-6)
+  expect_warning(q <- quantile(log(dist_normal()), 0.9), "undefined")
+  expect_equal(q, NA_real_)
+})
+
+test_that("non-monotonic transformations are consistent", {
+  set.seed(1)
+  p <- c(0.02, 0.2, 0.5, 0.83, 0.99)
+  xs <- list(
+    transformed(dist_normal(), function(x) (x^2 - 1)^2),
+    transformed(dist_gamma(2, 1), function(x) x^3 - 6 * x^2 + 9 * x),
+    transformed(dist_normal(), function(x) 1 / x),
+    transformed(dist_normal(), function(x) ifelse(x > 0.3, x - 2, x)),
+    transformed(dist_normal(), function(x) x * sin(x)),
+    transformed(dist_uniform(-1, 2), function(x) x^2),
+    # An inverse Box-Cox transformation, with a pole at 2
+    transformed(dist_normal(1.5, 0.3), function(x) sign(1 - x / 2) * abs(1 - x / 2)^-2)
+  )
+  for (x in xs) {
+    q <- quantile(x, p)[[1]]
+    expect_equal(cdf(x, q)[[1]], p)
+    expect_equal(cdf(x, q, tail = "upper")[[1]], 1 - p)
+    expect_equal(quantile(x, 1 - p, tail = "upper")[[1]], q)
+    expect_lt(max(abs(ecdf(generate(x, 1e5)[[1]])(q) - p)), 0.01)
+    mid <- quantile(x, c(0.6, 0.61))[[1]]
+    expect_equal(integrate(function(at) density(x, at)[[1]], mid[1], mid[2])$value, 0.01, tolerance = 1e-5)
+  }
+  # All of the density, and the mean
+  x <- dist_normal(1, 1)^2
+  # (over the square root, as the density is infinite at 0)
+  total <- function(f) integrate(function(r) 2 * r * f(r^2) * density(x, r^2)[[1]], 0, 12)$value
+  expect_equal(total(function(y) 1), 1, tolerance = 1e-6)
+  expect_equal(total(identity), mean(x), tolerance = 1e-6)
+})
+
+test_that("methods using quantiles of non-monotonic transformations", {
+  x <- c(dist_normal()^2, exp(dist_gamma(2, 1)), dist_missing(), (dist_poisson(3) - 3)^2)
+  expect_no_warning(m <- median(x))
+  expect_equal(m, c(qchisq(0.5, 1), exp(qgamma(0.5, 2, 1)), NA, 1))
+  expect_equal(hilo(dist_normal()^2), new_hilo(qchisq(0.025, 1), qchisq(0.975, 1), 95))
+  # The most dense region of a distribution with a mode at 0
+  h <- hdr(dist_normal()^2)
+  expect_equal(field(h, "upper")[[1]], qchisq(0.95, 1), tolerance = 0.02)
+  expect_lt(field(h, "lower")[[1]], 1e-5)
+  # Two modes
+  h <- hdr(sin(dist_normal(0, 3)), 50)
+  expect_length(field(h, "upper")[[1]], 2L)
+  # Only point masses
+  expect_warning(h <- hdr(floor(dist_normal())), "point masses")
+  expect_equal(field(h, "upper")[[1]], NA_real_)
+
+  x <- c(transformed(dist_normal(), function(x) sin(5000 * x)), log(dist_normal()))
+  expect_length(testthat::capture_warnings(hilo(x)), 1L)
+  expect_length(testthat::capture_warnings(hdr(x)), 1L)
+})

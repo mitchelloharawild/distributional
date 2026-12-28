@@ -371,6 +371,12 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
     return(new_hdr(lower = pt, upper = pt, size = size))
   }
   dist_y <- density(dx, dist_x)[[1L]]
+  # There is no density if there are only point masses (such as for
+  # `floor(dist_normal())`)
+  if (all(dist_y == Inf, na.rm = TRUE)) {
+    rlang::warn("Cannot compute the highest density region of a distribution with only point masses, returning `NA`.")
+    return(new_hdr(lower = list(NA_real_), upper = list(NA_real_), size = size))
+  }
   alpha <- quantile(dist_y, probs = 1-size/100)
 
   crossing_alpha <- function(alpha, x, y){

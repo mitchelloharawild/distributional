@@ -583,9 +583,6 @@ quantile.dist_transformed <- function(x, p, ..., tail = "lower"){
     out[which(dir == 0L)] <- NA
     todo <- which(is.na(out) & !is.na(p))
     if (length(todo)) {
-      lattice <- is_lattice(dist[todo])
-      warn_transformed("quantile", !lattice, !lattice, 0)
-      todo <- todo[lattice]
       out[todo] <- transformed_nonmonotonic(dist[todo], tf, p[todo], "quantile", tail)
     }
     out
