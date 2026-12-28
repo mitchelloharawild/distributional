@@ -288,12 +288,3 @@ multinomial_max_cdf <- function(size, prob, q = 0:size) {
     sum(left[seq_len(q + 1)])
   }, numeric(1L))
 }
-
-#' @export
-hdr_equicoordinate.dist_multinomial <- function(x, size, n, ...) {
-  s <- x[["s"]]
-  prob <- x[["p"]][1L, ]
-  if (is.na(s) || anyNA(prob)) return(new_hdr(list(NA_real_), list(NA_real_), size))
-  mass <- diff(c(0, multinomial_max_cdf(s, prob)))
-  hdr_masses(seq_along(mass) - 1, mass, size)
-}

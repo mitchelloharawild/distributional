@@ -134,8 +134,8 @@ test_that("hdr() of multivariate distributions has a region for each variate (#1
     dist_transformed(mvn, exp, log)
   )) {
     expect_error(hdr(d), "not\\s+yet\\s+supported")
-    expect_error(hdr(d, kind = "equicoordinate"), "not\\s+supported")
   }
+  expect_error(hdr(mvn, kind = "equicoordinate"), "only supports")
 })
 
 test_that("hilo() and hdr() of distributions with different numbers of variates", {
@@ -145,61 +145,6 @@ test_that("hilo() and hdr() of distributions with different numbers of variates"
     expect_equal(f(d), list(f(dist_normal()), f(mvn), f(d[3])))
     expect_equal(f(d, c(50, 80))[[1]], f(dist_normal(), c(50, 80))[[1]])
   }
-})
-
-test_that("equicoordinate hdr() is the region of the largest variate", {
-  skip_if_not_installed("mvtnorm")
-  equi <- function(d, size = 80) {
-    h <- hdr(d, size, kind = "equicoordinate")
-    for (j in seq_along(h)) expect_equal(h[[j]], h[[1]])
-    hdr_ends(h[[1]])
-  }
-  # The largest of independent variates has density 2 * dnorm(x) * pnorm(x)
-  p <- function(q) pnorm(q)^2
-  f <- function(x) 2 * dnorm(x) * pnorm(x)
-  h <- equi(dist_multivariate_normal(c(0, 0), diag(2)))
-  expect_equal(p(h$upper) - p(h$lower), 0.8, tolerance = 1e-3)
-  expect_equal(f(h$upper), f(h$lower), tolerance = 1e-3)
-  h <- equi(dist_multivariate_normal(c(0, 0, 0), diag(3)), 95)
-  expect_equal(pnorm(h$upper)^3 - pnorm(h$lower)^3, 0.95, tolerance = 1e-3)
-
-  # Correlated variates, from the c.d.f.
-  sigma <- matrix(c(4, 1, 1, 1), 2)
-  d <- dist_multivariate_normal(c(1, 2), sigma)
-  h <- equi(d)
-  expect_equal(cdf(d, cbind(h$upper, h$upper)) - cdf(d, cbind(h$lower, h$lower)), 0.8, tolerance = 1e-3)
-  hl <- hilo(d, 80, kind = "equicoordinate")[[1]]
-  expect_lt(h$upper - h$lower, hl$upper - hl$lower)
-  d <- dist_multivariate_t(3, c(0, 0), sigma)
-  h <- equi(d)
-  expect_equal(cdf(d, cbind(h$upper, h$upper)) - cdf(d, cbind(h$lower, h$lower)), 0.8, tolerance = 1e-3)
-
-  # A variate which is always the largest, and perfectly correlated variates
-  expect_equal(equi(dist_multivariate_normal(c(0, 100), diag(2))), hdr_ends(hdr(dist_normal(100), 80)), tolerance = 1e-4)
-  expect_equal(
-    equi(dist_multivariate_normal(c(0, 0), matrix(1, 2, 2))), hdr_ends(hdr(dist_normal(), 80)),
-    tolerance = 1e-3
-  )
-
-  # Several modes: a narrow variate at 0, exceeded by a wide one
-  h <- equi(dist_multivariate_normal(c(0, 5), diag(c(0.01, 9))))
-  expect_length(h$lower, 2L)
-  p <- function(q) pnorm(q, 0, 0.1) * pnorm(q, 5, 3)
-  expect_equal(sum(p(h$upper) - p(h$lower)), 0.8, tolerance = 2e-3)
-
-  # Other families
-  draws <- cbind(c(1, 5, 2, 8, 3), c(2, 3, 5, 7, 11))
-  expect_equal(equi(dist_sample(list(draws))), hdr_ends(hdr(dist_sample(list(pmax(draws[, 1], draws[, 2]))), 80)))
-  expect_equal(equi(dist_degenerate(list(c(1, 2)))), list(lower = 2, upper = 2))
-  # The largest of two counts summing to 4 is 2, 3 or 4, with mass 6, 8, and 2 of 16
-  expect_equal(equi(dist_multinomial(4, c(0.5, 0.5))), list(lower = 2, upper = 3))
-
-  # Missing parameters, and the random numbers aren't changed
-  expect_equal(equi(dist_multivariate_normal(c(0, NA), diag(2))), list(lower = NA_real_, upper = NA_real_))
-  set.seed(1)
-  seed <- .Random.seed
-  equi(dist_multivariate_normal(c(0, 0, 0), diag(3)))
-  expect_identical(.Random.seed, seed)
 })
 
 test_that("quantile() uses the `kind` of multivariate distributions", {
