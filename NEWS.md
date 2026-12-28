@@ -295,6 +295,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   preimage). For example, `mean((dist_poisson(3) - 3)^2 >= 4)` is now 0.384,
   and `density((dist_poisson(3) - 3)^2, 4)` is P(Y = 1) + P(Y = 5) = 0.250,
   where it was P(Y = 5) = 0.101.
+* `quantile()` of a non-monotonic transformation of a distribution on the
+  integers is now found from its possible values and their probabilities,
+  rather than being `NA`, as are `median()` and `hilo()`. For example,
+  `median((dist_poisson(3) - 3)^2)` is 1.
 * `cdf()` of a quantile mixture of discrete distributions (and so comparisons
   such as `x >= 3`) is now exact. The quantile function of such a mixture is
   a step function, which `uniroot()` inverted to an arbitrary point of the

@@ -51,8 +51,10 @@
 #'   between the lower and upper tail quantiles at \eqn{10^{-12}}, dropping a
 #'   mass of less than \eqn{2 \times 10^{-12}}{2e-12}. When this is more than
 #'   a million points (such as for `abs(dist_poisson(1e13) - 1e13)`), the
-#'   result is `NA` with a warning. Quantiles of non-monotonic transformations
-#'   are always `NA`.
+#'   result is `NA` with a warning. Its `quantile()` is found from the sorted
+#'   values of \eqn{g(x)} and their probabilities. It is `NA` with a warning for
+#'   probabilities within \eqn{10^{-10}}{1e-10} of 0 or 1 if they are amongst the
+#'   points that were dropped.
 #'
 #'   **Support**: \eqn{g(S_X)} where \eqn{S_X} is the support of \eqn{X}. When
 #'   \eqn{g} cannot be verified to be monotonic over the whole support, the
@@ -573,11 +575,83 @@ quantile.dist_transformed <- function(x, p, ..., tail = "lower"){
   transformed_by_group(x, function(dist, tf, inv, idx) {
     p <- transformed_arg(p, idx, n)
     # Quantiles of the base distribution (`NA` for non-monotonic transformations)
-    tf(transformed_inner(
+    p <- vec_recycle(p, vec_size(dist))
+    # Those of non-monotonic transformations are already transformed
+    done <- logical(vec_size(dist))
+    q <- transformed_inner(
       quantile, dist, tf, p, "quantiles", ..., tail = tail,
-      decreasing = transformed_quantile_atom
-    ))
+      decreasing = transformed_quantile_atom,
+      nonmonotonic = function(i) {
+        out <- transformed_lattice_quantile(dist[i], tf, p[i], tail)
+        done[i] <<- !is.na(out)
+        out
+      }
+    )
+    if (!any(done)) return(tf(q))
+    q[!done] <- tf(q[!done])
+    q
   })
+}
+
+# Quantiles of a non-monotonic transformation `tf` of distributions `dist` on the
+# integers, from the sorted images of their points and the masses of these. `p`
+# is paired with `dist`, and the points are found once for each distinct
+# distribution.
+#
+# These are `NA` if the points can't be enumerated, the transformation is
+# undefined for any of them, or the quantile is amongst the points in the tails
+# of an infinite support that aren't enumerated (see `lattice_points()`).
+transformed_lattice_quantile <- function(dist, tf, p, tail) {
+  out <- rep(NA_real_, vec_size(dist))
+  lattice <- is_lattice(dist)
+  if (!any(lattice)) return(out)
+  for (i in split(which(lattice), vec_group_id(dist)[lattice])) {
+    d <- dist[i[1L]]
+    x <- lattice_points(dist_elem(d, 1L))
+    if (is.null(x)) next
+    mass <- density(d, x)[[1L]]
+    x <- x[mass > 0]
+    mass <- mass[mass > 0]
+    y <- suppressWarnings(tf(x))
+    if (!length(y) || anyNA(y)) next
+
+    # Accumulate the masses from the end that `p` is the probability of, so that
+    # small probabilities are accurate. Images within rounding error of each
+    # other are the same point.
+    o <- order(y, decreasing = tail == "upper")
+    y <- y[o]
+    n <- length(y)
+    last <- c(abs(y[-1L] - y[-n]) > 1e-12 * pmax(abs(y[-1L]), abs(y[-n])), TRUE)
+    cum <- cumsum(mass[o])[last]
+    y <- y[last]
+    n <- length(y)
+
+    # The smallest y with P(Y <= y) >= p, or P(Y > y) <= p for the upper tail
+    k <- if (tail == "lower") {
+      findInterval(p[i] * (1 - 1e-12), cum, left.open = TRUE) + 1L
+    } else {
+      findInterval(p[i] * (1 + 1e-12), cum) + 1L
+    }
+    q <- y[pmin(k, n)]
+
+    # Points beyond those enumerated are only quantiles for probabilities near 0
+    # and 1. The limits of an infinite support are the quantiles at 0 and 1.
+    lim <- field(support(d), "lim")[[1L]]
+    lim <- suppressWarnings(tf(as.double(lim[is.infinite(lim)])))
+    lower <- if (tail == "lower") p[i] else 1 - p[i]
+    upper <- if (tail == "lower") 1 - p[i] else p[i]
+    if (!isTRUE(min(lim, Inf) >= min(y))) {
+      q[lower < 1e-10] <- NA_real_
+      q[lower == 0] <- min(lim)
+    }
+    if (!isTRUE(max(lim, -Inf) <= max(y))) {
+      q[upper < 1e-10] <- NA_real_
+      q[upper == 0] <- max(lim)
+    }
+    q[is.na(p[i]) | p[i] < 0 | p[i] > 1] <- NA_real_
+    out[i] <- q
+  }
+  out
 }
 
 #' @export

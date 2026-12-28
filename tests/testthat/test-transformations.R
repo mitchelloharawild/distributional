@@ -493,6 +493,51 @@ test_that("non-monotonic transformations of discrete distributions enumerate the
   expect_equal(point_mass((dist_normal() - 1)^2, 4), 0)
 })
 
+test_that("quantiles of non-monotonic transformations of discrete distributions", {
+  # The smallest y with P(Y <= y) >= p, from the probabilities of each y
+  expect_quantiles <- function(x, y, mass, p) {
+    mass <- tapply(mass, y, sum)
+    y <- as.numeric(names(mass))
+    expect_equal(quantile(x, p)[[1]], vapply(p, function(p) y[which(cumsum(mass) >= p)[1]], 0))
+    expect_equal(quantile(x, p, tail = "upper"), quantile(x, 1 - p))
+  }
+  p <- c(0.001, 0.1, 0.5, 0.77, 0.95, 0.999)
+  expect_quantiles((dist_poisson(3) - 3)^2, (0:60 - 3)^2, dpois(0:60, 3), p)
+  expect_quantiles(abs(dist_binomial(10, 0.3) - 4), abs(0:10 - 4), dbinom(0:10, 10, 0.3), p)
+  expect_quantiles(-(dist_poisson(3) - 3)^2, -(0:60 - 3)^2, dpois(0:60, 3), p)
+  expect_quantiles(sin(dist_poisson(3)), sin(0:60), dpois(0:60, 3), p)
+
+  # The c.d.f. at a point gives the point, in both tails
+  x <- (dist_poisson(3) - 3)^2
+  expect_equal(quantile(x, cdf(x, (0:9)^2)[[1]])[[1]], (0:9)^2)
+  expect_equal(quantile(x, cdf(x, (0:9)^2, tail = "upper")[[1]], tail = "upper")[[1]], (0:9)^2)
+  # With small probabilities in the upper tail
+  expect_equal(quantile(x, 1e-6, tail = "upper"), 121)
+
+  # Limits of the support
+  expect_equal(quantile(x, c(0, 1))[[1]], c(0, Inf))
+  expect_equal(quantile(x, c(0, 1), tail = "upper")[[1]], c(Inf, 0))
+  expect_equal(quantile(-x, c(0, 1))[[1]], c(-Inf, 0))
+  expect_equal(quantile(abs(dist_binomial(10, 0.3) - 4), c(0, 1))[[1]], c(0, 6))
+  # In the tail that isn't enumerated
+  expect_warning(q <- quantile(x, 1e-13, tail = "upper"), "non-monotonic")
+  expect_equal(q, NA_real_)
+
+  # Methods using quantiles, for a vector which also has monotonic, continuous
+  # and missing distributions
+  expect_equal(median(x), 1)
+  expect_equal(hilo(x), new_hilo(0, 16, 95))
+  x <- c(x, dist_poisson(3)^2, dist_missing(), dist_gamma(2, 1)^2, x)
+  expect_no_warning(m <- median(x))
+  expect_equal(m, c(1, 9, NA, qgamma(0.5, 2, 1)^2, 1))
+
+  # Too many points to enumerate, or an undefined transformation
+  expect_warning(q <- median(abs(dist_poisson(1e13) - 1e13)), "non-monotonic")
+  expect_equal(q, NA_real_)
+  expect_warning(q <- median(sqrt((dist_poisson(3) - 3)^2 - 1)), "non-monotonic")
+  expect_equal(q, NA_real_)
+})
+
 test_that("Ops between unrelated non-transformed distributions error", {
   expect_error(dist_poisson(2) * dist_gamma(2, 1), "not supported")
   expect_error(dist_poisson(2) / dist_gamma(2, 1), "not supported")

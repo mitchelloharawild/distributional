@@ -60,8 +60,10 @@ A finite support is enumerated exactly. An infinite support is enumerated
 between the lower and upper tail quantiles at \eqn{10^{-12}}, dropping a
 mass of less than \eqn{2 \times 10^{-12}}{2e-12}. When this is more than
 a million points (such as for \code{abs(dist_poisson(1e13) - 1e13)}), the
-result is \code{NA} with a warning. Quantiles of non-monotonic transformations
-are always \code{NA}.
+result is \code{NA} with a warning. Its \code{quantile()} is found from the sorted
+values of \eqn{g(x)} and their probabilities. It is \code{NA} with a warning for
+probabilities within \eqn{10^{-10}}{1e-10} of 0 or 1 if they are amongst the
+points that were dropped.
 
 \strong{Support}: \eqn{g(S_X)} where \eqn{S_X} is the support of \eqn{X}. When
 \eqn{g} cannot be verified to be monotonic over the whole support, the
