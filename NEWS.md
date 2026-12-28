@@ -12,7 +12,9 @@
   each variate, and `density()`, `log_density()`, `cdf()` and `quantile()` of
   each variate at its own point (a vector aligned with the positions, or a
   list of them for a data frame). `generate()` draws the variates of each
-  distribution jointly. This adds subvec to Imports.
+  distribution jointly. `subvec::unfurl_wider()` gives a matrix with a row for
+  each distribution and a column for each variate, named by `variates()`. This
+  adds subvec to Imports.
 * `marginalise()` (or `marginalize()`) replaces each multivariate distribution
   with a bundle of its marginal distributions, removing the dependence between
   its variates. A bundle is the joint distribution of components which are

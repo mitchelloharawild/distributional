@@ -186,3 +186,18 @@ test_that("generate() draws the variates jointly", {
   g <- generate(v[c(3, 2, 3)], 10)
   expect_equal(g[[1]], g[[3]])
 })
+
+test_that("unfurl_wider() gives a column per variate", {
+  d <- dist_multivariate_normal(list(c(1, 2), c(3, 4)), list(diag(2), diag(2)))
+  m <- subvec::unfurl_wider(d)
+  expect_identical(dim(m), c(2L, 2L))
+  expect_null(dimnames(m))
+  expect_equal(mean(m[, 2]), c(2, 4))
+  expect_equal(format(furl(m)), format(d))
+
+  variates(d) <- c("a", "b")
+  m <- subvec::unfurl_wider(d)
+  expect_identical(colnames(m), c("a", "b"))
+  expect_equal(furl(m), d)
+  expect_error(subvec::unfurl_wider(c(dist_normal(), d)), "different widths")
+})

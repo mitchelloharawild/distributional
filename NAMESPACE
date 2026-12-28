@@ -790,6 +790,7 @@ importFrom(stats,
   quantile
 )
 importFrom(subvec,
+  sv_dimnames,
   sv_subindex,
   sv_subslice,
   sv_widths,

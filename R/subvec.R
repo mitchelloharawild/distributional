@@ -60,7 +60,7 @@
 #' # Marginal distributions are taken explicitly
 #' subvec::furl(marginalise(v[3]))
 #'
-#' @importFrom subvec unfurl_longer sv_widths sv_subslice sv_subindex sv_wrap
+#' @importFrom subvec unfurl_longer sv_widths sv_dimnames sv_subslice sv_subindex sv_wrap
 #' @export
 class_variates <- S7::new_class(
   "variates",
@@ -82,6 +82,12 @@ variate_widths <- function(x) {
 
 S7::method(sv_widths, class_distribution) <- function(x, ...) {
   variate_widths(x)
+}
+
+# The variate names, for the distributions with as many variates
+S7::method(sv_dimnames, class_distribution) <- function(x, ...) {
+  vars <- variates(x)
+  lapply(variate_widths(x), function(w) if (w == length(vars)) list(vars))
 }
 
 # The marginal distribution of variate `j` of distribution `i` of `x`, for
