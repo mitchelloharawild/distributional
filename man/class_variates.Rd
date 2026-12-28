@@ -56,7 +56,32 @@ with a column for each. These are the statistics of the variates of the
 joint distributions, which are also those of their marginal distributions.
 \code{\link[=generate]{generate()}} draws from the joint distributions, so the draws of the
 variates of a distribution keep their dependence.
+}
+\section{Arithmetic}{
+Arithmetic, maths and summaries of variates keep the dependence between the
+positions, and the result refers to a new joint distribution of the positions:
+\itemize{
+\item Samples (\code{\link[=dist_sample]{dist_sample()}}) are computed draw by draw, as
+\code{\link[posterior:rvar]{posterior::rvar()}} does. This includes operations between different
+samples, which must have the same number of draws. \code{\link[=cumsum]{cumsum()}}, \code{\link[=cumprod]{cumprod()}},
+\code{\link[=cummax]{cummax()}} and \code{\link[=cummin]{cummin()}} accumulate along the positions, and \code{\link[=sum]{sum()}},
+\code{\link[=prod]{prod()}}, \code{\link[=min]{min()}} and \code{\link[=max]{max()}} summarise them as one distribution.
+\item Sums, differences and rescaling of normal distributions (with \code{\link[=cumsum]{cumsum()}}
+and \code{\link[=sum]{sum()}}) give their exact joint distribution, and those of the same
+multivariate t distribution are also supported.
+\item Other operations are only supported for univariate distributions. Use
+samples of the distributions instead, such as
+\code{subvec::unfurl_longer(dist_sample(generate(x, 1000)))}.
+}
 
+A multivariate distribution in both operands (with the same parameters) is the
+same random variable, so \code{v - v[1]} is the change since the first position.
+Otherwise distributions are independent, including results of earlier
+operations (other than samples). Comparisons such as \code{v[2] > v[1]} give the
+probability as a \code{\link[=dist_bernoulli]{dist_bernoulli()}}.
+}
+
+\section{Arrays of variates}{
 For variates arranged as an array, \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} and
 \code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} unfurl one dimension at a time, and
 \code{\link[subvec:unfurl]{subvec::unfurl()}} unfurls all of them into rows and columns. A position then
@@ -79,6 +104,7 @@ positions with all of the columns, if other dimensions are still unfurled).
 Combining the columns into one vector (as
 \code{tidyr::pivot_longer()} does) also treats them as separate distributions.
 }
+
 \examples{
 d <- c(
   dist_normal(1, 2),
@@ -106,5 +132,10 @@ s <- subvec::unfurl_longer(y, margin = "series")
 s
 mean(s)
 density(s, cbind(1, 2))
+
+# Dependent samples are computed draw by draw
+x <- subvec::unfurl_longer(dist_sample(list(matrix(rnorm(300), 100, 3))))
+sum(exp(x))
+x[2] > x[1]
 
 }

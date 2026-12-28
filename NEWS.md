@@ -38,6 +38,11 @@
 * Some of the variates of a bundle can be furled, giving the bundle of those
   components, and the variates of its univariate components have values of
   their own.
+* Arithmetic, maths and summaries now work for unfurled variates, keeping the
+  dependence between their positions. Dependent samples are computed draw by draw
+  (as `posterior::rvar()` does), and sums, differences, `cumsum()`, `sum()` and
+  rescaling of normal distributions are exact. Comparisons give the probability
+  as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
 
 ## Improvements
 

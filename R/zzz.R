@@ -52,6 +52,7 @@
 
   if (getRversion() >= "4.3.0") {
     register_s3_method("base", "chooseOpsMethod", "dist_default")
+    register_s3_method("base", "chooseOpsMethod", "distributional::variates")
   }
   invisible()
 }

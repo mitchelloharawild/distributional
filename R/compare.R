@@ -117,6 +117,10 @@
 #' @aliases distribution-comparison
 #' @export
 Ops.distribution <- function(e1, e2) {
+  # The method for variates handles operations with them
+  if (!missing(e2) && inherits(e2, "distributional::variates")) {
+    return(variates_ops(.Generic, e1, e2))
+  }
   if (missing(e2)) {
     if (.Generic == "!") return(new_bernoulli(1 - bernoulli_prob(e1, "!")))
     # Unary `+` and `-`

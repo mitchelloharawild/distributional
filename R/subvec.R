@@ -47,6 +47,31 @@
 #' [generate()] draws from the joint distributions, so the draws of the
 #' variates of a distribution keep their dependence.
 #'
+#' # Arithmetic
+#'
+#' Arithmetic, maths and summaries of variates keep the dependence between the
+#' positions, and the result refers to a new joint distribution of the positions:
+#'
+#' * Samples ([dist_sample()]) are computed draw by draw, as
+#'   [posterior::rvar()] does. This includes operations between different
+#'   samples, which must have the same number of draws. [cumsum()], [cumprod()],
+#'   [cummax()] and [cummin()] accumulate along the positions, and [sum()],
+#'   [prod()], [min()] and [max()] summarise them as one distribution.
+#' * Sums, differences and rescaling of normal distributions (with [cumsum()]
+#'   and [sum()]) give their exact joint distribution, and those of the same
+#'   multivariate t distribution are also supported.
+#' * Other operations are only supported for univariate distributions. Use
+#'   samples of the distributions instead, such as
+#'   `subvec::unfurl_longer(dist_sample(generate(x, 1000)))`.
+#'
+#' A multivariate distribution in both operands (with the same parameters) is the
+#' same random variable, so `v - v[1]` is the change since the first position.
+#' Otherwise distributions are independent, including results of earlier
+#' operations (other than samples). Comparisons such as `v[2] > v[1]` give the
+#' probability as a [dist_bernoulli()].
+#'
+#' # Arrays of variates
+#'
 #' For variates arranged as an array, [subvec::unfurl_longer()] and
 #' [subvec::unfurl_wider()] unfurl one dimension at a time, and
 #' [subvec::unfurl()] unfurls all of them into rows and columns. A position then
@@ -99,6 +124,11 @@
 #' s
 #' mean(s)
 #' density(s, cbind(1, 2))
+#'
+#' # Dependent samples are computed draw by draw
+#' x <- subvec::unfurl_longer(dist_sample(list(matrix(rnorm(300), 100, 3))))
+#' sum(exp(x))
+#' x[2] > x[1]
 #'
 #' @importFrom subvec unfurl_longer sv_widths sv_dim sv_dimnames sv_subslice sv_subindex sv_subformat sv_wrap
 #' @export
