@@ -76,6 +76,7 @@ reference:
   desc: >
     Continuous probability distributions.
   contents:
+    - dist_arima
     - dist_beta
     - dist_burr
     - dist_cauchy

@@ -45,6 +45,11 @@
   as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
 * `dist_sample()` accepts a `posterior::rvar()`, giving one distribution with
   each of its elements as a variate (#27).
+* Added `dist_arima()`, for the joint distribution of the next `h` values of an
+  ARIMA model. Each is a chain of dependent steps, stored
+  as one multivariate distribution. `subvec::unfurl_longer()` gives a vector with
+  a position for each step, where `generate()` draws whole paths, and sums and
+  differences of steps account for their dependence (#140).
 
 ## Improvements
 
