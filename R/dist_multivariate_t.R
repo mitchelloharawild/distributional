@@ -111,7 +111,7 @@
 #'
 #' cdf(dist, cbind(4, 4))
 #'
-#' quantile(dist, 0.7)
+#' quantile(dist, 0.7, kind = "equicoordinate")
 #' quantile(dist, 0.7, kind = "marginal")
 #'
 #' @name dist_multivariate_t
@@ -168,7 +168,7 @@ log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
 # `density()` and `generate()` have location `mu`, which is `type = "shifted"` for
 # the probabilities and quantiles of mvtnorm (the default is a noncentral t)
 #' @export
-quantile.dist_mvt <- function(x, p, kind = c("equicoordinate", "marginal"),
+quantile.dist_mvt <- function(x, p, kind = c("marginal", "equicoordinate"),
                                ..., na.rm = FALSE, tail = "lower") {
   kind <- match.arg(kind)
   mu <- x[["mu"]]

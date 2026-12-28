@@ -292,7 +292,7 @@ hilo.dist_default <- function(x, size = 95, ...){
     # One row of `hilo` columns per distribution
     return(vctrs::vec_rbind(!!!lapply(seq_len(nrow(lower)), function(i) {
       vctrs::new_data_frame(split(
-        new_hilo(lower[i, ], upper[i, ], size = rep_len(size, ncol(lower))),
+        new_hilo(lower[i, ], upper[i, ], size = rep_len(default_arg_slice(size, i), ncol(lower))),
         seq_len(ncol(lower))))
     })))
   }
@@ -300,13 +300,27 @@ hilo.dist_default <- function(x, size = 95, ...){
 }
 
 #' @export
-hdr.dist_default <- function(x, size = 95, n = 4096, ...){
+hdr.dist_default <- function(x, size = 95, n = 4096, kind = c("marginal", "equicoordinate"), ...){
+  kind <- match.arg(kind)
   # This implementation is inherently scalar (it works on one distribution's
   # density grid at a time); loop when this default is used by a vectorised
   # (ported) family with more than one element sharing the call. See
   # `_dev/vecvec.md` section 3.4.
   if (vctrs::vec_size(x) != 1L) {
-    return(per_dist(x, hdr, size = size, n = n, ..., .combine = bind_c))
+    return(per_dist(x, hdr, size, n = n, kind = kind, ..., .combine = bind_c))
+  }
+  # Multivariate distributions have a column of regions for each variate, as for
+  # `hilo()`. The quantiles and densities below are for one variate.
+  if (dist_is_multivariate(x)) {
+    d <- dim(x)
+    out <- if (kind == "marginal") {
+      margins <- dist_marginals_of(x, seq_len(d))
+      lapply(seq_len(d), function(j) hdr(margins[j], size, n = n))
+    } else {
+      rep(list(hdr_equicoordinate(x, size, n = n)), d)
+    }
+    names(out) <- seq_len(d)
+    return(vctrs::new_data_frame(out))
   }
   # Distributions on the integers have their HDR found from their point
   # masses, rather than by interpolating a density
@@ -314,15 +328,25 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
     out <- hdr_lattice(x, size)
     if (!is.null(out)) return(out)
   }
-  # Use exact quantiles for symmetric distributions
-  if (has_symmetry(x)) {
-    return(
-      new_hdr(
-        lower = list(quantile(x, (100 - size)/200)),
-        upper = list(quantile(x, (100 + size)/200)),
-        size = size
-      )
+  # Use exact quantiles for symmetric distributions. `has_symmetry()` is `NA` if
+  # the skewness is undefined (such as for a point mass, or heavy tails).
+  if (isTRUE(has_symmetry(x))) {
+    lower <- quantile(x, (100 - size)/200)
+    # The central interval isn't the most dense if the centre is less dense than
+    # its limits (such as for a U-shaped `dist_beta(0.5, 0.5)`)
+    dens <- tryCatch(
+      c(density(x, lower), density(x, quantile(x, 0.5))),
+      error = function(e) NA_real_
     )
+    if (!isTRUE(dens[1L] > dens[2L] * (1 + 1e-8))) {
+      return(
+        new_hdr(
+          lower = list(lower),
+          upper = list(quantile(x, (100 + size)/200)),
+          size = size
+        )
+      )
+    }
   }
 
   # `x` is a single raw distribution, whose methods only take arguments paired
@@ -332,6 +356,18 @@ hdr.dist_default <- function(x, size = 95, n = 4096, ...){
   dist_x <- quantile(dx, seq(0.5/n, 1 - 0.5/n, length.out = n))[[1L]]
   # Remove duplicate values of dist_x from less continuous distributions
   dist_x <- unique(dist_x)
+  if (!is.numeric(dist_x) && !is.logical(dist_x)) {
+    cli::cli_abort(
+      "Highest density regions of {.cls {class(dist_x)[1L]}} values are not supported.",
+      call = NULL
+    )
+  }
+  # The region of a point mass is its point, and it is missing if the quantiles
+  # are. There are no other points to interpolate the density between.
+  if (length(dist_x) == 1L) {
+    pt <- list(as.double(dist_x))
+    return(new_hdr(lower = pt, upper = pt, size = size))
+  }
   dist_y <- density(dx, dist_x)[[1L]]
   alpha <- quantile(dist_y, probs = 1-size/100)
 
@@ -372,6 +408,11 @@ hdr_lattice <- function(x, size, max_points = 1e6) {
   if (is.null(pts) || !length(pts)) return(NULL)
   mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
   if (anyNA(mass)) return(NULL)
+  hdr_masses(pts, mass, size)
+}
+
+# The HDR of sorted points `pts` with probabilities `mass`
+hdr_masses <- function(pts, mass, size) {
   keep <- mass > 0
   pts <- pts[keep]
   mass <- mass[keep]

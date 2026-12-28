@@ -32,3 +32,10 @@ test_that("hilo() tail probabilities are exact at quantile boundaries", {
   expect_equal(hilo(p, 80), new_hilo(1, 4, 80))
   expect_false(anyNA(unlist(vec_data(hilo(p, 80)))))
 })
+
+test_that("hilo() of multivariate distributions with several sizes", {
+  d <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))
+  h <- hilo(d, c(50, 80))[[1]]
+  expect_equal(h[[1]], c(hilo(dist_normal(1), 50), hilo(dist_normal(1), 80)))
+  expect_equal(h[[2]], c(hilo(dist_normal(2), 50), hilo(dist_normal(2), 80)))
+})

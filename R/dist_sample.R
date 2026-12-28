@@ -155,13 +155,22 @@ density.dist_sample <- function(x, at, ..., na.rm = TRUE){
 }
 
 #' @export
-quantile.dist_sample <- function(x, p, type = 7, ..., na.rm = TRUE, tail = "lower"){
+quantile.dist_sample <- function(x, p, type = 7, kind = c("marginal", "equicoordinate"), ..., na.rm = TRUE, tail = "lower"){
+  kind <- match.arg(kind)
   xs <- x[["x"]]
   n <- nrow(xs)
   p <- vctrs::vec_recycle(p, n)
   if(tail == "upper") p <- 1 - p
   # Apply independently over sample variates
   if(sample_is_mv(x)) {
+    if (kind == "equicoordinate") {
+      # All variates are below the quantiles of the largest
+      q <- vapply(seq_len(n), function(i) {
+        largest <- apply(param_slice(xs, i), 1L, max)
+        stats::quantile(largest, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
+      }, numeric(1L))
+      return(matrix(q, n, dim(xs)[3L]))
+    }
     # Marginal quantiles
     out <- lapply(seq_len(n), function(i) {
       apply(param_slice(xs, i), 2, stats::quantile, probs = p[i], type = type, ..., na.rm = na.rm, names = FALSE)
@@ -180,7 +189,8 @@ cdf.dist_sample <- function(x, q, ..., na.rm = TRUE, tail = "lower"){
   if (sample_is_mv(x)) {
     q <- q[if (nrow(q) == 1L) rep(1L, n) else seq_len(n), , drop = FALSE]
     p <- vapply(seq_len(n), function(i) {
-      mean(sweep(param_slice(xs, i), 2L, q[i, ], `<=`))
+      # The draws with all variates below `q`
+      mean(apply(sweep(param_slice(xs, i), 2L, q[i, ], `<=`), 1L, all), na.rm = na.rm)
     }, numeric(1L))
     return(if (tail == "lower") p else 1 - p)
   }

@@ -15,6 +15,12 @@
   and `dist_gamma()` and `dist_exponential()` with the same rate.
 * Products and ratios of independent `dist_lognormal()` distributions are now
   supported, giving log-normal distributions.
+* `dist_wrap()` gains a `discrete` argument, for whether the wrapped
+  distribution is on the integers. By default this is still detected from the
+  type of value returned by the `r` function, which is wrong for discrete
+  distributions whose `r` function returns doubles (such as
+  `extraDistr::rdunif()`). Their `mean()` and `variance()` were 0, and are now
+  correct with `discrete = TRUE` (#175).
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate
@@ -23,6 +29,22 @@
   `dist_normal() + NA` is no longer an error.
 * `dist_degenerate()` now accepts values of any vector type (e.g. character),
   and a list of vectors for multivariate degenerate distributions (#169).
+* `mean()` and `variance()` of transformed distributions (such as
+  `mean(exp(x))` or `mean(x^2)`) are now computed accurately by numerical
+  integration over the base distribution's quantile function (or by summing
+  over the support of discrete distributions), replacing the second-order
+  Taylor (delta method) approximation. This makes `mean(g(x))` a general
+  expectation operator E[g(X)], including for non-monotonic `g`. Divergent
+  expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
+  that can't be computed accurately return `NA` with a warning. The returned
+  values change for any non-linear transformation (#180). In particular, the
+  mean is `NA` if `g(X)` is undefined with positive probability, which can
+  affect the point forecasts of models using a Box-Cox transformation with a
+  negative `lambda`.
+* Improved the performance of transformed distributions with many different
+  transformations, such as the forecasts of many models.
+* Improved the performance of evaluating a `dist_convolved()` at many values, by
+  computing its convolution once.
 * Distributions are now stored and computed on in a vectorised way using the
   vecvec package. A vector of distributions is held as one record vector per
   family, and every method (`density()`, `cdf()`, `quantile()`, `generate()`,
@@ -153,17 +175,73 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * The default `mu` of `dist_multivariate_normal()` and `dist_multivariate_t()`
   is now zero for each variate of `sigma`, so distributions with more than one
   variate can be created from `sigma` alone (#181).
+* `dist_wrap(package = )` no longer needs the package to be attached.
+* `hdr()` of symmetric distributions which are less dense in the centre, such as
+  `dist_beta(0.5, 0.5)`, no longer gives the central (least dense) interval.
+* `hdr()` no longer errors for distributions with undefined skewness (such as
+  `dist_f(2, 4)`), point masses (such as `dist_degenerate()`) and missing
+  distributions. The region of a point mass is its point.
+* `hdr()` with several values of `size` now gives a region for each size.
+* `density()`, `cdf()`, `quantile()`, `generate()` and `mean()` of distributions
+  truncated to their upper tail, such as `dist_truncated(dist_normal(), lower = 9)`,
+  now use the upper tail probabilities of the base distribution. The c.d.f. is
+  1 at these bounds, which gave infinite densities.
+* `mean()`, `variance()` and `support()` of truncated missing distributions are
+  now missing, rather than an error.
+* Missing parameters are now accepted by all but a few families, such as
+  `dist_poisson(NA)` and `dist_uniform(0, NA)`, rather than failing with
+  "missing value where TRUE/FALSE needed". Their statistics are missing, as for
+  `dist_normal(NA)`.
 * The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
   required. It was a variance of 1 for a single variate by default.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
+* `mean()` and `variance()` of truncated discrete distributions (such as
+  `dist_truncated(dist_poisson(3), 1)`), and of other discrete distributions
+  without their own methods, are now summed over the probability masses rather
+  than approximated from 1000 quantiles. This is also much faster for vectors of
+  truncated distributions. The approximation is still used when the sum doesn't
+  converge within a few hundred thousand points, as for the variance of very
+  heavy tailed distributions (#175).
+* `quantile()` of `dist_logarithmic()` no longer runs forever for very small
+  upper tail probabilities, such as
+  `quantile(dist_logarithmic(0.95), 1e-15, tail = "upper")`. This also fixes
+  `hdr()` of these distributions truncated to their upper tail. The upper tail
+  `cdf()` of `dist_logarithmic()` is now precise for small probabilities (#175).
 * `hdr()` of distributions on the integers (or logicals) is now the smallest
   set of points with probability of at least `size`, rather than interpolated
   on a grid of `n` quantiles as for a continuous density. `hdr(dist_poisson(3))`
   is now [0, 6], where it was [0, 9.5] (and [0, 11.4] with `n = 1e4`).
   Multimodal distributions give several intervals, and transformations of
   counts (including non-monotonic ones) enumerate the points of their base.
+* `hdr()` of a multivariate distribution now gives the highest density region
+  of each variate, as `hilo()` does for intervals (#179). It silently gave a
+  univariate region found from the quantiles of all of its variates at once
+  (such as `[-0.95, 2.95]` for a bivariate standard normal) or an empty region
+  (such as for `dist_multinomial()`). As for `quantile()` and `hilo()`,
+  `kind = "marginal"` (the default) uses the marginal distribution of each
+  variate, and `kind = "equicoordinate"` gives the same region for every
+  variate, which is that of the largest variate.
+* `quantile()` and `hilo()` of `dist_multinomial()` and multivariate
+  `dist_sample()` now support `kind = "equicoordinate"`, and it is an error for
+  `dist_dirichlet()`. The `kind` was ignored, giving marginal quantiles.
+* `hilo()` and `hdr()` of distributions with different numbers of variates now
+  give a list, as for other statistics, rather than an error or intervals
+  padded with missing values.
+* `cdf()` of `dist_multinomial()` no longer exceeds 1 by rounding error.
+* `cdf()` of multivariate `dist_sample()` is now the proportion of draws with
+  every variate at or below `q`. It was the average of the `cdf()` of each
+  variate.
+* Equicoordinate `quantile()` of multivariate `dist_degenerate()` is now the
+  largest variate, rather than the marginal quantiles.
+* `quantile()` of `dist_multivariate_t()` now gives the marginal quantiles of
+  each variate by default, as for other multivariate distributions. The
+  equicoordinate quantiles are still available with `kind = "equicoordinate"`.
+  This also makes its `hilo()` the marginal interval of each variate, which was
+  the same interval for every variate without the coverage of `size`.
+* `hilo()` of multivariate distributions with several values of `size` now
+  labels each interval with its own size.
 * The `skewness()` of `dist_beta()` now uses the correct formula.
 * `dist_multinomial()` and `dist_dirichlet()` `quantile()` now return the
   marginal quantiles of each variate.

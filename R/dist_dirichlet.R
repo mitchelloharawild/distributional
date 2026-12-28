@@ -122,7 +122,10 @@ mean.dist_dirichlet <- function(x, ...) {
 }
 
 #' @export
-quantile.dist_dirichlet <- function(x, p, ..., tail = "lower") {
+quantile.dist_dirichlet <- function(x, p, kind = c("marginal", "equicoordinate"), ..., tail = "lower") {
+  if (match.arg(kind) == "equicoordinate") {
+    abort("Equicoordinate quantiles of the Dirichlet distribution are not supported.")
+  }
   # Marginal quantiles, as each component is Beta(alpha[i], alpha_0 - alpha[i])
   alpha <- x[["alpha"]]
   p <- vec_recycle(p, nrow(alpha))

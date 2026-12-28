@@ -124,7 +124,9 @@ test_that("Multivariate degenerate distribution", {
 
   # quantile
   expect_equal(quantile(dist, 0.5), m)
-  expect_equal(quantile(dist, 0.5, kind = "equicoordinate"), m)
+  # The same value for every variate, which has all variates at or below it
+  expect_equal(quantile(dist, 0.5, kind = "equicoordinate")[, "a"], c(4, 5, NA))
+  expect_equal(quantile(dist, 0.5, kind = "equicoordinate")[, "b"], c(4, 5, NA))
 
   # generate
   g <- generate(dist, 3)

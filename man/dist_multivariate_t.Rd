@@ -118,7 +118,7 @@ density(dist, cbind(2, 1), log = TRUE)
 
 cdf(dist, cbind(4, 4))
 
-quantile(dist, 0.7)
+quantile(dist, 0.7, kind = "equicoordinate")
 quantile(dist, 0.7, kind = "marginal")
 \dontshow{\}) # examplesIf}
 }

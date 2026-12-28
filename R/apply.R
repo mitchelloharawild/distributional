@@ -100,9 +100,10 @@ apply_slots <- function(x, .f, args, pos = NULL, .ptype = NULL) {
   # Matrices with different numbers of columns can't share one matrix (the
   # narrower ones would be padded), so each distribution is evaluated
   # separately and the results are listed. Data frames (such as parameters())
-  # are combined by the names of their columns.
+  # are combined by the names of their columns, except for those which have an
+  # interval or region for each variate.
   widths <- vapply(out@x, function(s) {
-    if (is.matrix(s)) ncol(s) else 1L
+    if (is.matrix(s) || is_variate_df(s)) ncol(s) else 1L
   }, integer(1L))
   if (length(unique(widths)) > 1L) {
     n <- vec_size(x)
@@ -130,6 +131,12 @@ apply_slots <- function(x, .f, args, pos = NULL, .ptype = NULL) {
 dist_paired <- function(.f, x, ..., .ptype = NULL) {
   args <- list2(...)
   apply_slots(x, .f, args, 1L, .ptype)
+}
+
+# Whether results are the `hilo()` or `hdr()` of each variate
+is_variate_df <- function(x) {
+  is.data.frame(x) && ncol(x) > 0L &&
+    all(vapply(x, function(col) is_hilo(col) || is_hdr(col), logical(1L)))
 }
 
 # The type of a result with a value for each variate (such as `mean()`), used

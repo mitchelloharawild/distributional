@@ -891,7 +891,19 @@ median.distribution <- function(x, na.rm = FALSE, ...){
 #'
 #' @param x The distribution(s).
 #' @param size The size of the interval (between 0 and 100).
-#' @param ... Additional arguments used by methods.
+#' @param ... Additional arguments used by methods, such as `kind`.
+#'
+#' @section Multivariate distributions:
+#'
+#' There is an interval for each variate, given as the columns of a data frame.
+#' The `kind` argument is that of [`quantile()`]:
+#'
+#' * `kind = "marginal"` (the default) gives the interval of each variate
+#'   separately. The probability that all variates are within their intervals is
+#'   usually less than `size`.
+#' * `kind = "equicoordinate"` gives the same interval for every variate. Its
+#'   limits are the equicoordinate quantiles, so it has the largest of the
+#'   variates with probability `size`.
 #'
 #' @seealso [`hdr.distribution()`]
 #'
@@ -916,7 +928,30 @@ hilo.distribution <- function(x, size = 95, ...){
 #' @param x The distribution(s).
 #' @param size The size of the interval (between 0 and 100).
 #' @param n The resolution used to estimate the distribution's density.
-#' @param ... Additional arguments used by methods.
+#' @param ... Additional arguments used by methods, such as `kind`.
+#'
+#' @section Multivariate distributions:
+#'
+#' There is a region for each variate, given as the columns of a data frame. The
+#' `kind` argument is that of [`hilo()`][hilo.distribution] and [`quantile()`]:
+#'
+#' * `kind = "marginal"` (the default) gives the highest density region of each
+#'   variate separately, from its marginal distribution.
+#' * `kind = "equicoordinate"` gives the same region for every variate, which is
+#'   the highest density region for the largest of the variates.
+#'
+#' These are not the joint highest density region of the variates, which isn't
+#' described by limits for each variate.
+#'
+#' @seealso [`hilo.distribution()`]
+#'
+#' @examples
+#' hdr(dist_gamma(2, 1), 80)
+#'
+#' dist <- dist_multivariate_normal(c(x = 1, y = 2), matrix(c(4, 2, 2, 3), 2))
+#' hdr(dist, 80)
+#' @examplesIf requireNamespace("mvtnorm", quietly = TRUE)
+#' hdr(dist, 80, kind = "equicoordinate")
 #'
 #' @export
 hdr.distribution <- function(x, size = 95, n = 512, ...){

@@ -134,6 +134,16 @@ skewness.dist_na <- function(x, ...) rep_len(NA_real_, vctrs::vec_size(x))
 kurtosis.dist_na <- function(x, ...) rep_len(NA_real_, vctrs::vec_size(x))
 
 #' @export
+hdr.dist_na <- function(x, size = 95, ...) {
+  n <- vctrs::vec_size(x)
+  new_hdr(
+    lower = rep_len(list(NA_real_), n),
+    upper = rep_len(list(NA_real_), n),
+    size = rep_len(size, n)
+  )
+}
+
+#' @export
 Math.dist_na <- function(x, ...) {
   x
 }

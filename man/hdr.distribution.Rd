@@ -13,7 +13,7 @@
 
 \item{n}{The resolution used to estimate the distribution's density.}
 
-\item{...}{Additional arguments used by methods.}
+\item{...}{Additional arguments used by methods, such as \code{kind}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#maturing}{\figure{lifecycle-maturing.svg}{options: alt='[Maturing]'}}}{\strong{[Maturing]}}
@@ -23,4 +23,32 @@ particular, improved functionality for object classes and visualisation tools
 will be added in a future release.
 
 Computes minimally sized probability intervals highest density regions.
+}
+\section{Multivariate distributions}{
+
+
+There is a region for each variate, given as the columns of a data frame. The
+\code{kind} argument is that of \code{\link[=hilo.distribution]{hilo()}} and \code{\link[=quantile]{quantile()}}:
+\itemize{
+\item \code{kind = "marginal"} (the default) gives the highest density region of each
+variate separately, from its marginal distribution.
+\item \code{kind = "equicoordinate"} gives the same region for every variate, which is
+the highest density region for the largest of the variates.
+}
+
+These are not the joint highest density region of the variates, which isn't
+described by limits for each variate.
+}
+
+\examples{
+hdr(dist_gamma(2, 1), 80)
+
+dist <- dist_multivariate_normal(c(x = 1, y = 2), matrix(c(4, 2, 2, 3), 2))
+hdr(dist, 80)
+\dontshow{if (requireNamespace("mvtnorm", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+hdr(dist, 80, kind = "equicoordinate")
+\dontshow{\}) # examplesIf}
+}
+\seealso{
+\code{\link[=hilo.distribution]{hilo.distribution()}}
 }

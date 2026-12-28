@@ -247,3 +247,11 @@ test_that("cdf() and quantile() of the multivariate t agree with its density()",
   q <- quantile(dist, 0.6, kind = "equicoordinate")
   expect_equal(cdf(dist, q), 0.6, tolerance = 5e-3)
 })
+
+test_that("quantile() and hilo() of the multivariate t are marginal by default", {
+  d <- dist_multivariate_t(mu = list(c(1, 2)), sigma = list(diag(c(4, 1))), df = 5)
+  expect_equal(quantile(d, 0.1), quantile(d, 0.1, kind = "marginal"))
+  h <- hilo(d, 80)
+  expect_equal(h[[1]], hilo(dist_student_t(5, 1, 2), 80))
+  expect_equal(h[[2]], hilo(dist_student_t(5, 2, 1), 80))
+})

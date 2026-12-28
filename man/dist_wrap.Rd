@@ -4,7 +4,7 @@
 \alias{dist_wrap}
 \title{Create a distribution from p/d/q/r style functions}
 \usage{
-dist_wrap(dist, ..., package = NULL)
+dist_wrap(dist, ..., package = NULL, discrete = NULL)
 }
 \arguments{
 \item{dist}{The name of the distribution used in the functions (name that is
@@ -16,6 +16,14 @@ are passed to the p/d/q/r functions by position.}
 \item{package}{The package from which the distribution is provided. If NULL,
 the calling environment's search path is used to find the distribution
 functions. Alternatively, an arbitrary environment can also be provided here.}
+
+\item{discrete}{Is the wrapped distribution discrete, with all of its mass on
+integers? The default (\code{NULL}) detects this from the type of value returned
+by the random generation (\code{r}) function: integers for a discrete
+distribution, doubles for a continuous one. Use \code{TRUE} for a discrete
+distribution whose \code{r} function returns doubles, and \code{FALSE} for a continuous
+distribution whose \code{r} function returns integers. Discrete distributions with
+mass between the integers (such as on 0.5, 1, 1.5, ...) aren't supported.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#maturing}{\figure{lifecycle-maturing.svg}{options: alt='[Maturing]'}}}{\strong{[Maturing]}}
@@ -33,6 +41,16 @@ https://github.com/mitchelloharawild/distributional/issues.
 The \code{dist_wrap()} function provides a generic interface to create distribution
 objects from any set of p/d/q/r style functions. The statistical properties
 depend on the specific distribution being wrapped.
+
+The limits of a wrapped distribution's \code{support()} are found from its \code{q} and
+\code{d} functions, and whether it is discrete from its \code{r} function unless
+\code{discrete} is given. Methods such as \code{mean()}, \code{variance()} and \code{hdr()} treat
+the \code{d} function of a discrete distribution as a mass function, and that of a
+continuous distribution as a density. They are wrong if the type is wrong: the
+mean of a discrete distribution taken to be continuous is often 0.
+
+Arguments of the p/d/q/r functions which are called \code{dist}, \code{package} or
+\code{discrete} can't be given by name, so pass them by position instead.
 }
 \examples{
 dist <- dist_wrap("norm", mean = 1:3, sd = c(3, 9, 2))
@@ -41,6 +59,12 @@ density(dist, 1) # dnorm()
 cdf(dist, 4) # pnorm()
 quantile(dist, 0.975) # qnorm()
 generate(dist, 10) # rnorm()
+
+# Distributions on the integers can be declared with `discrete = TRUE`,
+# which is needed when the `r` function returns doubles.
+dist <- dist_wrap("binom", size = 10, prob = 0.3, discrete = TRUE)
+support(dist)
+mean(dist)
 
 library(actuar)
 dist <- dist_wrap("invparalogis", package = "actuar", shape = 2, rate = 2)

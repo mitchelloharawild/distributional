@@ -169,10 +169,30 @@ mean.dist_multinomial <- function(x, ...){
 }
 
 #' @export
-quantile.dist_multinomial <- function(x, p, ..., tail = "lower"){
-  # Marginal quantiles, as each category count is Binomial(size, prob[i])
+quantile.dist_multinomial <- function(x, p, kind = c("marginal", "equicoordinate"), ..., tail = "lower"){
+  kind <- match.arg(kind)
   prob <- x[["p"]]
   p <- vec_recycle(p, nrow(prob))
+  if (kind == "equicoordinate") {
+    if (tail == "upper") p <- 1 - p
+    q <- vapply(seq_along(p), function(i) {
+      if (is.na(p[i])) return(NA_real_)
+      if (p[i] < 0 || p[i] > 1) return(NaN)
+      # Bisect for the smallest count with at least this probability, allowing
+      # for rounding (as `qbinom()` does) so that this inverts the c.d.f.
+      target <- p[i] * (1 - 64 * .Machine$double.eps)
+      s <- x[["s"]][i]
+      if (is.na(s) || anyNA(prob[i, ])) return(NA_real_)
+      lim <- c(-1, s)
+      while (diff(lim) > 1) {
+        q <- floor(mean(lim))
+        lim[if (multinomial_max_cdf(s, prob[i, ], q) >= target) 2L else 1L] <- q
+      }
+      lim[2L]
+    }, numeric(1L))
+    return(matrix(q, nrow(prob), ncol(prob)))
+  }
+  # Marginal quantiles, as each category count is Binomial(size, prob[i])
   out <- prob
   out[] <- stats::qbinom(p, x[["s"]], prob, lower.tail = tail == "lower")
   out
@@ -232,7 +252,8 @@ multinomial_cdf <- function(size, prob, q) {
   counts <- cbind(as.matrix(partial[valid_idx, , drop = FALSE]), xk[valid_idx])
 
   # Sum multinomial pmf over valid outcomes
-  sum(apply(counts, 1L, stats::dmultinom, size = size, prob = prob))
+  # The sum can exceed 1 by rounding error, which isn't a valid probability
+  min(1, sum(apply(counts, 1L, stats::dmultinom, size = size, prob = prob)))
 }
 
 #' @export
@@ -244,4 +265,35 @@ cdf.dist_multinomial <- function(x, q, ..., tail = "lower") {
 
   # The upper tail of a multivariate distribution is the complement 1 - F(q)
   if (tail == "lower") result else 1 - result
+}
+
+# The c.d.f. of the largest count at `q`. The categories are taken in
+# turn, with `left` being the probability of each number of trials remaining when
+# all of the counts so far are at most `q`.
+multinomial_max_cdf <- function(size, prob, q = 0:size) {
+  prob <- prob / sum(prob)
+  k <- 0:size
+  # Each count is binomial given the number of trials remaining
+  rest <- rev(cumsum(rev(prob)))
+  cond <- ifelse(rest > 0, pmin(prob / rest, 1), 0)
+  vapply(q, function(q) {
+    left <- c(numeric(size), 1)
+    for (p in cond[-length(cond)]) {
+      left <- vapply(k, function(r) {
+        from <- r:min(size, r + q)
+        sum(left[from + 1] * stats::dbinom(from - r, from, p))
+      }, numeric(1L))
+    }
+    # The last count is all of the remaining trials
+    sum(left[seq_len(q + 1)])
+  }, numeric(1L))
+}
+
+#' @export
+hdr_equicoordinate.dist_multinomial <- function(x, size, n, ...) {
+  s <- x[["s"]]
+  prob <- x[["p"]][1L, ]
+  if (is.na(s) || anyNA(prob)) return(new_hdr(list(NA_real_), list(NA_real_), size))
+  mass <- diff(c(0, multinomial_max_cdf(s, prob)))
+  hdr_masses(seq_along(mass) - 1, mass, size)
 }
