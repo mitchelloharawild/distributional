@@ -1,5 +1,31 @@
 # distributional (development version)
 
+## New features
+
+* Distributions can be unfurled into their variates with the subvec package.
+  `subvec::unfurl()` of a distribution vector gives a `class_variates` vector
+  with one position per variate, which refers to the variate of its joint
+  distribution (univariate distributions take one position). Subsetting the
+  positions keeps the joint distributions, and `subvec::furl()` gives them
+  back. Statistics give a value for each position: `mean()`, `variance()`,
+  `median()`, `skewness()`, `kurtosis()`, `support()`, `hilo()` and `hdr()` of
+  each variate, and `density()`, `log_density()`, `cdf()` and `quantile()` of
+  each variate at its own point (a vector aligned with the positions, or a
+  list of them for a data frame). `generate()` draws the variates of each
+  distribution jointly. This adds subvec to Imports.
+* `marginalise()` (or `marginalize()`) replaces each multivariate distribution
+  with a bundle of its marginal distributions, removing the dependence between
+  its variates. A bundle is the joint distribution of components which are
+  independent of each other (each may be multivariate), printed as their
+  product such as `N(1, 1) × N(2, 4)`. It keeps the number of distributions and
+  of their variates, so unfurled variates can be marginalised in place, and the
+  univariate marginal distributions are `subvec::subvalues()` of the unfurled
+  bundles. It supports multivariate normal, multivariate t, multinomial,
+  Dirichlet, degenerate, sample, mixture and bundle distributions.
+* Some of the variates of a bundle can be furled, giving the bundle of those
+  components, and the variates of its univariate components have values of
+  their own.
+
 ## Improvements
 
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
@@ -258,7 +284,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   of each variate, as `hilo()` does for intervals (#179). It silently gave a
   univariate region found from the quantiles of all of its variates at once
   (such as `[-0.95, 2.95]` for a bivariate standard normal) or an empty region
-  (such as for `dist_multinomial()`).
+  (such as for `dist_multinomial()`). Multivariate mixtures use the mixtures
+  of the marginal distributions of their components.
 * `quantile()` and `hilo()` of `dist_multinomial()` and multivariate
   `dist_sample()` now support `kind = "equicoordinate"`, and it is an error for
   `dist_dirichlet()`. The `kind` was ignored, giving marginal quantiles.

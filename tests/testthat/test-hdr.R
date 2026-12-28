@@ -126,10 +126,17 @@ test_that("hdr() of multivariate distributions has a region for each variate (#1
   expect_equal(h$y, hdr(dist_normal(c(2, 4), 1)))
   expect_equal(hdr(d, c(50, 80))[[2]]$x, hdr(dist_normal(3, 2), c(50, 80))[[1]])
 
-  # Families without marginal distributions
+  # Mixtures have the mixtures of the marginal distributions of their components
   mvn <- dist_multivariate_normal(c(1, 2), sigma)
+  mvn2 <- dist_multivariate_normal(c(3, 0), diag(2))
+  expect_margins(
+    dist_mixture(mvn, mvn2, weights = c(0.4, 0.6)),
+    dist_mixture(dist_normal(1, 2), dist_normal(3, 1), weights = c(0.4, 0.6)),
+    dist_mixture(dist_normal(2, 1), dist_normal(0, 1), weights = c(0.4, 0.6))
+  )
+
+  # Families without marginal distributions
   for (d in list(
-    dist_mixture(mvn, mvn, weights = c(0.5, 0.5)),
     dist_truncated(mvn, lower = 0),
     dist_transformed(mvn, exp, log)
   )) {

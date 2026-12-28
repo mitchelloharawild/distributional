@@ -52,7 +52,8 @@ Imports:
     lifecycle,
     pillar,
     S7 (>= 1.0.0),
-    vecvec (>= 2.0.0)
+    vecvec (>= 2.0.0),
+    subvec
 Suggests: 
     testthat (>= 2.1.0),
     covr,
@@ -76,3 +77,5 @@ Encoding: UTF-8
 Language: en-GB
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
+Remotes:
+    mitchelloharawild/subvec

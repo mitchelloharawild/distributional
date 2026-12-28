@@ -16,6 +16,10 @@
     f_cast_from = vec_cast_from_distribution
   )
 
+  # Coercion methods for the variates of unfurled distributions
+  subvec::sv_register(class_variates)
+  register_variates_coercion()
+
   # vctrs dispatches these on the first class only, which is the S7 class name.
   # Casting between distributions and restoring them keep the variate names
   # (vecvec_register() registers a cast between distributions that returns
@@ -41,11 +45,35 @@
     "vctrs", "vec_ptype_full", "distributional::distribution",
     vec_ptype_full_distribution
   )
+  register_s3_method(
+    "vctrs", "vec_ptype_abbr", "distributional::variates",
+    function(x, ...) "variates"
+  )
 
   if (getRversion() >= "4.3.0") {
     register_s3_method("base", "chooseOpsMethod", "dist_default")
   }
   invisible()
+}
+
+# sv_register() only registers coercion with the types vctrs has methods for,
+# so register the variates with distributions here, using subvec's defaults
+# (sv_register()'s default arguments): a distribution vector of univariate
+# distributions is wrapped in the variates, and a variates vector of
+# univariate distributions is cast to a distribution (the variates of
+# multivariate distributions are marginalised explicitly, with marginalise()).
+register_variates_coercion <- function() {
+  defaults <- formals(subvec::sv_register)
+  ns <- asNamespace("subvec")
+  f_ptype2 <- eval(defaults$f_ptype2, ns)
+  f_cast_to <- eval(defaults$f_cast_to, ns)
+  f_cast_from <- eval(defaults$f_cast_from, ns)
+  cls <- "distributional::variates"
+  dist <- "distributional::distribution"
+  register_s3_method("vctrs", "vec_ptype2", paste0(cls, ".", dist), f_ptype2)
+  register_s3_method("vctrs", "vec_ptype2", paste0(dist, ".", cls), f_ptype2)
+  register_s3_method("vctrs", "vec_cast", paste0(cls, ".", dist), f_cast_to)
+  register_s3_method("vctrs", "vec_cast", paste0(dist, ".", cls), f_cast_from)
 }
 
 register_s3_method <- function(pkg, generic, class, fun = NULL) {

@@ -1,0 +1,361 @@
+#' Unfurl distributions into their variates
+#'
+#' @description
+#' `r lifecycle::badge('experimental')`
+#'
+#' [subvec::unfurl()] of a distribution vector gives a `class_variates` vector
+#' with one position per variate: a multivariate distribution spans as many
+#' positions as it has variates, and a univariate distribution takes one
+#' position. The joint distributions are kept whole, so the dependence
+#' between variates isn't lost. [subvec::furl()] gives back the
+#' distributions.
+#'
+#' The positions refer to the variates of the joint distribution, so
+#' subsetting them keeps the joint distribution and its dependence: no
+#' marginal distribution is taken unless asked for with [marginalise()].
+#' Statistics of the positions (such as their [mean()]) are those of the
+#' variates of the joint distribution. A distribution can only be furled with
+#' all of its variates, in their original order, and only the positions of
+#' univariate distributions have a value ([subvec::subvalues()]) of their own.
+#' Bundles are the exception. A bundle is the joint distribution of
+#' components which are independent of each other (each keeping its own
+#' dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
+#' [marginalise()] gives bundles of the marginal distributions. Some of the
+#' variates of a bundle can be furled (as the bundle of those components), and
+#' the variates of its univariate components have values of their own.
+#'
+#' Statistics of a `class_variates` vector give a value for each position:
+#' the statistic of its variate ([mean()][mean.distribution()], [variance()],
+#' [median()][median.distribution()],
+#' [skewness()], [kurtosis()], [support()], [hilo()] and [hdr()]). Statistics
+#' at a point ([density()][density.distribution()] and `log_density()`, [cdf()]
+#' and [quantile()][quantile.distribution()]) take a
+#' vector of points aligned with the positions (recycled), so each position is
+#' evaluated at its own point, or a list of such vectors, giving a data frame
+#' with a column for each. These are the statistics of the variates of the
+#' joint distributions, which are also those of their marginal distributions.
+#' [generate()] draws from the joint distributions, so the draws of the
+#' variates of a distribution keep their dependence.
+#'
+#' @param ... Passed to [subvec::class_subvec()]: the distributions `x` and
+#'   the index `i` locating each variate. Use [subvec::unfurl()] instead.
+#'
+#' @examples
+#' d <- c(
+#'   dist_normal(1, 2),
+#'   dist_multivariate_normal(list(c(1, 2)), list(matrix(c(4, 2, 2, 3), 2)))
+#' )
+#' v <- subvec::unfurl(d)
+#' v
+#' mean(v)
+#' variance(v)
+#' density(v, at = c(0, 1, 2))
+#' quantile(v, p = list(lower = 0.1, upper = 0.9))
+#' generate(v, 2)
+#'
+#' # The variates keep their joint distribution
+#' mean(v[c(3, 2)])
+#' subvec::furl(v[2:3])
+#'
+#' # Marginal distributions are taken explicitly
+#' subvec::furl(marginalise(v[3]))
+#'
+#' @importFrom subvec unfurl sv_widths sv_subslice sv_subindex sv_wrap
+#' @export
+class_variates <- S7::new_class(
+  "variates",
+  parent = subvec::class_subvec,
+  package = "distributional"
+)
+
+S7::method(unfurl, class_distribution) <- function(x, ...) {
+  class_variates(x = x)
+}
+
+# The number of variates of each distribution in `x` (missing distributions
+# have one position)
+variate_widths <- function(x) {
+  w <- n_variates(x)
+  w[is.na(w)] <- 1L
+  w
+}
+
+S7::method(sv_widths, class_distribution) <- function(x, ...) {
+  variate_widths(x)
+}
+
+# The marginal distribution of variate `j` of distribution `i` of `x`, for
+# each position `(i, j)` (none missing), as a distribution vector of
+# univariate distributions. Univariate distributions are their own marginal
+# distribution.
+variate_marginals <- function(x, i, j) {
+  if (!length(i)) return(x[0L])
+  w <- variate_widths(x)
+  multi <- w[i] > 1L
+  out <- x[i]
+  for (k in unique(i[multi])) {
+    pos <- which(i == k)
+    out[pos] <- marginals(dist_elem(x, k), j[pos])
+  }
+  variates(out) <- NULL
+  out
+}
+
+#' Marginal distributions
+#'
+#' @description
+#' `r lifecycle::badge('experimental')`
+#'
+#' `marginalise()` replaces each multivariate distribution with a bundle of
+#' its marginal distributions: their joint distribution if they were
+#' independent, printed as their product (such as \eqn{N(1, 1) \times N(2, 4)}). This
+#' removes the dependence between the variates, and keeps the number of
+#' distributions and their variates. Univariate distributions are unchanged.
+#'
+#' The variates of a bundle of univariate distributions have distributions of
+#' their own, so the marginal distributions are the values of their unfurled
+#' variates: `subvec::subvalues(subvec::unfurl(marginalise(x)))`. Unfurled
+#' variates can also be marginalised, keeping their positions.
+#'
+#' Marginal distributions are supported for the multivariate normal (giving
+#' [dist_normal()]), multivariate t ([dist_student_t()]), multinomial
+#' ([dist_binomial()]), Dirichlet ([dist_beta()]), degenerate, sample
+#' ([dist_sample()]), mixture (the mixture of the marginal distributions of its
+#' components) and bundle families.
+#'
+#' @param x A distribution vector, or a `class_variates` vector (from
+#'   [subvec::unfurl()] of a distribution vector).
+#' @param ... Unused.
+#'
+#' @return An object like `x`, with the distributions marginalised.
+#'
+#' @examples
+#' d <- c(
+#'   dist_normal(1, 2),
+#'   dist_multivariate_normal(list(c(1, 2)), list(matrix(c(4, 2, 2, 3), 2)))
+#' )
+#' m <- marginalise(d)
+#' m
+#'
+#' # The marginal distribution of each variate
+#' subvec::subvalues(subvec::unfurl(m))
+#'
+#' # The variates of bundles can be furled on their own
+#' v <- marginalise(subvec::unfurl(d))
+#' subvec::furl(v[3])
+#'
+#' @export
+marginalise <- function(x, ...) {
+  UseMethod("marginalise")
+}
+
+#' @rdname marginalise
+#' @export
+marginalize <- marginalise
+
+#' @export
+marginalise.distribution <- function(x, ...) {
+  check_dots_empty()
+  k <- n_variates(x)
+  for (i in which(k > 1L)) {
+    m <- marginals(dist_elem(x, i), seq_len(k[i]))
+    x[i] <- do.call(bundle, lapply(seq_len(k[i]), function(j) m[j]))
+  }
+  x
+}
+
+#' @method marginalise distributional::variates
+#' @export
+`marginalise.distributional::variates` <- function(x, ...) {
+  check_dots_empty()
+  # Marginalising keeps the number of variates, so the positions are unchanged
+  x@x <- marginalise(x@x)
+  x
+}
+
+# Distributions can be furled with all of their variates, in order. Bundles
+# can also be furled with some of their variates, as the bundle of those
+# components. Other multivariate distributions would need their marginal
+# distribution, which marginalise() gives explicitly.
+S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
+  g <- subvec::sv_subslice_groups(i, j)
+  w <- variate_widths(x)
+  out <- .mapply(function(i, j) {
+    j <- as.integer(j)
+    if (identical(j, seq_len(w[i]))) return(x[i])
+    rec <- dist_elem(x, i)
+    if (inherits(rec, "bundle")) return(bundle_slice(rec, j))
+    abort(c(
+      sprintf(
+        "Can't furl variate%s %s of `%s`: only all of its variates, in order, can be furled.",
+        if (length(j) == 1L) "" else "s", paste(j, collapse = ", "), format(x[i])
+      ),
+      i = "Use `marginalise()` for the marginal distributions of the variates."
+    ))
+  }, list(g$i, g$j), NULL)
+  if (!length(out)) return(x[0L])
+  partial <- !vapply(seq_along(g$i), function(k) {
+    identical(as.integer(g$j[[k]]), seq_len(w[g$i[[k]]]))
+  }, logical(1L))
+  out <- do.call(c, out)
+  # The variate names of `x` aren't those of part of its variates
+  if (any(partial)) variates(out) <- NULL
+  out
+}
+
+# A position's value is its distribution when it is univariate, or a
+# univariate component of a bundle. A variate of another multivariate
+# distribution has no distribution of its own (its marginal distribution is
+# given explicitly by marginalise()).
+S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
+  if (!length(i)) return(x[0L])
+  w <- variate_widths(x)
+  multi <- which(w[i] > 1L)
+  own <- vapply(multi, function(k) {
+    rec <- dist_elem(x, i[k])
+    inherits(rec, "bundle") && bundle_has_value(rec, j[k])
+  }, logical(1L))
+  if (!all(own)) {
+    bad <- multi[!own][1L]
+    abort(c(
+      sprintf("Can't take variate %s of `%s` on its own.", j[bad], format(x[i[bad]])),
+      i = "Use `marginalise()` for the marginal distributions of the variates."
+    ))
+  }
+  variate_marginals(x, i, j)
+}
+
+# Numbers (as degenerate distributions) and univariate distributions combine
+# with the variates; multivariate distributions don't (they are furled).
+S7::method(sv_wrap, class_distribution) <- function(x, value, ...) {
+  if (is.numeric(value)) return(dist_degenerate(value))
+  if (inherits(value, "distribution") && all(variate_widths(value) == 1L)) {
+    return(value)
+  }
+  NULL
+}
+
+# A matrix of a statistic with a row per distribution and a column per
+# variate, from the result of a `distribution` method (a vector for
+# univariate distributions, a matrix for multivariate ones, or a list of
+# these for distributions with different numbers of variates).
+variate_matrix <- function(res) {
+  if (is.list(res)) {
+    # Distributions with different numbers of variates, padded with `NA`
+    res <- lapply(res, as.vector)
+    k <- max(lengths(res), 1L)
+    return(do.call(rbind, lapply(res, function(r) `length<-`(r, k))))
+  }
+  if (is.matrix(res)) return(unname(res))
+  matrix(as.vector(res), ncol = 1L)
+}
+
+#' @method mean distributional::variates
+#' @export
+`mean.distributional::variates` <- subvec::sv_apply_fn(
+  function(x, ...) variate_matrix(mean(x, ...)),
+  .part = subvec::sv_part_matrix
+)
+
+#' @method variance distributional::variates
+#' @export
+`variance.distributional::variates` <- subvec::sv_apply_fn(
+  function(x, ...) variate_matrix(variance(x, ...)),
+  .part = subvec::sv_part_matrix
+)
+
+# The marginal distribution of the variate at each position of `x`, as a
+# distribution vector
+position_marginals <- function(x) {
+  out <- subvec::sv_apply(x, identity, .part = variate_marginals)
+  # Without any (non-missing) positions, sv_apply() gives logical NAs
+  if (!inherits(out, "distribution")) out <- vec_init(new_dist(), length(x))
+  out
+}
+
+# A statistic of each position, from the marginal distribution of its variate
+# (the positions keep their joint distribution: the marginal distributions are
+# only used to compute the statistic).
+variates_stat <- function(.f) {
+  force(.f)
+  function(x, ...) .f(position_marginals(x), ...)
+}
+
+# A statistic `.f` of each position at a point (`at`, `q` or `p`): a vector
+# of points aligned with the positions (recycled) gives a value for each
+# position, and a list of such vectors gives a data frame with a column for
+# each.
+variates_stat_at <- function(x, .f, at, ..., arg) {
+  m <- position_marginals(x)
+  if (is.list(at) && !is.data.frame(at)) {
+    at <- lapply(at, vec_recycle, size = length(x), x_arg = arg)
+    return(.f(m, at, ...))
+  }
+  at <- vec_recycle(at, length(x), x_arg = arg)
+  .f(m, list(at), ...)[[1L]]
+}
+
+#' @method density distributional::variates
+#' @export
+`density.distributional::variates` <- function(x, at, ...) {
+  variates_stat_at(x, density, at, ..., arg = "at")
+}
+
+#' @method log_density distributional::variates
+#' @export
+`log_density.distributional::variates` <- function(x, at, ...) {
+  variates_stat_at(x, log_density, at, ..., arg = "at")
+}
+
+#' @method cdf distributional::variates
+#' @export
+`cdf.distributional::variates` <- function(x, q, ...) {
+  variates_stat_at(x, cdf, q, ..., arg = "q")
+}
+
+#' @method quantile distributional::variates
+#' @export
+`quantile.distributional::variates` <- function(x, p, ...) {
+  variates_stat_at(x, quantile, p, ..., arg = "p")
+}
+
+#' @method median distributional::variates
+#' @export
+`median.distributional::variates` <- variates_stat(median)
+
+#' @method skewness distributional::variates
+#' @export
+`skewness.distributional::variates` <- variates_stat(skewness)
+
+#' @method kurtosis distributional::variates
+#' @export
+`kurtosis.distributional::variates` <- variates_stat(kurtosis)
+
+#' @method support distributional::variates
+#' @export
+`support.distributional::variates` <- variates_stat(support)
+
+#' @method hilo distributional::variates
+#' @export
+`hilo.distributional::variates` <- variates_stat(hilo)
+
+#' @method hdr distributional::variates
+#' @export
+`hdr.distributional::variates` <- variates_stat(hdr)
+
+# Draws of each position, drawn jointly from the distribution of its variate
+# (so the draws of the variates of a distribution keep their dependence).
+#' @method generate distributional::variates
+#' @export
+`generate.distributional::variates` <- function(x, times, ...) {
+  subvec::sv_apply(
+    x,
+    function(d) {
+      lapply(generate(d, times, ...), function(g) {
+        # Missing distributions draw nothing
+        as.matrix(g %||% rep(NA_real_, times))
+      })
+    },
+    .part = subvec::sv_part_cols
+  )
+}

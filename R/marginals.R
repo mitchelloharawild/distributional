@@ -44,3 +44,11 @@ marginals.dist_sample <- function(x, j, ...) {
   draws <- param_slice(x[["x"]], 1L)
   dist_sample(lapply(j, function(k) draws[, k]))
 }
+
+#' @export
+marginals.dist_mixture <- function(x, j, ...) {
+  comps <- field(x, "dist")[[1L]]
+  marg <- lapply(seq_along(comps), function(k) marginals(dist_elem(comps, k), j))
+  do.call(dist_mixture, c(marg, list(weights = field(x, "w")[[1L]])))
+}
+
