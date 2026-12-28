@@ -495,10 +495,14 @@ dim.dist_default <- function(x){
   suppressWarnings(restore_rng(NCOL(generate(x, times = 1)[[1L]])))
 }
 
-invert_fail <- function(...) stop("Inverting transformations for distributions is not yet supported.")
+# The composition f(g(x)) of two inverses, or `NULL` if either is unknown
+compose_inverse <- function(f, g) {
+  if (is.null(f) || is.null(g)) return(NULL)
+  new_function(exprs(x = ), expr((!!f)((!!g)(x))))
+}
 
-#' Attempt to get the inverse of f(x) by name. Returns invert_fail
-#' (a function that raises an error if called) if there is no known inverse.
+#' Attempt to get the inverse of f(x) by name. Returns `NULL`
+#' if there is no known inverse.
 #' @param f string. Name of a function.
 #' @noRd
 get_unary_inverse <- function(f) {
@@ -523,12 +527,12 @@ get_unary_inverse <- function(f) {
     asinh = sinh,
     atanh = tanh,
 
-    invert_fail
+    NULL
   )
 }
 
-#' Attempt to get the inverse of f(x, constant) by name. Returns invert_fail
-#' (a function that raises an error if called) if there is no known inverse.
+#' Attempt to get the inverse of f(x, constant) by name. Returns `NULL`
+#' if there is no known inverse.
 #' @param f string. Name of a function.
 #' @param constant a constant value
 #' @noRd
@@ -550,12 +554,12 @@ get_binary_inverse_1 <- function(f, constant) {
       }
     },
 
-    invert_fail
+    NULL
   )
 }
 
-#' Attempt to get the inverse of f(constant, x) by name. Returns invert_fail
-#' (a function that raises an error if called) if there is no known inverse.
+#' Attempt to get the inverse of f(constant, x) by name. Returns `NULL`
+#' if there is no known inverse.
 #' @param f string. Name of a function.
 #' @param constant a constant value
 #' @noRd
@@ -569,7 +573,7 @@ get_binary_inverse_2 <- function(f, constant) {
     `/` = function(x) constant / x,
     `^` = function(x) log(x, base = constant),
 
-    invert_fail
+    NULL
   )
 }
 
@@ -594,6 +598,8 @@ fn_group_id <- function(fns) {
   if (length(fns) <= 1L) return(object)
   key <- vapply(fns, function(f) {
     if (is.primitive(f)) return("primitive")
+    # A transformation without an inverse
+    if (is.null(f)) return("NULL")
     code <- deparse(body(f), control = c("keepInteger", "digits17"))
     paste(c(rlang::obj_address(environment(f)), code), collapse = "\n")
   }, character(1L), USE.NAMES = FALSE)
@@ -631,7 +637,9 @@ Math.dist_default <- function(x, ...) {
   trans <- new_function(exprs(x = ), body = expr((!!sym(.Generic))(x, !!!dots_list(...))))
 
   inverse_fun <- get_unary_inverse(.Generic)
-  inverse <- new_function(exprs(x = ), body = expr((!!inverse_fun)(x, !!!dots_list(...))))
+  inverse <- if (!is.null(inverse_fun)) {
+    new_function(exprs(x = ), body = expr((!!inverse_fun)(x, !!!dots_list(...))))
+  }
 
   dist_record(dist_transformed(wrap_dist(list(x)), trans, inverse))
 }

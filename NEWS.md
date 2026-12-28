@@ -51,6 +51,9 @@
   inverse of the transformation, and so also work for monotonic transformations
   without one, such as `floor(dist_normal())`. They are `NA` with a warning if
   they can't be computed accurately (see `?dist_transformed`).
+* The `inverse` of `dist_transformed()` is now optional. It is only required for
+  multivariate distributions, and for monotonic transformations of distributions
+  with point masses that aren't on the integers (such as `dist_inflated()`).
 * `cdf()`, `density()` and `quantile()` of a transformed distribution at many
   points now check its transformation once rather than for each point, which
   makes `cdf()` about 10 times faster at 2,000 points.

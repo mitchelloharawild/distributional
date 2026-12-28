@@ -4,7 +4,7 @@
 \alias{dist_transformed}
 \title{Modify a distribution with a transformation}
 \usage{
-dist_transformed(dist, transform, inverse)
+dist_transformed(dist, transform, inverse = NULL)
 }
 \arguments{
 \item{dist}{A univariate distribution vector.}
@@ -12,8 +12,11 @@ dist_transformed(dist, transform, inverse)
 \item{transform}{A function used to transform the distribution. This doesn't
 need to be monotonic (see Details).}
 
-\item{inverse}{The inverse of the \code{transform} function. This isn't used if the
-transformation isn't monotonic, or if it raises an error.}
+\item{inverse}{The inverse of the \code{transform} function, or \code{NULL} if it isn't
+known. This is optional, but makes \code{cdf()} and \code{density()} of monotonic
+transformations faster. It is only required for multivariate distributions,
+and for monotonic transformations of distributions with point masses that
+aren't on the integers (such as \code{\link[=dist_inflated]{dist_inflated()}}).}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#maturing}{\figure{lifecycle-maturing.svg}{options: alt='[Maturing]'}}}{\strong{[Maturing]}}
@@ -45,7 +48,7 @@ most the probability of the tail in which it changes direction, which is up to
 2e-4 for \eqn{x^2} of a normal distribution.
 
 \strong{Non-monotonic transformations}: When \eqn{g} isn't monotonic, such as for
-\code{dist_normal()^2} or \code{abs(dist_normal())}, or the \code{inverse} raises an error,
+\code{dist_normal()^2} or \code{abs(dist_normal())}, or there is no \code{inverse},
 \eqn{X} is split into pieces on which it is monotonic. These are found
 numerically from \eqn{g} alone. The c.d.f. is then
 \deqn{

@@ -73,7 +73,7 @@ transform_constant <- function(op, x, constant, dist_first) {
     x[["dist"]],
     fns_by_group(function(i) apply_op(expr((!!tf[[i]])(x)), i), key_tf, key_inv, constant),
     fns_by_group(function(i) {
-      new_function(exprs(x = ), expr((!!inv[[i]])((!!binary_inverse(op, constant[[i]]))(x))))
+      compose_inverse(inv[[i]], binary_inverse(op, constant[[i]]))
     }, key_tf, key_inv, constant)
   )
 }
@@ -93,7 +93,7 @@ combine_transformed <- function(op, e1, e2) {
   trans <- fns_by_group(function(i) {
     new_function(exprs(x = ), expr((!!sym(op))((!!tf1[[i]])(x), (!!tf2[[i]])(x))))
   }, fn_group_id(tf1), fn_group_id(tf2))
-  dist_transformed(e1[["dist"]], trans, list(invert_fail))
+  dist_transformed(e1[["dist"]], trans)
 }
 
 # Apply `op` to the draws of samples, paired by position

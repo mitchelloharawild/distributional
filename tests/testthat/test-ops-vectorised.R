@@ -197,4 +197,5 @@ test_that("fn_group_id() groups identical functions", {
   expect_equal(fn_group_id(list()), integer())
   expect_equal(fn_group_id(c(f, g, exp, log, f[2], exp)), c(1, 2, 1, 3, 4, 5, 6, 2, 5))
   expect_equal(fn_group_id(list(function(x) x, function(y) y, function(x = 1) x)), 1:3)
+  expect_equal(fn_group_id(list(NULL, exp, NULL)), c(1, 2, 1))
 })

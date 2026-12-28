@@ -15,8 +15,11 @@
 #' @param dist A univariate distribution vector.
 #' @param transform A function used to transform the distribution. This doesn't
 #' need to be monotonic (see Details).
-#' @param inverse The inverse of the `transform` function. This isn't used if the
-#' transformation isn't monotonic, or if it raises an error.
+#' @param inverse The inverse of the `transform` function, or `NULL` if it isn't
+#' known. This is optional, but makes `cdf()` and `density()` of monotonic
+#' transformations faster. It is only required for multivariate distributions,
+#' and for monotonic transformations of distributions with point masses that
+#' aren't on the integers (such as [dist_inflated()]).
 #'
 #' @details
 #'
@@ -36,7 +39,7 @@
 #'   2e-4 for \eqn{x^2} of a normal distribution.
 #'
 #'   **Non-monotonic transformations**: When \eqn{g} isn't monotonic, such as for
-#'   `dist_normal()^2` or `abs(dist_normal())`, or the `inverse` raises an error,
+#'   `dist_normal()^2` or `abs(dist_normal())`, or there is no `inverse`,
 #'   \eqn{X} is split into pieces on which it is monotonic. These are found
 #'   numerically from \eqn{g} alone. The c.d.f. is then
 #'   \deqn{
@@ -209,10 +212,16 @@
 #' support(dist)
 #'
 #' @export
-dist_transformed <- function(dist, transform, inverse){
+dist_transformed <- function(dist, transform, inverse = NULL){
   vec_is(dist, new_dist())
   if(is.function(transform)) transform <- list(transform)
-  if(is.function(inverse)) inverse <- list(inverse)
+  if(is.function(inverse) || is.null(inverse)) inverse <- list(inverse)
+  if (!is.list(transform) || !all(vapply(transform, is.function, logical(1L)))) {
+    abort("`transform` must be a function, or a list of functions.")
+  }
+  if (!is.list(inverse) || !all(vapply(inverse, function(f) is.function(f) || is.null(f), logical(1L)))) {
+    abort("`inverse` must be a function, a list of functions, or `NULL` if it isn't known.")
+  }
   new_dist(dist = dist,
            transform = transform, inverse = inverse,
            dimnames = variates(dist), class = "dist_transformed")
@@ -257,6 +266,15 @@ transformed_by_group <- function(x, .f) {
     .f(dist[i], tf[[i[1L]]], inv[[i[1L]]], i)
   })
   vec_slice(vec_c(!!!res), order(unlist(idx)))
+}
+
+# The inverse is required for `stat` of transformed multivariate distributions
+check_inverse <- function(inv, stat) {
+  if (!is.null(inv)) return(invisible())
+  abort(c(
+    sprintf("The `inverse` of the transformation is needed for the %s of transformed multivariate distributions.", stat),
+    i = "It can be specified with `dist_transformed(dist, transform, inverse)`."
+  ), call = NULL)
 }
 
 # Positions `idx` of an argument paired with the distributions (size `n`), or
@@ -430,8 +448,12 @@ support.dist_transformed <- function(x, ...) {
 # The tolerance is a few thousand ulps (relative): wide enough for rounding
 # error in the transformation, but narrow enough not to mistake neighbouring
 # points of a shifted lattice (such as `dist_poisson(3) + 1e9`) for `at`.
+#
+# This is `NULL` if there is no inverse, or if it raises an error.
 transformed_preimage <- function(tf, inv, at) {
-  y <- suppressWarnings(inv(at))
+  if (is.null(inv)) return(NULL)
+  y <- tryCatch(suppressWarnings(inv(at)), error = function(e) NULL)
+  if (is.null(y)) return(NULL)
   k <- round(y)
   fwd <- suppressWarnings(tf(k))
   snap <- which(
@@ -450,10 +472,11 @@ transformed_preimage <- function(tf, inv, at) {
 # flat section. These (and those without an inverse) don't use the preimage.
 transformed_mass <- function(dist, tf, inv, at, ...) {
   at <- vec_recycle(at, vec_size(dist))
-  y <- tryCatch(transformed_preimage(tf, inv, at), error = function(e) NULL)
-  if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass"))
+  dir <- transformed_dir(tf, dist)
+  y <- transformed_preimage(tf, inv, at)
+  if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass", dir = dir))
   out <- dist_paired(point_mass, dist, at = y, ...)
-  nonmono <- which(transformed_dir(tf, dist) == 0L)
+  nonmono <- which(dir == 0L)
   # Distributions with point masses that aren't on the integers use the preimage
   nonmono <- nonmono[!has_point_mass(dist[nonmono]) | is_lattice(dist[nonmono])]
   if (length(nonmono)) {
@@ -484,6 +507,7 @@ density.dist_transformed <- function(x, at, ...){
     if (any(slot_dims(dist) > 1L)) {
       # The density of a multivariate distribution is transformed with the
       # determinant of the Jacobian of the inverse, for each point (row)
+      check_inverse(inv, "density")
       inv_f <- function(v) suppressWarnings(inv(v))
       jacobian <- vapply(seq_len(vec_size(at)), function(i) {
         abs(det(as.matrix(numDeriv::jacobian(inv_f, vec_slice(at, i)))))
@@ -503,7 +527,7 @@ density.dist_transformed <- function(x, at, ...){
       d[discrete] <- transformed_mass(sub(dist, discrete), tf, inv, sub(at, discrete), ...)
     }
     dir <- transformed_dir(tf, dist)
-    cont <- !discrete & dir != 0L
+    cont <- !discrete & dir != 0L & !is.null(inv)
     if (any(cont)) {
       at_c <- sub(at, cont)
       inv_f <- function(v) suppressWarnings(inv(v))
@@ -518,7 +542,7 @@ density.dist_transformed <- function(x, at, ...){
     # non-monotonic transformation, or there may not be one
     todo <- which(is.na(d) & !is.na(at) & !discrete)
     if (length(todo)) {
-      d[todo] <- transformed_nonmonotonic(dist[todo], tf, at[todo], "density")
+      d[todo] <- transformed_nonmonotonic(dist[todo], tf, at[todo], "density", dir = dir[todo])
     }
     d
   })
@@ -606,11 +630,12 @@ cdf.dist_transformed <- function(x, q, ..., tail = "lower"){
     dir <- transformed_dir(tf, dist)
     # The support of a multivariate distribution has a limit for each variate
     if (any(slot_dims(dist) > 1L)) {
+      check_inverse(inv, "cdf")
       warn_transformed("cdf", dir == 0L, dir == 0L, 0)
-      return(transformed_inner(cdf, dist, transformed_preimage(tf, inv, q), dir, ..., tail = tail))
+      return(transformed_inner(cdf, dist, suppressWarnings(inv(q)), dir, ..., tail = tail))
     }
     p <- rep(NA_real_, vec_size(dist))
-    y <- tryCatch(transformed_preimage(tf, inv, q), error = function(e) NULL)
+    y <- transformed_preimage(tf, inv, q)
     if (!is.null(y)) {
       p <- transformed_inner(
         cdf, dist, y, dir, ..., tail = tail, decreasing = transformed_cdf_mass
@@ -622,7 +647,7 @@ cdf.dist_transformed <- function(x, q, ..., tail = "lower"){
     # Non-monotonic transformations, and those without an inverse (at `q`)
     todo <- which(is.na(p) & !is.na(q))
     if (length(todo)) {
-      p[todo] <- transformed_nonmonotonic(dist[todo], tf, q[todo], "cdf", tail)
+      p[todo] <- transformed_nonmonotonic(dist[todo], tf, q[todo], "cdf", tail, dir[todo])
     }
     p
   })
@@ -704,9 +729,10 @@ Math.dist_transformed <- function(x, ...) {
   trans <- fns_by_group(function(i) {
     new_function(exprs(x = ), body = expr((!!sym(generic))((!!tf[[i]])(x), !!!dots)))
   }, key_tf, key_inv)
-  inverse <- fns_by_group(function(i) {
-    new_function(exprs(x = ), body = expr((!!inv[[i]])((!!inverse_fun)(x, !!!dots))))
-  }, key_tf, key_inv)
+  if (!is.null(inverse_fun) && length(dots)) {
+    inverse_fun <- new_function(exprs(x = ), expr((!!inverse_fun)(x, !!!dots)))
+  }
+  inverse <- fns_by_group(function(i) compose_inverse(inv[[i]], inverse_fun), key_tf, key_inv)
 
   dist_record(dist_transformed(x[["dist"]], trans, inverse))
 }

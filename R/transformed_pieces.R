@@ -669,7 +669,10 @@ pieces_range <- function(pieces) {
 # As for the moments, these are given that g is defined if it is undefined with a
 # probability of at most 1e-4, and are otherwise `NA`. They are also `NA` if they
 # can't be computed accurately. There is one warning for all of these.
-transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower") {
+#
+# The direction `dir` of `tf` is given for transformations that can be monotonic,
+# as their inverse would then allow point masses.
+transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L) {
   out <- rep(NA_real_, vec_size(dist))
   undefined <- numeric(length(out))
   failed <- logical(length(out))
@@ -679,6 +682,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower") {
   # Everything that depends only on the distribution is computed once for each
   id <- vec_group_id(dist)
   dist <- dist[!duplicated(id)]
+  dir <- vec_recycle(dir, length(id))
   groups <- split(which(valid), factor(id[valid], levels = seq_len(vec_size(dist))))
   lattice <- is_lattice(dist)
   for (i in which(lattice & lengths(groups) > 0L)) {
@@ -714,7 +718,9 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower") {
     }
     failed[k] <- is.na(out[k])
   }
-  warn_transformed(stat, is.na(out), failed, undefined)
+  invertible <- which(failed & dir != 0L)
+  inverse <- any(has_point_mass(dist[unique(id[invertible])]))
+  warn_transformed(stat, is.na(out), failed, undefined, inverse)
   out
 }
 
@@ -791,23 +797,28 @@ points_stat <- function(points, a, stat, tail) {
 # Warn that a `stat` is missing (`na`) since it couldn't be computed (`failed`) or
 # g(X) is `undefined` with this probability, or that this was ignored. As for the
 # moments (see `expect_warn()`), probabilities up to 1e-8 are ignored silently.
-warn_transformed <- function(stat, na, failed, undefined) {
+# The missing `inverse` can be why it couldn't be computed.
+warn_transformed <- function(stat, na, failed, undefined, inverse = FALSE) {
   is_undefined <- na & undefined > 1e-4
   ignored <- !na & undefined > 1e-8
   failed <- failed & !is_undefined
   if (!any(failed | is_undefined | ignored)) return(invisible())
   signal_transformed(
-    stat, any(failed), max(0, undefined[is_undefined]), max(0, undefined[ignored])
+    stat, any(failed), max(0, undefined[is_undefined]), max(0, undefined[ignored]), inverse
   )
 }
 
-signal_transformed <- function(stat, failed, undefined, ignored) {
+signal_transformed <- function(stat, failed, undefined, ignored, inverse) {
   name <- c(cdf = "the cdf", mass = "the probability", density = "the density", quantile = "quantiles")[unique(stat)]
   name <- paste(name, collapse = " and ")
   prob <- function(p) format(p, digits = 2)
   msg <- c(
     if (failed) sprintf(
-      "Cannot compute %s of a non-monotonic transformation accurately, returning `NA`.", name
+      if (inverse) {
+        "Cannot compute %s of a transformation accurately without its inverse, returning `NA`."
+      } else {
+        "Cannot compute %s of a non-monotonic transformation accurately, returning `NA`."
+      }, name
     ),
     if (undefined > 0) sprintf(
       "Returning `NA` for %s, as the transformation is undefined with probability %s.", name, prob(undefined)
@@ -818,11 +829,13 @@ signal_transformed <- function(stat, failed, undefined, ignored) {
   )
   names(msg) <- c("", rep("!", length(msg) - 1L))
   rlang::warn(
-    c(msg, i = if (undefined > 0 || ignored > 0) {
+    c(msg, i = if (inverse) {
+      "Use the `inverse` argument of `dist_transformed()` for transformations of distributions with point masses."
+    }, i = if (undefined > 0 || ignored > 0) {
       "Use `dist_truncated()` to limit the distribution to values with a defined transformation, before transforming it."
     }),
     class = "distributional_transformed",
-    stat = stat, failed = failed, undefined = undefined, ignored = ignored
+    stat = stat, failed = failed, undefined = undefined, ignored = ignored, inverse = inverse
   )
 }
 
@@ -830,16 +843,17 @@ signal_transformed <- function(stat, failed, undefined, ignored) {
 # call others many times (such as `hdr()`, for each distribution)
 with_one_warning <- function(expr) {
   stat <- character()
-  failed <- FALSE
+  failed <- inverse <- FALSE
   undefined <- ignored <- 0
   out <- withCallingHandlers(expr, distributional_transformed = function(w) {
     stat <<- c(stat, w$stat)
     failed <<- failed || w$failed
+    inverse <<- inverse || w$inverse
     undefined <<- max(undefined, w$undefined)
     ignored <<- max(ignored, w$ignored)
     tryInvokeRestart("muffleWarning")
   })
-  if (length(stat)) signal_transformed(stat, failed, undefined, ignored)
+  if (length(stat)) signal_transformed(stat, failed, undefined, ignored, inverse)
   out
 }
 
@@ -853,7 +867,7 @@ collapse_transformed <- function(dist, tf, inv = NULL) {
       inner <- dist_elem(dist[[i]], 1L)
       dist[[i]] <- inner[["dist"]]
       tf[[i]] <- compose_fns(tf[[i]], inner[["transform"]][[1L]])
-      if (!is.null(inv)) inv[[i]] <- compose_fns(inner[["inverse"]][[1L]], inv[[i]])
+      if (!is.null(inv)) inv[i] <- list(compose_inverse(inner[["inverse"]][[1L]], inv[[i]]))
     }
     dist <- vec_c(!!!dist)
   }
