@@ -54,7 +54,8 @@ test_that("subsetting the variates keeps their joint distribution", {
 test_that("a variate of a multivariate distribution has no value of its own", {
   v <- unfurl_longer(c(dist_normal(1, 2), mvn2, NA))
   expect_equal(v[[1]], dist_normal(1, 2))
-  expect_error(v[[2]], "Can't take variate 1 of `MVN\\[2\\]` on its own")
+  expect_identical(v[[2]], v[2])
+  expect_error(subvalues(v[2]), "Can't take variate 1 of `MVN\\[2\\]` on its own")
   expect_error(subvalues(v), "marginalise")
   expect_error(vctrs::vec_cast(v[2:3], new_dist()), "marginalise")
   expect_equal(subvalues(v[c(1, 4)]), c(dist_normal(1, 2), NA))
@@ -230,4 +231,18 @@ test_that("missing distributions unfurl with the number of variates of the other
 
   # One position when the others differ
   expect_length(unfurl_longer(c(mvn(1, 2), mvn(1, 2, 3), NA)), 6L)
+})
+
+test_that("a matrix of variates is a column of a tibble", {
+  skip_if_not_installed("tibble")
+  sigma <- matrix(c(4, 2, 2, 3), 2)
+  d <- dist_multivariate_normal(list(c(1, 10), c(2, 20)), list(sigma, sigma))
+  d <- c(d, NA)
+  variates(d) <- c("a", "b")
+  fc <- tibble::tibble(h = 1:3, dist = subvec::unfurl_wider(d))
+  expect_output(print(fc), "MVN[2][1]", fixed = TRUE)
+  expect_output(print(vctrs::vec_init(fc, 2L)), "<NA>", fixed = TRUE)
+  expect_equal(furl(fc[3:2, ]$dist), d[3:2])
+  expect_equal(mean(fc$dist), cbind(a = c(1, 2, NA), b = c(10, 20, NA)))
+  expect_equal(unname(variance(fc$dist)), cbind(c(4, 4, NA), c(3, 3, NA)))
 })

@@ -67,7 +67,8 @@ test_that("some of the variates of a bundle can be furled", {
   # The univariate components have values of their own
   expect_equal(v[[2]], dist_normal(0, 1))
   expect_equal(furl(v[5]), dist_gamma(2, 1))
-  expect_error(v[[3]], "Can't take variate 2")
+  expect_identical(v[[3]], v[3])
+  expect_error(subvalues(v[3]), "Can't take variate 2")
 
   # A run of variates of one component gives that component
   expect_equal(format(furl(v[2:4])), format(bundle(dist_normal(0, 1), mvn2)))

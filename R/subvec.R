@@ -240,9 +240,17 @@ S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
     abort(c(
       sprintf("Can't take variate %s of `%s` on its own.", j[bad], format(x[i[bad]])),
       i = "Use `marginalise()` for the marginal distributions of the variates."
-    ))
+    ), class = "distributional_error_joint_variate")
   }
   variate_marginals(x, i, j)
+}
+
+# A variate without a value of its own is itself, still in its joint
+# distribution (so tibbles with matrices of variates can be printed)
+#' @method [[ distributional::variates
+#' @export
+`[[.distributional::variates` <- function(x, i, ...) {
+  tryCatch(NextMethod(), distributional_error_joint_variate = function(e) x[i])
 }
 
 # Numbers (as degenerate distributions) and univariate distributions combine
