@@ -12,8 +12,8 @@
   each variate, and `density()`, `log_density()`, `cdf()` and `quantile()` of
   each variate at its own point (a vector aligned with the positions, or a
   list of them for a data frame). `generate()` draws the variates of each
-  distribution jointly. `subvec::unfurl_wider()` gives a matrix with a row for
-  each distribution and a column for each variate, named by `variates()`.
+  distribution jointly. `subvec::unfurl_wider()` gives a data frame with a row
+  for each distribution and a column for each variate, named by `variates()`.
   Missing distributions unfurl with as many variates as the others, if these
   agree. This adds subvec to Imports.
 * `marginalise()` (or `marginalize()`) replaces each multivariate distribution
