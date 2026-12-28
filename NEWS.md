@@ -44,6 +44,16 @@
   the point forecasts of models using a Box-Cox transformation with a negative
   `lambda`. Both give one warning for a vector of distributions, unless the
   probability is negligible.
+* Non-monotonic transformations of continuous distributions, such as
+  `dist_normal()^2`, `abs(dist_normal())` and `sin(dist_normal())`, now have a
+  `cdf()`, `density()`, `quantile()` and `support()`, and so also `median()`,
+  `hilo()`, `hdr()` and comparisons such as `x > 1`. These don't use the
+  inverse of the transformation, and so also work for monotonic transformations
+  without one, such as `floor(dist_normal())`. They are `NA` with a warning if
+  they can't be computed accurately (see `?dist_transformed`).
+* `cdf()`, `density()` and `quantile()` of a transformed distribution at many
+  points now check its transformation once rather than for each point, which
+  makes `cdf()` about 10 times faster at 2,000 points.
 * Improved the performance of transformed distributions with many different
   transformations, such as the forecasts of many models.
 * Improved the performance of evaluating a `dist_convolved()` at many values, by
@@ -145,6 +155,14 @@
 * The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
   required. It was a variance of 1 for a single variate by default.
 
+* `cdf()`, `density()` and `quantile()` of transformed distributions are now `NA`
+  with a warning if the transformation is undefined with a probability of more than
+  1e-4, such as for `log(dist_normal(2, 1))`. Its `cdf()` included the values
+  which have no logarithm. This is consistent with `mean()` and `variance()`.
+  Use `dist_truncated()` to limit the distribution to values with a defined
+  transformation first. Smaller probabilities are ignored, by conditioning on
+  the transformation being defined.
+
 ### Breaking changes for extension packages
 
 Packages that define their own distribution families with `new_dist()` need to
@@ -177,11 +195,14 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 * `density()` and `cdf()` of transformations which are only monotonic where the
   distribution has mass, such as `dist_normal(10, 1)^2`, are no longer 0. Both
-  limits of its support were `Inf`, and are now unknown.
+  limits of its support were `Inf`, and are now 0 and `Inf`.
 * `density()` of non-monotonic transformations of continuous distributions, such
-  as `dist_normal()^2`, is now `NA` with a warning, as for `cdf()` and
-  `quantile()`. It only included one of the points with the same transformed
-  value, so was too small.
+  as `dist_normal()^2`, now includes every point with the same transformed value.
+  It only included one of them, so was too small.
+* Transformations that are only non-monotonic in the tails, such as
+  `dist_normal(2, 1)^2`, are no longer treated as monotonic (unless this has a
+  probability of less than 3e-5). For example,
+  `quantile(dist_normal(2, 1)^2, 0.001)` was 1.19, and is now 0.0000858.
 * `cdf()` and equicoordinate `quantile()` of `dist_multivariate_t()` with a
   non-zero `mu` are now those of the distribution given by `density()` and
   `generate()`, rather than of a noncentral t distribution.

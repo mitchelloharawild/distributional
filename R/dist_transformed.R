@@ -3,7 +3,7 @@
 #' @description
 #' `r lifecycle::badge('maturing')`
 #'
-#' A transformed distribution applies a monotonic transformation to an existing
+#' A transformed distribution applies a transformation to an existing
 #' distribution. This is useful for creating derived distributions such as 
 #' log-normal (exponential transformation of normal), or other custom 
 #' transformations of base distributions.
@@ -13,10 +13,10 @@
 #' numerical integration over the base distribution.
 #'
 #' @param dist A univariate distribution vector.
-#' @param transform A function used to transform the distribution. This
-#' transformation should be monotonic over the region of the base distribution's
-#' mass (see Details).
-#' @param inverse The inverse of the `transform` function.
+#' @param transform A function used to transform the distribution. This doesn't
+#' need to be monotonic (see Details).
+#' @param inverse The inverse of the `transform` function. This isn't used if the
+#' transformation isn't monotonic, or if it raises an error.
 #'
 #' @details
 #'
@@ -24,24 +24,45 @@
 #'
 #'   Let \eqn{Y = g(X)} where \eqn{X} is the base distribution with
 #'   transformation function `transform` = \eqn{g} and `inverse` = \eqn{g^{-1}}.
-#'   The transformation \eqn{g} must be monotonic so that the mapping between
-#'   \eqn{X} and \eqn{Y} is invertible.
 #'
 #'   The direction of the transformation (increasing or decreasing) is detected
-#'   by probing \eqn{g} at quantiles spanning the region of mass of \eqn{X},
-#'   rather than at the (frequently infinite) support limits. A transformation
-#'   that is monotonic where \eqn{X} has mass but not in its far tails (for
-#'   example \eqn{g(x) = x^2} applied to a Normal whose mass is positive) is
-#'   therefore treated as monotonic. When \eqn{g} is *not* monotonic over the
-#'   region of mass, `density()`, `cdf()` and `quantile()` are not well-defined
-#'   from the single stored `inverse` and return `NA` with a warning. The
-#'   `mean()`, `variance()` and `generate()` methods don't use the inverse, so
-#'   also support non-monotonic transformations.
+#'   by evaluating \eqn{g} at quantiles of \eqn{X} with probabilities from
+#'   \eqn{3 \times 10^{-5}}{3e-5} to \eqn{1 - 3 \times 10^{-5}}{1 - 3e-5} (4
+#'   standard deviations of a normal distribution), rather than at the (frequently
+#'   infinite) support limits. A transformation that is monotonic there but not
+#'   further into the tails (such as \eqn{g(x) = x^2} for a \eqn{N(5, 1)}
+#'   distribution) is treated as monotonic. The error in its probabilities is at
+#'   most the probability of the tails that it isn't monotonic in.
 #'
-#'   The exception is a non-monotonic transformation of a distribution on the
-#'   integers (such as `(dist_poisson(3) - 3)^2`). Its `cdf()`, `density()`
-#'   (probability mass) and comparisons (such as `x >= 4`) are computed exactly
-#'   by summing over the support of \eqn{X}:
+#'   **Non-monotonic transformations**: When \eqn{g} isn't monotonic, such as for
+#'   `dist_normal()^2` or `abs(dist_normal())`, or the `inverse` raises an error,
+#'   \eqn{X} is split into pieces on which it is monotonic. These are found
+#'   numerically from \eqn{g} alone. The c.d.f. is then
+#'   \deqn{
+#'     F_Y(y) = P(g(X) \le y) = \sum_i P(a_i < X \le b_i)
+#'   }{
+#'     F_Y(y) = P(g(X) <= y) = sum_i P(a_i < X <= b_i)
+#'   }
+#'   over the intervals \eqn{(a_i, b_i]} where \eqn{g(x) \le y}{g(x) <= y}, and the
+#'   density is
+#'   \deqn{
+#'     f_Y(y) = \sum_{x: g(x) = y} \frac{f_X(x)}{|g'(x)|}
+#'   }{
+#'     f_Y(y) = sum over x with g(x) = y of f_X(x) / |g'(x)|
+#'   }
+#'   The density is `Inf` where \eqn{g'(x) = 0}, and at a flat section of \eqn{g}
+#'   (where \eqn{Y} has a point mass). Quantiles are found by inverting the c.d.f.
+#'
+#'   The result is `NA` with a warning if there are too many pieces to find, such
+#'   as for `sin(5000 * dist_normal())`, or if \eqn{X} is a mixture of point masses
+#'   and a continuous distribution. As \eqn{g} can only be evaluated at a finite
+#'   number of points, very narrow features (less than about 0.03 standard
+#'   deviations wide) may not be found. The probabilities then have an error of up
+#'   to the probability of the feature, without a warning.
+#'
+#'   A non-monotonic transformation of a distribution on the integers (such as
+#'   `(dist_poisson(3) - 3)^2`) is computed exactly by summing over the support of
+#'   \eqn{X}:
 #'   \deqn{
 #'     P(Y \in A) = \sum_{x} P(X = x) 1\{g(x) \in A\}.
 #'   }{
@@ -51,14 +72,13 @@
 #'   between the lower and upper tail quantiles at \eqn{10^{-12}}, dropping a
 #'   mass of less than \eqn{2 \times 10^{-12}}{2e-12}. When this is more than
 #'   a million points (such as for `abs(dist_poisson(1e13) - 1e13)`), the
-#'   result is `NA` with a warning. Its `quantile()` is found from the sorted
-#'   values of \eqn{g(x)} and their probabilities. It is `NA` with a warning for
+#'   result is `NA` with a warning. Quantiles are also `NA` with a warning for
 #'   probabilities within \eqn{10^{-10}}{1e-10} of 0 or 1 if they are amongst the
 #'   points that were dropped.
 #'
-#'   **Support**: \eqn{g(S_X)} where \eqn{S_X} is the support of \eqn{X}. When
-#'   \eqn{g} cannot be verified to be monotonic over the whole support, the
-#'   support limits are reported as unknown (`NA`). The support of a
+#'   **Support**: \eqn{g(S_X)} where \eqn{S_X} is the support of \eqn{X}. The
+#'   limits are unknown (`NA`) if they can't be found, such as when \eqn{g}
+#'   oscillates towards an infinite limit of \eqn{X}. The support of a
 #'   transformed discrete distribution is on the integers only when \eqn{g}
 #'   maps the integers of its support to integers (such as
 #'   `-dist_poisson(3)`), and is otherwise reported as an interval of the
@@ -108,11 +128,16 @@
 #'   a back-transformed normal distribution is then `NA`, unless the probability
 #'   of reaching the limit is less than 1e-12.
 #'
+#'   The same applies to `cdf()`, `density()` and `quantile()`, so
+#'   `cdf(log(dist_normal(2, 1)), 0)` is `NA`. Undefined values are only noticed at
+#'   the quantiles used to detect the direction of \eqn{g}, so those with a
+#'   probability of less than 3e-5 can be ignored without a warning.
+#'
 #'   **Variance**: Computed in the same way as the mean, as
 #'   \eqn{\mathrm{Var}(Y) = E[(g(X) - E(Y))^2]}{Var(Y) = E[(g(X) - E(Y))^2]}.
 #'
 #'   **Probability density function (p.d.f)**: Using the change of variables 
-#'   formula:
+#'   formula, for monotonic \eqn{g}:
 #'
 #'   \deqn{
 #'     f_Y(y) = f_X(g^{-1}(y)) \left|\frac{d}{dy}g^{-1}(y)\right|
@@ -175,6 +200,12 @@
 #' cdf(dist, 4) # plnorm(4, 0, 0.5)
 #' quantile(dist, 0.1) # qlnorm(0.1, 0, 0.5)
 #' generate(dist, 10) # rlnorm(10, 0, 0.5)
+#'
+#' # Transformations don't need to be monotonic
+#' dist <- dist_normal(1, 1)^2
+#' cdf(dist, 4) # pchisq(4, 1, ncp = 1)
+#' quantile(dist, 0.1) # qchisq(0.1, 1, ncp = 1)
+#' support(dist)
 #'
 #' @export
 dist_transformed <- function(dist, transform, inverse){
