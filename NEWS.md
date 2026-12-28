@@ -338,6 +338,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   it was the central value 1.26. When `df = 0`, they were `Inf` and are now
   finite if `ncp > 0`, and `NaN` for the point mass `dist_chisq(0)`
   (@chenyangsu, #168).
+* `cdf()`, `density()` and `support()` of `dist_transformed(dist_missing(), ...)`
+  no longer give an error.
 
 ## Other changes
 

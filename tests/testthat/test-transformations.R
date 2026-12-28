@@ -887,3 +887,16 @@ test_that("limits of the support aren't from limits which contradict the transfo
   expect_equal(field(support(dist_uniform(1, 2)^2), "lim")[[1]], c(1, 4))
   expect_equal(field(support(-dist_uniform(1, 2)), "lim")[[1]], c(-2, -1))
 })
+
+test_that("transformations of missing distributions", {
+  x <- c(
+    dist_transformed(dist_missing(1), exp, log),
+    dist_transformed(dist_missing(1), function(x) x^2, sqrt),
+    exp(dist_normal())
+  )
+  expect_no_warning({
+    expect_equal(density(x, 1), c(NA, NA, dlnorm(1)))
+    expect_equal(cdf(x, 1), c(NA, NA, 0.5))
+    expect_equal(field(support(x), "lim"), list(c(NA_real_, NA_real_), c(NA_real_, NA_real_), c(0, Inf)))
+  })
+})

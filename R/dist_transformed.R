@@ -348,6 +348,11 @@ transformed_support <- function(dist, tf, base_sup = support(dist),
   # `density()` is guarded on `!is.na(lim)` and degrades to no clamping, and
   # `support()` finds these limits from the pieces of the transform.
   for (i in vec_seq_along(dist)) {
+    # Missing distributions have no limits
+    if (length(lim[[i]]) != 2L) {
+      lim[[i]] <- c(NA_real_, NA_real_)
+      closed[[i]] <- c(FALSE, FALSE)
+    }
     lim_i <- suppressWarnings(tf(lim[[i]]))
     # The limits are also wrong if they contradict the direction where there is
     # mass, such as both being Inf for `dist_normal(10, 1)^2`
