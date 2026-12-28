@@ -134,6 +134,13 @@
   first element). The cumulative functions `cumsum()`, `cumprod()`, `cummax()`
   and `cummin()` also give an error, where `cumsum()` previously returned a
   transformed distribution. `sum()` is unchanged.
+* `quantile()` of `dist_multivariate_t()` now gives the marginal quantiles of
+  each variate by default, as for other multivariate distributions. The
+  equicoordinate quantiles are still available with `kind = "equicoordinate"`.
+  This also makes its `hilo()` the marginal interval of each variate, which was
+  the same interval for every variate without the coverage of `size`.
+* The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
+  required. It was a variance of 1 for a single variate by default.
 
 ### Breaking changes for extension packages
 
@@ -192,8 +199,6 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   `dist_poisson(NA)` and `dist_uniform(0, NA)`, rather than failing with
   "missing value where TRUE/FALSE needed". Their statistics are missing, as for
   `dist_normal(NA)`.
-* The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
-  required. It was a variance of 1 for a single variate by default.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
@@ -219,10 +224,7 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   of each variate, as `hilo()` does for intervals (#179). It silently gave a
   univariate region found from the quantiles of all of its variates at once
   (such as `[-0.95, 2.95]` for a bivariate standard normal) or an empty region
-  (such as for `dist_multinomial()`). As for `quantile()` and `hilo()`,
-  `kind = "marginal"` (the default) uses the marginal distribution of each
-  variate, and `kind = "equicoordinate"` gives the same region for every
-  variate, which is that of the largest variate.
+  (such as for `dist_multinomial()`).
 * `quantile()` and `hilo()` of `dist_multinomial()` and multivariate
   `dist_sample()` now support `kind = "equicoordinate"`, and it is an error for
   `dist_dirichlet()`. The `kind` was ignored, giving marginal quantiles.
@@ -235,11 +237,6 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   variate.
 * Equicoordinate `quantile()` of multivariate `dist_degenerate()` is now the
   largest variate, rather than the marginal quantiles.
-* `quantile()` of `dist_multivariate_t()` now gives the marginal quantiles of
-  each variate by default, as for other multivariate distributions. The
-  equicoordinate quantiles are still available with `kind = "equicoordinate"`.
-  This also makes its `hilo()` the marginal interval of each variate, which was
-  the same interval for every variate without the coverage of `size`.
 * `hilo()` of multivariate distributions with several values of `size` now
   labels each interval with its own size.
 * The `skewness()` of `dist_beta()` now uses the correct formula.
