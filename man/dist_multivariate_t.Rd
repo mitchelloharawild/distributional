@@ -4,7 +4,7 @@
 \alias{dist_multivariate_t}
 \title{The multivariate t-distribution}
 \usage{
-dist_multivariate_t(df = 1, mu = 0, sigma = diag(1))
+dist_multivariate_t(df = 1, mu = 0, sigma)
 }
 \arguments{
 \item{df}{A numeric vector of degrees of freedom (must be positive).}

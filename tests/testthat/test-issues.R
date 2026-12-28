@@ -94,7 +94,10 @@ test_that("the default `mu` is zero for each variate of `sigma` (#181)", {
     function(...) dist_multivariate_t(5, ...)
   )
   for (dist_mv in constructors) {
-    expect_equal(dist_mv(), dist_mv(0, diag(1)))
+    expect_equal(dist_mv(sigma = 1), dist_mv(0, diag(1)))
+    # `sigma` has no default
+    expect_error(dist_mv(), "`sigma`")
+    expect_error(dist_mv(mu = c(1, 2)), "`sigma`")
     # One distribution, from a list or matrix
     sigma <- matrix(c(4, 2, 2, 3), 2)
     expect_equal(dist_mv(sigma = list(sigma)), dist_mv(c(0, 0), sigma))

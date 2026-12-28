@@ -86,7 +86,8 @@
 #' quantile(dist, 0.7, kind = "marginal")
 #'
 #' @export
-dist_multivariate_normal <- function(mu = 0, sigma = diag(1)){
+dist_multivariate_normal <- function(mu = 0, sigma){
+  check_required(sigma)
   sigma <- as_param_array(sigma, 2L, double(), ragged = "list")
   mu <- if (missing(mu)) mv_default_mu(sigma) else as_param_array(mu, 1L, double(), ragged = "list")
   if (is.list(mu) || is.list(sigma)) {

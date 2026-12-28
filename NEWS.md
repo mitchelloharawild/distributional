@@ -153,6 +153,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * The default `mu` of `dist_multivariate_normal()` and `dist_multivariate_t()`
   is now zero for each variate of `sigma`, so distributions with more than one
   variate can be created from `sigma` alone (#181).
+* The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
+  required. It was a variance of 1 for a single variate by default.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

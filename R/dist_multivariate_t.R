@@ -116,7 +116,8 @@
 #'
 #' @name dist_multivariate_t
 #' @export
-dist_multivariate_t <- function(df = 1, mu = 0, sigma = diag(1)) {
+dist_multivariate_t <- function(df = 1, mu = 0, sigma) {
+  check_required(sigma)
   df <- as_param_array(df, 0L, double())
   if (any(df <= 0, na.rm = TRUE)) {
     abort("Degrees of freedom must be positive.")

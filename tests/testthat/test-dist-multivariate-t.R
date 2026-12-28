@@ -221,8 +221,9 @@ test_that("dist_multivariate_t() takes parameters as arrays or lists", {
   expect_equal(unname(variance(dist)), rbind(c(6, 6), c(5 / 3, 5 / 3)))
   # A vector and matrix are one distribution
   expect_length(dist_multivariate_t(3, c(1, 2), diag(2)), 1L)
-  expect_identical(dim(mean(dist_multivariate_t(3))), c(1L, 1L))
-  expect_error(dist_multivariate_t(3, c(1, 2)), "same number of variates")
+  expect_identical(dim(mean(dist_multivariate_t(3, sigma = 1))), c(1L, 1L))
+  expect_error(dist_multivariate_t(3), "sigma")
+  expect_error(dist_multivariate_t(3, c(1, 2), diag(1)), "same number of variates")
   expect_error(dist_multivariate_t(-1, c(1, 2), diag(2)), "positive")
   # Missing distributions
   expect_identical(is.na(dist_multivariate_t(3, list(c(1, 2), NA), diag(2))), c(FALSE, TRUE))
