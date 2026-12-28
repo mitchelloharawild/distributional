@@ -73,25 +73,18 @@ class_variates <- S7::new_class(
 )
 
 S7::method(unfurl_longer, class_distribution) <- function(x, ...) {
-  class_variates(x = size_missing(x))
-}
-
-# Give the missing distributions of `x` the number of variates of the others,
-# if they agree. It is stored in each missing distribution, as the widths of
-# unfurled distributions can't change when they are subset or combined.
-size_missing <- function(x) {
+  # Missing distributions store the number of variates of the others, if they agree
   w <- n_variates(x)
   miss <- which(is.na(w))
-  k <- unique(w[!is.na(w)])
-  if (!length(k)) k <- length(variates(x))
+  k <- if (length(miss) < length(w)) unique(w[!is.na(w)]) else length(variates(x))
   if (length(miss) && length(k) == 1L && k > 1L) {
     x[miss] <- new_dist(placeholder = matrix(NA_real_, length(miss), k), class = "dist_na")
   }
-  x
+  class_variates(x = x)
 }
 
 # The number of variates of each distribution in `x` (missing distributions
-# have one position, unless given more by size_missing())
+# have one position, unless given more by unfurl_longer())
 variate_widths <- function(x) {
   w <- n_variates(x)
   w[is.na(w)] <- 1L
