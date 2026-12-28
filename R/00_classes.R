@@ -22,7 +22,8 @@
 #'   from `"dist_default"`).
 #' @param i An index locating each logical distribution within `x`.
 #'   Defaults to `1:sum(lengths(x))` (no compression/repetition).
-#' @param variates The names of the variates (a character vector), or `NULL`.
+#' @param variates The names of the variates (a character vector, or a list of
+#'   names for each dimension of variates arranged as an array), or `NULL`.
 #'
 #' @keywords internal
 #' @importFrom vecvec class_vecvec
@@ -31,7 +32,7 @@ class_distribution <- S7::new_class(
   "distribution",
   parent = vecvec::class_vecvec,
   properties = list(
-    variates = S7::new_property(S7::new_union(NULL, S7::class_character))
+    variates = S7::new_property(S7::new_union(NULL, S7::class_character, S7::class_list))
   ),
   constructor = function(x = list(), i = seq_len(sum(lengths(x))), variates = NULL) {
     if (any(vapply(x, is_distribution, logical(1L)))) {

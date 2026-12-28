@@ -151,6 +151,11 @@ is_variate_df <- function(x) {
 # variate (as for multivariate distributions); otherwise it is `double()`.
 variate_ptype <- function(x) {
   vars <- variates(x)
+  if (is.list(vars)) {
+    # The number of variates is only known if every dimension is named
+    if (any(vapply(vars, is.null, logical(1L)))) return(double())
+    return(matrix(double(), 0L, prod(lengths(vars))))
+  }
   if (length(vars) < 2L) return(double())
   matrix(double(), 0L, length(vars), dimnames = list(NULL, vars))
 }
@@ -158,9 +163,10 @@ variate_ptype <- function(x) {
 # Name the columns of results with one column per variate (a matrix of points
 # or moments, or a data frame of intervals) after the variates of `x`. A list of
 # results (one per distribution) is named element by element. Results whose
-# columns are not the variates are left as they are.
+# columns are not the variates are left as they are, and so are those of
+# variates arranged as an array, which have several names.
 set_variate_names <- function(x, dn) {
-  if (is.null(dn)) return(x)
+  if (!is.character(dn)) return(x)
   if (is.matrix(x) || is.data.frame(x)) {
     if (ncol(x) == length(dn)) colnames(x) <- dn
     return(x)

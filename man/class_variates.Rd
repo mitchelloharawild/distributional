@@ -31,6 +31,11 @@ Statistics of the positions (such as their \code{\link[=mean]{mean()}}) are thos
 variates of the joint distribution. A distribution can only be furled with
 all of its variates, in their original order, and only the positions of
 univariate distributions have a value (\code{\link[subvec:subvalues]{subvec::subvalues()}}) of their own.
+Variates arranged as an array (see \code{\link[=variates]{variates()}}) are furled in the order of
+the array, whatever the order of the positions. A regular part of the array,
+such as one series, furls to the joint distribution of its variates. This is
+supported for multivariate normal, multivariate t, degenerate and sample
+distributions, and mixtures and bundles of them.
 Bundles are the exception. A bundle is the joint distribution of
 components which are independent of each other (each keeping its own
 dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
@@ -51,12 +56,14 @@ joint distributions, which are also those of their marginal distributions.
 \code{\link[=generate]{generate()}} draws from the joint distributions, so the draws of the
 variates of a distribution keep their dependence.
 
-\code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives a data frame with a column for each variate.
+\code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives a data frame with a column for each variate,
+or for each variate along one dimension of an array of variates.
 Each column refers to the joint distributions, so it has all of their
 information. Separate calls of \code{\link[=generate]{generate()}} for each column are separate
 draws of the joint distributions, so the draws of different columns are
-independent. To draw the variates jointly, use \code{\link[subvec:furl]{subvec::furl()}} on the
-columns first. Combining the columns into one vector (as
+independent. To draw the variates jointly, gather the columns with
+\code{\link[subvec:furl_narrower]{subvec::furl_narrower()}} first. \code{\link[subvec:furl]{subvec::furl()}} of these gives back the
+distributions. Combining the columns into one vector (as
 \code{tidyr::pivot_longer()} does) also treats them as separate distributions.
 }
 \examples{

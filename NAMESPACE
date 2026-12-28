@@ -332,6 +332,12 @@ S3method(is.infinite,distribution)
 S3method(is.na,hilo)
 S3method(is.nan,distribution)
 S3method(is.numeric,distribution)
+S3method(joint_marginal,dist_default)
+S3method(joint_marginal,dist_degenerate_mv)
+S3method(joint_marginal,dist_mixture)
+S3method(joint_marginal,dist_mvnorm)
+S3method(joint_marginal,dist_mvt)
+S3method(joint_marginal,dist_sample)
 S3method(kurtosis,"distributional::variates")
 S3method(kurtosis,dist_bernoulli)
 S3method(kurtosis,dist_beta)
@@ -791,6 +797,7 @@ importFrom(stats,
   quantile
 )
 importFrom(subvec,
+  sv_dim,
   sv_dimnames,
   sv_subindex,
   sv_subslice,

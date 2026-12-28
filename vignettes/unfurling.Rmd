@@ -65,7 +65,7 @@ Unfurling doesn't separate the variates into their marginal distributions. Each 
 furl(variates[2:3])
 ```
 
-A multivariate distribution can only be furled with all of its variates, in their original order. Furling a single variate would need its marginal distribution, which is never taken implicitly:
+Unless its variates are arranged as an array (see below), a multivariate distribution can only be furled with all of its variates, in their original order. Furling a single variate would need its marginal distribution, which is never taken implicitly:
 
 ```{r, error = TRUE}
 furl(variates[3])
@@ -82,6 +82,39 @@ The variates of a bundle have distributions of their own, so the marginal distri
 
 ```{r}
 subvalues(unfurl_longer(marginalise(dist)))
+```
+
+## Unfurling into columns
+
+`unfurl_wider()` gives a data frame with a column for each variate instead, when the distributions have the same number of variates. Each column is a vector of variates of the joint distributions. `furl_narrower()` gathers the columns, and `furl()` gives back the distributions:
+
+```{r}
+mvn <- dist_multivariate_normal(
+  mu = list(c(0, 0), c(3, 3)),
+  sigma = list(diag(2), 2 * diag(2))
+)
+variates(mvn) <- c("a", "b")
+wide <- unfurl_wider(mvn)
+mean(wide$b)
+furl(furl_narrower(wide))
+```
+
+### Arrays of variates
+
+The variates of a distribution can be arranged as an array, such as a forecast of two measurements for each of three regions. Give `variates()` a list with the names of each dimension, and `unfurl_wider()` gives a row for each region of each distribution:
+
+```{r}
+regions <- dist_multivariate_normal(mu = list(1:6), sigma = list(diag(6) + 0.5))
+variates(regions) <- list(region = c("A", "B", "C"), measure = c("sales", "costs"))
+wide <- unfurl_wider(regions)
+wide
+```
+
+Every row still refers to the joint distribution of all regions, which is what furling all of the rows gives. Furling one region gives the joint distribution of its variates:
+
+```{r}
+furl(furl_narrower(wide))
+furl(furl_narrower(wide[wide$region == "B", ]))
 ```
 
 ## Shapes of statistics

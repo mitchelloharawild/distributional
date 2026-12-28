@@ -13,7 +13,8 @@ from \code{"dist_default"}).}
 \item{i}{An index locating each logical distribution within \code{x}.
 Defaults to \code{1:sum(lengths(x))} (no compression/repetition).}
 
-\item{variates}{The names of the variates (a character vector), or \code{NULL}.}
+\item{variates}{The names of the variates (a character vector, or a list of
+names for each dimension of variates arranged as an array), or \code{NULL}.}
 }
 \description{
 \code{distribution} vectors are stored as a \link[vecvec:class_vecvec]{vecvec::class_vecvec}: a list of

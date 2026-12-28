@@ -21,6 +21,11 @@
 #' variates of the joint distribution. A distribution can only be furled with
 #' all of its variates, in their original order, and only the positions of
 #' univariate distributions have a value ([subvec::subvalues()]) of their own.
+#' Variates arranged as an array (see [variates()]) are furled in the order of
+#' the array, whatever the order of the positions. A regular part of the array,
+#' such as one series, furls to the joint distribution of its variates. This is
+#' supported for multivariate normal, multivariate t, degenerate and sample
+#' distributions, and mixtures and bundles of them.
 #' Bundles are the exception. A bundle is the joint distribution of
 #' components which are independent of each other (each keeping its own
 #' dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
@@ -41,12 +46,14 @@
 #' [generate()] draws from the joint distributions, so the draws of the
 #' variates of a distribution keep their dependence.
 #'
-#' [subvec::unfurl_wider()] gives a data frame with a column for each variate.
+#' [subvec::unfurl_wider()] gives a data frame with a column for each variate,
+#' or for each variate along one dimension of an array of variates.
 #' Each column refers to the joint distributions, so it has all of their
 #' information. Separate calls of [generate()] for each column are separate
 #' draws of the joint distributions, so the draws of different columns are
-#' independent. To draw the variates jointly, use [subvec::furl()] on the
-#' columns first. Combining the columns into one vector (as
+#' independent. To draw the variates jointly, gather the columns with
+#' [subvec::furl_narrower()] first. [subvec::furl()] of these gives back the
+#' distributions. Combining the columns into one vector (as
 #' `tidyr::pivot_longer()` does) also treats them as separate distributions.
 #'
 #' @param ... Passed to [subvec::class_subvec()]: the distributions `x` and
@@ -72,7 +79,7 @@
 #' # Marginal distributions are taken explicitly
 #' subvec::furl(marginalise(v[3]))
 #'
-#' @importFrom subvec unfurl_longer sv_widths sv_dimnames sv_subslice sv_subindex sv_wrap
+#' @importFrom subvec unfurl_longer sv_widths sv_dim sv_dimnames sv_subslice sv_subindex sv_wrap
 #' @export
 class_variates <- S7::new_class(
   "variates",
@@ -81,10 +88,17 @@ class_variates <- S7::new_class(
 )
 
 S7::method(unfurl_longer, class_distribution) <- function(x, ...) {
-  # Missing distributions store the number of variates of the others, if they agree
+  # Missing distributions store the number of variates of the others, if they
+  # agree, or else of the named dimensions
   w <- n_variates(x)
   miss <- which(is.na(w))
-  k <- if (length(miss) < length(w)) unique(w[!is.na(w)]) else length(variates(x))
+  vars <- variates(x)
+  k <- unique(w[!is.na(w)])
+  if (is.list(vars) && length(k) != 1L) {
+    k <- prod(lengths(vars)[!vapply(vars, is.null, logical(1L))])
+  } else if (!length(k)) {
+    k <- length(vars)
+  }
   if (length(miss) && length(k) == 1L && k > 1L) {
     x[miss] <- new_dist(placeholder = matrix(NA_real_, length(miss), k), class = "dist_na")
   }
@@ -103,10 +117,20 @@ S7::method(sv_widths, class_distribution) <- function(x, ...) {
   variate_widths(x)
 }
 
+S7::method(sv_dim, class_distribution) <- function(x, ...) {
+  lapply(variate_widths(x), variate_dims, vars = variates(x))
+}
+
 # The variate names, for the distributions with as many variates
 S7::method(sv_dimnames, class_distribution) <- function(x, ...) {
   vars <- variates(x)
-  lapply(variate_widths(x), function(w) if (w == length(vars)) list(vars))
+  lapply(variate_widths(x), function(w) {
+    if (is.list(vars)) {
+      if (length(variate_dims(vars, w)) > 1L) vars
+    } else if (w == length(vars)) {
+      list(vars)
+    }
+  })
 }
 
 # The marginal distribution of variate `j` of distribution `i` of `x`, for
@@ -203,31 +227,55 @@ marginalise.distribution <- function(x, ...) {
 # can also be furled with some of their variates, as the bundle of those
 # components. Other multivariate distributions would need their marginal
 # distribution, which marginalise() gives explicitly.
+#
+# Variates arranged as an array are always furled in the order of the array, and
+# a regular part of it is the joint distribution of those variates.
 S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
   g <- subvec::sv_subslice_groups(i, j)
+  if (!length(g$i)) return(x[0L])
   w <- variate_widths(x)
+  vars <- variates(x)
   miss <- is.na(x)
-  out <- .mapply(function(i, j) {
+  dims <- lapply(w[g$i], variate_dims, vars = vars)
+  shaped <- lengths(dims) > 1L
+  g$j <- .mapply(function(j, s) if (s) sort(j) else as.integer(j), list(g$j, shaped), NULL)
+  partial <- !unlist(.mapply(function(i, j) identical(j, seq_len(w[i])), g, NULL))
+  # The variates kept along each dimension, if they are a regular part
+  kept <- .mapply(function(j, d) {
+    at <- arrayInd(j, d)
+    at <- lapply(seq_along(d), function(m) sort(unique(at[, m])))
+    if (prod(lengths(at)) == length(j)) at
+  }, list(g$j, dims), NULL)
+
+  out <- .mapply(function(i, j, partial, shaped, kept) {
     if (miss[i] && w[i] > 1L) return(x[NA_integer_])
-    j <- as.integer(j)
-    if (identical(j, seq_len(w[i]))) return(x[i])
+    if (!partial) return(x[i])
     rec <- dist_elem(x, i)
     if (inherits(rec, "bundle")) return(bundle_slice(rec, j))
+    if (shaped && !is.null(kept)) {
+      return(if (length(j) == 1L) marginals(rec, j) else joint_marginal(rec, j))
+    }
     abort(c(
       sprintf(
-        "Can't furl variate%s %s of `%s`: only all of its variates, in order, can be furled.",
-        if (length(j) == 1L) "" else "s", paste(j, collapse = ", "), format(x[i])
+        "Can't furl variate%s %s of `%s`: only %s can be furled.",
+        if (length(j) == 1L) "" else "s", paste(j, collapse = ", "), format(x[i]),
+        if (shaped) "a regular part of the array of its variates" else "all of its variates, in order,"
       ),
       i = "Use `marginalise()` for the marginal distributions of the variates."
     ))
-  }, list(g$i, g$j), NULL)
-  if (!length(out)) return(x[0L])
-  partial <- !vapply(seq_along(g$i), function(k) {
-    identical(as.integer(g$j[[k]]), seq_len(w[g$i[[k]]]))
-  }, logical(1L))
-  out <- do.call(c, out)
+  }, list(g$i, g$j, partial, shaped, kept), NULL)
+  if (!any(partial)) return(do.call(c, out))
+
   # The variate names of `x` aren't those of part of its variates
-  if (any(partial)) variates(out) <- NULL
+  out <- do.call(c, lapply(out, `variates<-`, NULL))
+  if (any(partial & !shaped) || any(vapply(kept[shaped], is.null, logical(1L)))) return(out)
+  # Dimensions where the distributions differ in their variates aren't named
+  sliced <- lapply(seq_along(vars), function(m) {
+    nms <- unique(lapply(kept[shaped], function(at) vars[[m]][at[[m]]]))
+    if (length(nms) == 1L) nms[[1L]]
+  })
+  names(sliced) <- names(vars)
+  if (sum(vapply(sliced, is.null, logical(1L))) <= 1L) variates(out) <- sliced
   out
 }
 
