@@ -7,9 +7,8 @@
 dist_chain(dist, init, update = NULL, steps)
 }
 \arguments{
-\item{dist}{A function of the state, which gives the (univariate) distribution
-of the next step. Functions with an argument named \code{i} are also given the
-number of the step, such as \verb{function(state, i)}.}
+\item{dist}{A function of the state and the number of the step, such as
+\verb{function(state, i)}, which gives the (univariate) distribution of the step.}
 
 \item{init}{The initial state of each chain. For states of a single number, a
 vector with a number for each chain. For states with several parts, a named
@@ -17,10 +16,9 @@ list (one chain), or a data frame with a row for each chain. A list without
 names has the state of each chain, such as \code{list(c(1, 2))} for one chain
 with a state of two numbers.}
 
-\item{update}{A function of the state and the value of the step (\code{y}), which
-gives the next state. By default the next state is the value of the step. It
-is also given the number of the step (which has the value \code{y}) if it has an
-argument named \code{i}.}
+\item{update}{A function of the state, the value of the step and the number of
+the step, such as \verb{function(state, y, i)}, which gives the next state. By
+default the next state is the value of the step.}
 
 \item{steps}{The number of steps in each chain. A chain of one step is the
 distribution given by \code{dist}.}
@@ -53,8 +51,9 @@ by giving it as \code{matrix(x, 1)}.
 Parameters can be part of the state, which allows them to differ between
 chains. Change only the other parts of the state in \code{update} to keep them.
 
-The step number \code{i} is a single number from 1 to \code{steps}, which is the same for
-all paths.
+The arguments are always given by position, so they can have any names (such as
+\code{t} for the step number of a time series). The step number is a single number
+from 1 to \code{steps}, which is the same for all paths.
 
 In the following, let \eqn{Y_1, \ldots, Y_h} be the steps of the chain, and
 \eqn{f(y \mid x)} be the density of \code{dist} given the state \eqn{x}.
@@ -88,7 +87,7 @@ infinity from any limits other than zero.
 }
 \examples{
 # A random walk from 10
-dist <- dist_chain(function(y) dist_normal(y, 1), init = 10, steps = 4)
+dist <- dist_chain(function(y, i) dist_normal(y, 1), init = 10, steps = 4)
 dist
 covariance(dist)
 
@@ -103,9 +102,9 @@ variance(dist_chain(function(y, i) dist_normal(y, i), init = 10, steps = 4))
 
 # Simple exponential smoothing for two series, with their own parameters
 dist_chain(
-  dist = function(state) dist_normal(state$l, state$sigma),
+  dist = function(state, i) dist_normal(state$l, state$sigma),
   init = data.frame(l = c(10, 50), alpha = c(0.2, 0.6), sigma = c(1, 3)),
-  update = function(state, y) {
+  update = function(state, y, i) {
     state$l <- state$l + state$alpha * (y - state$l)
     state
   },
@@ -113,7 +112,7 @@ dist_chain(
 )
 
 # Counts which depend on the previous count
-dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
+dist <- dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 dist
 mean(dist)
 density(dist, cbind(3, 4, 2, 3))
