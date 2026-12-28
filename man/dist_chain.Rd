@@ -4,7 +4,7 @@
 \alias{dist_chain}
 \title{A chain of dependent distributions}
 \usage{
-dist_chain(dist, init, update = NULL, h)
+dist_chain(dist, init, update = NULL, steps)
 }
 \arguments{
 \item{dist}{A function of the state, which gives the (univariate) distribution
@@ -19,14 +19,14 @@ with a state of two numbers.}
 \item{update}{A function of the state and the value of the step (\code{y}), which
 gives the next state. By default the next state is the value of the step.}
 
-\item{h}{The number of steps in each chain. A chain of one step is the
+\item{steps}{The number of steps in each chain. A chain of one step is the
 distribution given by \code{dist}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
-The joint distribution of \code{h} steps, where the distribution of each step
-depends on the values of the steps before it. A chain is described by its
+The joint distribution of a sequence of steps, where the distribution of each
+step depends on the values of the steps before it. A chain is described by its
 initial state, the distribution of the next step given the state (\code{dist}), and
 how the state changes once that step has a value (\code{update}). This includes
 random walks, Markov chains, and the forecasts of models such as ARIMA and ETS.
@@ -82,7 +82,7 @@ infinity from any limits other than zero.
 }
 \examples{
 # A random walk from 10
-dist <- dist_chain(function(y) dist_normal(y, 1), init = 10, h = 4)
+dist <- dist_chain(function(y) dist_normal(y, 1), init = 10, steps = 4)
 dist
 covariance(dist)
 
@@ -100,11 +100,11 @@ dist_chain(
     state$l <- state$l + state$alpha * (y - state$l)
     state
   },
-  h = 6
+  steps = 6
 )
 
 # Counts which depend on the previous count
-dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 dist
 mean(dist)
 density(dist, cbind(3, 4, 2, 3))

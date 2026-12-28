@@ -3,8 +3,8 @@
 #' @description
 #' `r lifecycle::badge('experimental')`
 #'
-#' The joint distribution of `h` steps, where the distribution of each step
-#' depends on the values of the steps before it. A chain is described by its
+#' The joint distribution of a sequence of steps, where the distribution of each
+#' step depends on the values of the steps before it. A chain is described by its
 #' initial state, the distribution of the next step given the state (`dist`), and
 #' how the state changes once that step has a value (`update`). This includes
 #' random walks, Markov chains, and the forecasts of models such as ARIMA and ETS.
@@ -22,7 +22,7 @@
 #'   with a state of two numbers.
 #' @param update A function of the state and the value of the step (`y`), which
 #'   gives the next state. By default the next state is the value of the step.
-#' @param h The number of steps in each chain. A chain of one step is the
+#' @param steps The number of steps in each chain. A chain of one step is the
 #'   distribution given by `dist`.
 #'
 #' @details
@@ -75,7 +75,7 @@
 #'
 #' @examples
 #' # A random walk from 10
-#' dist <- dist_chain(function(y) dist_normal(y, 1), init = 10, h = 4)
+#' dist <- dist_chain(function(y) dist_normal(y, 1), init = 10, steps = 4)
 #' dist
 #' covariance(dist)
 #'
@@ -93,11 +93,11 @@
 #'     state$l <- state$l + state$alpha * (y - state$l)
 #'     state
 #'   },
-#'   h = 6
+#'   steps = 6
 #' )
 #'
 #' # Counts which depend on the previous count
-#' dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+#' dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 #' dist
 #' mean(dist)
 #' density(dist, cbind(3, 4, 2, 3))
@@ -108,12 +108,12 @@
 #'
 #' @name dist_chain
 #' @export
-dist_chain <- function(dist, init, update = NULL, h) {
+dist_chain <- function(dist, init, update = NULL, steps) {
   check_required(dist)
   check_required(init)
-  check_required(h)
-  h <- vec_cast(h, integer())
-  if (anyNA(h) || any(h < 1L)) abort("`h` must be a positive number of steps.")
+  check_required(steps)
+  steps <- vec_cast(steps, integer())
+  if (anyNA(steps) || any(steps < 1L)) abort("`steps` must be a positive number.")
   init <- chain_init(init)
   if (is.null(update)) {
     if (any(vapply(init, is.list, logical(1L)))) {
@@ -123,14 +123,14 @@ dist_chain <- function(dist, init, update = NULL, h) {
   }
   args <- vec_recycle_common(
     dist = chain_functions(dist, "dist"), init = init,
-    update = chain_functions(update, "update"), h = h
+    update = chain_functions(update, "update"), steps = steps
   )
 
-  out <- rep(dist_missing(1L), length(args$h))
+  out <- rep(dist_missing(1L), length(args$steps))
   missing <- vapply(args$init, function(s) is.null(s) || anyNA(unlist(s)), logical(1L))
-  for (at in split(which(!missing), args$h[!missing])) {
+  for (at in split(which(!missing), args$steps[!missing])) {
     x <- lapply(args, vctrs::vec_slice, at)
-    x$steps <- matrix(seq_len(x$h[1L]), length(at), x$h[1L], byrow = TRUE)
+    x$steps <- matrix(seq_len(x$steps[1L]), length(at), x$steps[1L], byrow = TRUE)
     out[at] <- new_chain(x[c("dist", "init", "update", "steps")])
   }
   out

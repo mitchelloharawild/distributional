@@ -24,7 +24,7 @@ These are *chains* of distributions. A chain is a single multivariate distributi
 `dist_chain()` needs the distribution of the next step given the current state, and the initial state. By default the state is the value of the last step, so a random walk from 20 is:
 
 ```{r}
-walk <- dist_chain(function(y) dist_normal(y, 1), init = 20, h = 10)
+walk <- dist_chain(function(y) dist_normal(y, 1), init = 20, steps = 10)
 walk
 steps <- unfurl_longer(walk)
 steps
@@ -93,7 +93,7 @@ ets_aaa <- dist_chain(
       s = cbind(state$s[, -1], state$s[, 1] + gamma * e)
     )
   },
-  h = 8
+  steps = 8
 )
 ets_aaa
 hilo(unfurl_longer(ets_aaa), 80)
@@ -106,7 +106,7 @@ ets_mnn <- dist_chain(
   dist = function(l) dist_normal(l, 0.05 * abs(l)),
   init = 100,
   update = function(l, y) l + alpha * (y - l),
-  h = 4
+  steps = 4
 )
 ets_mnn
 density(ets_mnn, cbind(101, 98, 103, 100))
@@ -127,7 +127,7 @@ arima_111 <- dist_chain(
   update = function(state, y) {
     list(y = cbind(y, state$y[, 1]), e = y - point(state))
   },
-  h = 5
+  steps = 5
 )
 unfurl_longer(arima_111)
 ```
@@ -144,7 +144,7 @@ dist_chain(
     state$l <- state$l + state$alpha * (y - state$l)
     state
   },
-  h = 6
+  steps = 6
 )
 ```
 
@@ -153,10 +153,10 @@ dist_chain(
 Steps can have any univariate distribution. Counts can depend on the previous count, and a sample of residuals gives bootstrapped paths:
 
 ```{r}
-dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 
 resid <- c(-2.1, -0.4, 0.1, 0.3, 0.6, 1.5)
-dist_chain(function(y) y + dist_sample(list(resid)), init = 20, h = 4)
+dist_chain(function(y) y + dist_sample(list(resid)), init = 20, steps = 4)
 ```
 
 ## Dependent samples
@@ -174,7 +174,7 @@ theta[2] > theta[1]
 Samples are also the way to use operations without an exact result, such as transforming the steps of a normal chain back from the log scale:
 
 ```{r}
-log_steps <- dist_chain(function(y) dist_normal(y, 0.1), init = log(20), h = 4)
+log_steps <- dist_chain(function(y) dist_normal(y, 0.1), init = log(20), steps = 4)
 steps <- unfurl_longer(dist_sample(log_steps, 5000))
 exp(steps)
 hilo(exp(steps), 80)

@@ -1,9 +1,9 @@
-random_walk <- function(h, init = 0, sigma = 1) {
-  dist_chain(function(y) dist_normal(y, sigma), init = init, h = h)
+random_walk <- function(steps, init = 0, sigma = 1) {
+  dist_chain(function(y) dist_normal(y, sigma), init = init, steps = steps)
 }
 
 # An ARMA process of `y`, with any differencing expanded into `phi`
-arma_chain <- function(h, phi, theta, sigma, y, e) {
+arma_chain <- function(steps, phi, theta, sigma, y, e) {
   dist_chain(
     dist = function(state) dist_normal(drop(state$y %*% phi + state$e %*% theta), sigma),
     init = list(
@@ -17,11 +17,11 @@ arma_chain <- function(h, phi, theta, sigma, y, e) {
         e = cbind(e, state$e[, -length(theta), drop = FALSE])
       )
     },
-    h = h
+    steps = steps
   )
 }
 
-ets_chain <- function(h, error, trend, season, sigma, l, b, s, alpha = 0.4, beta = 0.1, gamma = 0.2, phi = 0.9) {
+ets_chain <- function(steps, error, trend, season, sigma, l, b, s, alpha = 0.4, beta = 0.1, gamma = 0.2, phi = 0.9) {
   if (!trend %in% c("Ad", "Md")) phi <- 1
   level <- function(x) switch(trend, N = x$l, A = , Ad = x$l + phi * x$b, M = , Md = x$l * x$b^phi)
   point <- function(x) switch(season, N = level(x), A = level(x) + x$s[, 1], M = level(x) * x$s[, 1])
@@ -38,7 +38,7 @@ ets_chain <- function(h, error, trend, season, sigma, l, b, s, alpha = 0.4, beta
         s = cbind(x$s[, -1], x$s[, 1] + switch(season, N = 0, A = gamma * e, M = gamma * e / q))
       )
     },
-    h = h
+    steps = steps
   )
 }
 
@@ -48,12 +48,12 @@ test_that("linear normal chains are multivariate normal", {
   # The variance can change with time
   dist <- dist_chain(
     function(s) dist_normal(s$y, sqrt(s$t)), list(y = 1, t = 1),
-    function(s, y) list(y = y, t = s$t + 1), h = 3
+    function(s, y) list(y = y, t = s$t + 1), steps = 3
   )
   expect_equal(variance(dist)[1, ], c(1, 3, 6))
   expect_equal(family(dist), "mvnorm")
 
-  chain <- function(f) family(dist_chain(f, 1, h = 3))
+  chain <- function(f) family(dist_chain(f, 1, steps = 3))
   expect_equal(chain(function(y) dist_normal(y, abs(y))), "chain")
   expect_equal(chain(function(y) dist_normal(sin(y), 1)), "chain")
   expect_equal(chain(function(y) dist_normal(ifelse(y > 2, y, 0), 1)), "chain")
@@ -137,7 +137,7 @@ test_that("chains agree with ETS forecasts from fable", {
 
 test_that("chains of other families are simulated", {
   set.seed(1)
-  dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, h = 4)
+  dist <- dist_chain(function(y) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
   expect_equal(format(dist), "chain[4]")
   mu <- Reduce(function(m, t) 2 + 0.5 * m, 1:4, 3, accumulate = TRUE)[-1]
   v <- Reduce(function(v, m) m + 0.25 * v, mu, 0, accumulate = TRUE)[-1]
@@ -160,7 +160,7 @@ test_that("chains of other families are simulated", {
 test_that("steps can be samples, such as bootstrapped residuals", {
   set.seed(1)
   e <- c(-3, 0, 1, 2)
-  dist <- dist_chain(function(y) y + dist_sample(list(e)), init = 10, h = 3)
+  dist <- dist_chain(function(y) y + dist_sample(list(e)), init = 10, steps = 3)
   y <- generate(dist, 2000)[[1]]
   expect_true(all(cbind(y[, 1] - 10, y[, 2] - y[, 1], y[, 3] - y[, 2]) %in% e))
   expect_equal(apply(y, 2, var), 1:3 * mean(e^2), tolerance = 0.1)
@@ -176,7 +176,7 @@ test_that("chains are vectorised", {
       x$l <- x$l + x$a * (y - x$l - x$s[, 1])
       x$s <- x$s[, 2:1]
       x
-    }, h = 3
+    }, steps = 3
   )
   expect_equal(is.na(dist), c(FALSE, FALSE, TRUE))
   expect_equal(mean(dist[1:2]), rbind(c(11, 12, 11), c(53, 54, 53)))
@@ -185,14 +185,14 @@ test_that("chains are vectorised", {
   # Over functions and numbers of steps
   dist <- dist_chain(
     list(function(y) dist_poisson(y), function(y) dist_exponential(1 / y)), c(2, 5),
-    h = c(2, 3)
+    steps = c(2, 3)
   )
   expect_equal(format(dist), c("chain[2]", "chain[3]"))
   expect_equal(lapply(generate(dist, 7), dim), list(c(7L, 2L), c(7L, 3L)))
   expect_equal(random_walk(1, 1:3), dist_normal(1:3, 1))
 
   # Chains with the same functions are computed together, keeping their order
-  dist <- dist_chain(function(y) dist_poisson(y), c(1, 100, 10000), h = 2)
+  dist <- dist_chain(function(y) dist_poisson(y), c(1, 100, 10000), steps = 2)
   set.seed(1)
   expect_equal(mean(dist)[, 2], c(1, 100, 10000), tolerance = 0.1)
   at <- cbind(c(1, 90, 9999), c(2, 95, 10000))
@@ -207,15 +207,15 @@ test_that("chains are vectorised", {
 
 test_that("invalid chains are errors", {
   f <- function(y) dist_normal(y, 1)
-  expect_error(dist_chain(f, 0, h = 0), "positive number of steps")
-  expect_error(dist_chain(1, 0, h = 2), "must be a function")
-  expect_error(dist_chain(f, "a", h = 2), "must be numeric")
-  expect_error(dist_chain(f, list(y = 0), h = 2), "`update` is required")
-  expect_error(dist_chain(function(y) y, 0, h = 2), "must give a distribution")
-  expect_error(dist_chain(function(y) stop("oops"), 0, h = 2), "`dist` function")
-  expect_error(mean(dist_chain(f, 0, function(s, y) stop("oops"), h = 2)), "`update` function")
-  expect_error(dist_chain(function(y) dist_normal(1:3), 0, h = 2), "each of the 2 paths")
-  expect_error(dist_chain(function(y) dist_multivariate_normal(list(1:2), list(diag(2))), 0, h = 2), "univariate")
+  expect_error(dist_chain(f, 0, steps = 0), "positive number")
+  expect_error(dist_chain(1, 0, steps = 2), "must be a function")
+  expect_error(dist_chain(f, "a", steps = 2), "must be numeric")
+  expect_error(dist_chain(f, list(y = 0), steps = 2), "`update` is required")
+  expect_error(dist_chain(function(y) y, 0, steps = 2), "must give a distribution")
+  expect_error(dist_chain(function(y) stop("oops"), 0, steps = 2), "`dist` function")
+  expect_error(mean(dist_chain(f, 0, function(s, y) stop("oops"), steps = 2)), "`update` function")
+  expect_error(dist_chain(function(y) dist_normal(1:3), 0, steps = 2), "each of the 2 paths")
+  expect_error(dist_chain(function(y) dist_multivariate_normal(list(1:2), list(diag(2))), 0, steps = 2), "univariate")
 })
 
 test_that("dist_sample() draws from distributions", {
