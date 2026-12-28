@@ -334,7 +334,7 @@ mean.dist_truncated <- function(x, ...) {
   if (any(is_discrete)) {
     out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$mean
     # Use the default when the points can't be enumerated
-    is_other <- is_other | (is_discrete & is.na(out))
+    is_other <- is_other | is.nan(out)
   }
   if (any(is_other)) {
     out[is_other] <- mean.dist_default(vec_slice(x, is_other), ...)
@@ -344,12 +344,13 @@ mean.dist_truncated <- function(x, ...) {
 
 #' @export
 covariance.dist_truncated <- function(x, ...) {
-  out <- rep(NA_real_, vec_size(x))
+  out <- rep(NaN, vec_size(x))
   is_discrete <- !(family(x[["dist"]]) %in% "sample") & is_lattice(x[["dist"]])
   if (any(is_discrete)) {
     out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$variance
   }
-  is_other <- is.na(out)
+  # Use the default when the points can't be enumerated
+  is_other <- is.nan(out)
   if (any(is_other)) {
     out[is_other] <- covariance.dist_default(vec_slice(x, is_other), ...)
   }

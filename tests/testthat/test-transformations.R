@@ -732,3 +732,19 @@ test_that("odd roots of a normal use R's x^(1/3) forward transform", {
   expect_equal(cdf(y, 1.7), pnorm(1.7^3, 5, 1))
   expect_equal(density(y, 1.7), dnorm(1.7^3, 5, 1) * 3 * 1.7^2, tolerance = 1e-5)
 })
+
+test_that("mean() distinguishes slowly converging and divergent tails", {
+  # E[T^2] = v / (v - 2) for v > 2
+  for (v in c(2.001, 2.01, 2.05)) {
+    expect_equal(mean(dist_student_t(v)^2), v / (v - 2), tolerance = 1e-6)
+  }
+  for (v in c(1.5, 1.95, 1.999, 2)) {
+    expect_equal(mean(dist_student_t(v)^2), Inf)
+  }
+  # exp(x) overflows before the sum converges, so it isn't known to be finite
+  p <- 0.64
+  expect_warning(m <- mean(exp(dist_geometric(p))), "Could not accurately compute")
+  expect_equal(m, NA_real_)
+  expect_equal(mean(exp(dist_geometric(0.66))), 0.66 / (1 - 0.34 * exp(1)), tolerance = 1e-8)
+  expect_equal(mean(exp(dist_geometric(0.63))), Inf)
+})

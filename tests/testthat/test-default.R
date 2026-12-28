@@ -64,9 +64,9 @@ test_that("Default moments of heavy tailed discrete distributions", {
   expect_equal(mean(x), sum(k * dzipf(k, 6)), tolerance = 1e-10)
   expect_equal(variance(x), sum(k^2 * dzipf(k, 6)) - sum(k * dzipf(k, 6))^2, tolerance = 1e-8)
 
-  # The variance is infinite, so its sum up to a cut isn't returned
+  # The mean converges slowly, and the variance is infinite
   x <- dist_wrap("zipf", s = 3)
   m <- lattice_moments(x, support(x))
-  expect_equal(m$mean, (pi^2 / 6) / 1.2020569, tolerance = 1e-4)
-  expect_identical(m$variance, NA_real_)
+  expect_equal(m$mean, (pi^2 / 6) / 1.2020569, tolerance = 1e-7)
+  expect_identical(m$variance, Inf)
 })
