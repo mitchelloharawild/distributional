@@ -99,9 +99,34 @@ generate.dist_default <- function(x, times, ...){
   })
 }
 
+# Split each sample into its draws, for distributions with `d` variates. These
+# are the values of a univariate sample (whatever its shape), or the rows of a
+# multivariate one, which `density()` takes as 1 row matrices.
+sample_draws <- function(sample, d) {
+  if (d == 1L) return(sample)
+  lapply(sample, function(s) {
+    if (vctrs::vec_is_empty(s)) return(list())
+    if (!is.matrix(s) || ncol(s) != d) {
+      abort(sprintf(
+        "Each sample of a distribution with %i variates must be a matrix with %i columns and one row for each draw (such as `sample = list(cbind(...))`).",
+        d, d
+      ))
+    }
+    lapply(seq_len(nrow(s)), function(j) s[j, , drop = FALSE])
+  })
+}
+
+# The number of variates may need a random draw, which some distributions don't
+# support (such as `dist_wrap()` without an `r` function). Their likelihood only
+# needs a density, so they are taken as univariate.
+likelihood_dim <- function(x) {
+  tryCatch(slot_dim(x), error = function(e) 1L)
+}
+
 # `sample` is a list of samples paired with the distributions by position
 #' @export
 likelihood.dist_default <- function(x, sample, ...){
+  sample <- sample_draws(sample, likelihood_dim(x))
   vapply(vctrs::vec_seq_along(x), function(i) {
     prod(vapply(sample[[i]], density, numeric(1L), x = vctrs::vec_slice(x, i)))
   }, numeric(1L))
@@ -109,6 +134,7 @@ likelihood.dist_default <- function(x, sample, ...){
 
 #' @export
 log_likelihood.dist_default <- function(x, sample, ...){
+  sample <- sample_draws(sample, likelihood_dim(x))
   vapply(vctrs::vec_seq_along(x), function(i) {
     sum(vapply(sample[[i]], log_density, numeric(1L), x = vctrs::vec_slice(x, i)))
   }, numeric(1L))

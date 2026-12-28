@@ -152,11 +152,13 @@ test_that("dist_multivariate_normal() takes parameters as arrays or lists", {
   # A vector or matrix is one distribution, recycled to the others
   expect_identical(dist_multivariate_normal(c(1, 2), diag(2)), dist_multivariate_normal(list(c(1, 2)), list(diag(2))))
   expect_equal(lapply(covariance(dist_multivariate_normal(mu, diag(2))), unname), rep(list(diag(2)), 3))
-  expect_length(dist_multivariate_normal(), 1L)
-  expect_identical(dim(mean(dist_multivariate_normal())), c(1L, 1L))
+  expect_length(dist_multivariate_normal(sigma = 1), 1L)
+  expect_identical(dim(mean(dist_multivariate_normal(sigma = 1))), c(1L, 1L))
+  expect_error(dist_multivariate_normal(), "sigma")
+  expect_error(dist_multivariate_normal(c(1, 2)), "sigma")
 
   # Parameters must agree in their variates
-  expect_error(dist_multivariate_normal(list(c(0, 0))), "same number of variates")
+  expect_error(dist_multivariate_normal(list(c(0, 0)), diag(1)), "same number of variates")
   expect_error(dist_multivariate_normal(c(0, 0), matrix(1, 2, 3)), "same number of variates")
   v <- c("x", "y")
   expect_error(
@@ -164,7 +166,7 @@ test_that("dist_multivariate_normal() takes parameters as arrays or lists", {
     "same variate names"
   )
   expect_identical(variates(dist_multivariate_normal(c(1, 2), matrix(c(1, 0, 0, 1), 2, dimnames = list(v, v)))), v)
-  expect_error(dist_multivariate_normal(array(0, c(2, 2, 2))), "3 dimensions")
+  expect_error(dist_multivariate_normal(array(0, c(2, 2, 2)), diag(2)), "3 dimensions")
 })
 
 test_that("dist_multivariate_normal() takes empty and missing parameters", {
