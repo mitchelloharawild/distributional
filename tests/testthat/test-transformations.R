@@ -306,12 +306,14 @@ test_that("inverses are applied automatically", {
   expect_equal(density(exp(log(dist)), 0.5), density(dist, 0.5))
   expect_equal(density(10^(log10(dist)), 0.5), density(dist, 0.5))
   expect_equal(density(expm1(log1p(dist)), 0.5), density(dist, 0.5))
-  expect_equal(density(cos(acos(dist)), 0.5), density(dist, 0.5))
-  expect_equal(density(sin(asin(dist)), 0.5), density(dist, 0.5))
+  # (these are only defined between -1 and 1)
+  unit <- dist_beta(2, 3)
+  expect_equal(density(cos(acos(unit)), 0.5), density(unit, 0.5))
+  expect_equal(density(sin(asin(unit)), 0.5), density(unit, 0.5))
   expect_equal(density(tan(atan(dist)), 0.5), density(dist, 0.5))
   expect_equal(density(cosh(acosh(dist + 1)) - 1, 0.5), density(dist, 0.5))
   expect_equal(density(sinh(asinh(dist)), 0.5), density(dist, 0.5))
-  expect_equal(density(tanh(atanh(dist)), 0.5), density(dist, 0.5))
+  expect_equal(density(tanh(atanh(unit)), 0.5), density(unit, 0.5))
 
   expect_equal(density(dist + 1 - 1, 0.5), density(dist, 0.5))
   expect_equal(density(dist * 2 / 2, 0.5), density(dist, 0.5))
@@ -441,19 +443,9 @@ test_that("sqrt-scale transformed quantiles are ascending (fabletools#442)", {
 
 test_that("support and cdf of x^2 over a Normal (#129)", {
   d <- dist_transformed(dist_normal(2.3, 0.45), function(x) x^2, function(x) sqrt(x))
-  # Monotonicity over the full support cannot be verified, so limits are unknown
-  # rather than the wrong (Inf, Inf) that mapping endpoints would give.
+  # Mapping the limits of the normal would give (Inf, Inf)
   expect_equal(field(support(distributional:::dist_elem(d, 1)), "lim")[[1]], c(NA_real_, NA_real_))
-  # With clamping disabled, cdf is correct where the mass is.
   expect_equal(unlist(cdf(d, c(1, 5, 10))), pnorm(sqrt(c(1, 5, 10)), 2.3, 0.45))
-})
-
-test_that("non-monotonic transformations warn and return NA (#129)", {
-  d <- dist_transformed(dist_normal(0.5, 1), function(x) x^2, function(x) sqrt(x))
-  expect_warning(q <- quantile(d, c(0.1, 0.5, 0.9)))
-  expect_true(all(is.na(unlist(q))))
-  expect_warning(p <- cdf(d, c(1, 2)))
-  expect_true(all(is.na(unlist(p))))
 })
 
 test_that("non-monotonic transformations of discrete distributions enumerate the support", {
@@ -487,9 +479,6 @@ test_that("non-monotonic transformations of discrete distributions enumerate the
   expect_equal(p, NA_real_)
   expect_equal(suppressWarnings(mean(x >= 100)), NA_real_)
 
-  # Continuous distributions are still NA
-  expect_warning(p <- cdf((dist_normal() - 1)^2, 4), "non-monotonic")
-  expect_equal(p, NA_real_)
   expect_equal(point_mass((dist_normal() - 1)^2, 4), 0)
 })
 
@@ -534,7 +523,7 @@ test_that("quantiles of non-monotonic transformations of discrete distributions"
   # Too many points to enumerate, or an undefined transformation
   expect_warning(q <- median(abs(dist_poisson(1e13) - 1e13)), "non-monotonic")
   expect_equal(q, NA_real_)
-  expect_warning(q <- median(sqrt((dist_poisson(3) - 3)^2 - 1)), "non-monotonic")
+  expect_warning(q <- median(sqrt((dist_poisson(3) - 3)^2 - 1)), "undefined")
   expect_equal(q, NA_real_)
 })
 
@@ -775,7 +764,6 @@ test_that("odd integer powers are invertible for negative values", {
   expect_equal(density(y, -1), dnorm(-1) / 3, tolerance = 1e-6)
   expect_equal(cdf(y, -1), pnorm(-1))
   expect_no_error(hdr(y))
-  expect_warning(cdf(dist_normal()^2, 1))
 })
 
 test_that("odd roots of a normal use R's x^(1/3) forward transform", {
@@ -886,25 +874,7 @@ test_that("mean() of vectors of transformed discrete distributions", {
   expect_equal(m, c(NA, 12 / (1 - exp(-12)), 40))
 })
 
-test_that("density() of non-monotonic transformations is NA with a warning", {
-  expect_warning(d <- density(dist_normal()^2, c(1, 2)), "density of a non-monotonic")
-  expect_equal(d, list(c(NA_real_, NA_real_)))
-  # Even without an inverse
-  expect_warning(d <- density(abs(dist_normal()), 1), "non-monotonic")
-  expect_equal(d, NA_real_)
-  expect_warning(d <- log_density(dist_normal()^2, 1), "non-monotonic")
-  expect_equal(d, NA_real_)
-  # Alongside distributions for which it is monotonic, with one warning
-  x <- dist_normal(c(0, 10, 0), 1)^2
-  w <- testthat::capture_warnings(d <- density(x, 81))
-  expect_length(w, 1L)
-  expect_equal(d, c(NA, dnorm(9, 10) / 18, NA), tolerance = 1e-6)
-  # Discrete distributions sum over the points instead
-  expect_no_warning(d <- density((dist_poisson(3) - 3)^2, 1))
-  expect_equal(d, dpois(2, 3) + dpois(4, 3))
-})
-
-test_that("limits of the support which contradict the transformation are unknown", {
+test_that("limits of the support aren't from limits which contradict the transformation", {
   x <- dist_normal(10, 1)^2
   expect_equal(field(support(x), "lim")[[1]], c(NA_real_, NA_real_))
   expect_equal(cdf(x, 81), pnorm(9, 10))

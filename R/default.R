@@ -468,7 +468,7 @@ lattice_points.dist_transformed <- function(x, max_points = 1e6, ...) {
   }, .ptype = list())[[1L]]
   if (is.null(base)) return(NULL)
   pts <- suppressWarnings(x[["transform"]][[1L]](base))
-  if (anyNA(pts)) return(NULL)
+  # (this drops points for which the transformation is undefined)
   sort(unique(pts))
 }
 

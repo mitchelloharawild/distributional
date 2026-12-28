@@ -31,12 +31,18 @@
 #'
 #' @noRd
 apply_dist <- function(x, .f, ..., .ptype){
-  set_variate_names(apply_slots(x, .f, list2(...), .ptype = .ptype), variates(x))
+  with_one_warning(
+    set_variate_names(apply_slots(x, .f, list2(...), .ptype = .ptype), variates(x))
+  )
 }
 
 #' @rdname apply_dist
 #' @noRd
 broadcast_dist <- function(x, .f, ..., .ptype){
+  with_one_warning(broadcast_slots(x, .f, ..., .ptype = .ptype))
+}
+
+broadcast_slots <- function(x, .f, ..., .ptype){
   args <- list2(...)
   arg <- args[[1L]]
   dn <- variates(x)

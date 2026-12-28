@@ -224,10 +224,10 @@ dist_order <- function(e1, e2, op) {
 
   # The upper tail is computed directly to keep its precision
   tail <- if (op %in% c(">", ">=")) "upper" else "lower"
-  p <- dist_paired(cdf, x, q = q, tail = tail, .ptype = double())
-  if (op == "<") p <- p - point_mass(x, q)
-  if (op == ">=") p <- p + point_mass(x, q)
-  new_bernoulli(p)
+  new_bernoulli(with_one_warning({
+    p <- dist_paired(cdf, x, q = q, tail = tail, .ptype = double())
+    switch(op, "<" = p - point_mass(x, q), ">=" = p + point_mass(x, q), p)
+  }))
 }
 
 # The probability mass P(X = at) of each distribution in `x` at `at`, paired
