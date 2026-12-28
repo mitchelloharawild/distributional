@@ -167,6 +167,29 @@ cdf_truncated_lower <- function(x, lattice, ..., tail = "lower") {
   out
 }
 
+# The probability of the base distribution within the bounds, as the difference
+# of its c.d.f. in one tail at each bound. This is `tail`, unless both bounds are
+# in the far half of it, where the c.d.f. is near 1 and the difference would lose
+# its precision (or be 0). The other tail is used for these (`flip`).
+truncated_probs <- function(x, lattice, tail = "lower") {
+  at_bounds <- function(x, lattice, tail) {
+    list(
+      lwr = cdf_truncated_lower(x, lattice, tail = tail),
+      upr = dist_paired(cdf, x[["dist"]], q = x[["upper"]], tail = tail)
+    )
+  }
+  out <- at_bounds(x, lattice, tail)
+  out$flip <- which((if (tail == "lower") out$lwr else out$upr) > 0.5)
+  if (length(out$flip)) {
+    i <- out$flip
+    other <- at_bounds(vec_slice(x, i), lattice[i], if (tail == "lower") "upper" else "lower")
+    out$lwr[i] <- other$lwr
+    out$upr[i] <- other$upr
+  }
+  out$mass <- abs(out$upr - out$lwr)
+  out
+}
+
 #' @export
 support.dist_truncated <- function(x, ...){
   sup <- support(x[["dist"]])
@@ -176,6 +199,8 @@ support.dist_truncated <- function(x, ...){
   lower <- x[["lower"]]
   upper <- x[["upper"]]
   for (i in vec_seq_along(x)) {
+    # Missing distributions have no support to truncate
+    if (is.null(lim[[i]])) next
     # The smallest and largest attainable values of an integer supported distribution
     if (is.integer(proto[[i]]) || is.logical(proto[[i]])) {
       lower[i] <- ceiling(lower[i])
@@ -202,9 +227,8 @@ dim.dist_truncated <- function(x) n_variates(x[["dist"]], "x")
 #' @export
 density.dist_truncated <- function(x, at, ...){
   in_lim <- at >= x[["lower"]] & at <= x[["upper"]]
-  cdf_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]])
-  cdf_lwr <- cdf_truncated_lower(x, is_lattice(x[["dist"]]))
-  ifelse(in_lim, dist_paired(density, x[["dist"]], at = at, ...)/(cdf_upr - cdf_lwr), 0)
+  mass <- truncated_probs(x, is_lattice(x[["dist"]]))$mass
+  ifelse(in_lim, dist_paired(density, x[["dist"]], at = at, ...)/mass, 0)
 }
 
 # The mass of the base distribution inside the bounds, normalised as in
@@ -219,24 +243,22 @@ point_mass.dist_truncated <- function(x, at, ...){
   int <- lattice_integer(at, lattice)
   at[int] <- round(at[int])
   in_lim <- at >= x[["lower"]] & at <= x[["upper"]]
-  cdf_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]])
-  cdf_lwr <- cdf_truncated_lower(x, lattice)
-  ifelse(in_lim, dist_paired(point_mass, x[["dist"]], at = at, ...)/(cdf_upr - cdf_lwr), 0)
+  mass <- truncated_probs(x, lattice)$mass
+  ifelse(in_lim, dist_paired(point_mass, x[["dist"]], at = at, ...)/mass, 0)
 }
 
 #' @export
 quantile.dist_truncated <- function(x, p, ..., tail = "lower"){
   lattice <- is_lattice(x[["dist"]])
-  if (tail == "lower") {
-    F_lwr <- cdf_truncated_lower(x, lattice)
-    F_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]])
-    qt <- dist_paired(quantile, x[["dist"]], p = F_lwr + p * (F_upr - F_lwr), ...)
+  p <- vec_recycle(p, vec_size(x))
+  probs <- truncated_probs(x, lattice, tail)
+  # Interpolate from the bound at `p = 0` to the bound at `p = 1`
+  p <- if (tail == "lower") {
+    probs$lwr + p * (probs$upr - probs$lwr)
   } else {
-    # Ratio of upper tails, to keep precision in the upper tail
-    S_lwr <- cdf_truncated_lower(x, lattice, tail = "upper")
-    S_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]], tail = "upper")
-    qt <- dist_paired(quantile, x[["dist"]], p = S_upr + p * (S_lwr - S_upr), ..., tail = "upper")
+    probs$upr + p * (probs$lwr - probs$upr)
   }
+  qt <- truncated_paired(quantile, x, p = p, ..., tail = tail, flip = probs$flip)
   # The smallest attainable value of an integer supported distribution
   lwr <- x[["lower"]]
   lwr[lattice] <- ceiling(lwr[lattice])
@@ -248,18 +270,32 @@ cdf.dist_truncated <- function(x, q, ..., tail = "lower"){
   q_lwr <- q < x[["lower"]]
   q_upr <- q > x[["upper"]]
   lattice <- is_lattice(x[["dist"]])
-  if (tail == "lower") {
-    cdf_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]])
-    cdf_lwr <- cdf_truncated_lower(x, lattice)
-    cdf_q <- dist_paired(cdf, x[["dist"]], q = q, ...)
-    ifelse(q_lwr, 0, ifelse(q_upr, 1, (cdf_q - cdf_lwr)/(cdf_upr - cdf_lwr)))
-  } else {
-    # Ratio of upper tails, to keep precision in the upper tail
-    S_upr <- dist_paired(cdf, x[["dist"]], q = x[["upper"]], tail = "upper")
-    S_lwr <- cdf_truncated_lower(x, lattice, tail = "upper")
-    S_q <- dist_paired(cdf, x[["dist"]], q = q, ..., tail = "upper")
-    ifelse(q_lwr, 1, ifelse(q_upr, 0, (S_q - S_upr)/(S_lwr - S_upr)))
+  q <- vec_recycle(q, vec_size(x))
+  probs <- truncated_probs(x, lattice, tail)
+  cdf_q <- truncated_paired(cdf, x, q = q, ..., tail = tail, flip = probs$flip)
+  # The mass between `q` and the bound where the c.d.f. of `tail` is 0
+  from <- if (tail == "lower") probs$lwr else probs$upr
+  lower <- as.numeric(tail == "lower")
+  ifelse(q_lwr, 1 - lower, ifelse(q_upr, lower, abs(cdf_q - from)/probs$mass))
+}
+
+# Apply `cdf()` or `quantile()` to the base distributions with `tail`, or the other
+# tail for those in `flip` (see `truncated_probs()`)
+truncated_paired <- function(.f, x, ..., tail, flip) {
+  dist <- x[["dist"]]
+  if (!length(flip)) return(dist_paired(.f, dist, ..., tail = tail))
+  out <- numeric(vec_size(x))
+  n <- length(out)
+  args <- list2(...)
+  apply_tail <- function(i, tail) {
+    # Arguments with a value for each distribution are paired with them
+    a <- lapply(args, function(a) if (vec_size(a) == n) vec_slice(a, i) else a)
+    inject(dist_paired(.f, dist[i], !!!a, tail = tail))
   }
+  keep <- setdiff(seq_len(n), flip)
+  if (length(keep)) out[keep] <- apply_tail(keep, tail)
+  out[flip] <- apply_tail(flip, if (tail == "lower") "upper" else "lower")
+  out
 }
 
 #' @export
@@ -277,7 +313,8 @@ mean.dist_truncated <- function(x, ...) {
   fam <- family(dist)
   is_sample <- fam %in% "sample"
   is_normal <- fam %in% "normal"
-  is_other <- !(is_sample | is_normal)
+  is_discrete <- !is_sample & is_lattice(dist)
+  is_other <- !(is_sample | is_normal | is_discrete)
 
   out <- numeric(vec_size(x))
   if (any(is_sample)) {
@@ -289,12 +326,47 @@ mean.dist_truncated <- function(x, ...) {
   }
   if (any(is_normal)) {
     par <- parameters(vec_slice(dist, is_normal))
+    mass <- truncated_probs(vec_slice(x, is_normal), rep_len(FALSE, sum(is_normal)))$mass
     a <- (lower[is_normal] - par$mu) / par$sigma
     b <- (upper[is_normal] - par$mu) / par$sigma
-    out[is_normal] <- par$mu + (stats::dnorm(a) - stats::dnorm(b))/(stats::pnorm(b) - stats::pnorm(a))*par$sigma
+    out[is_normal] <- par$mu + (stats::dnorm(a) - stats::dnorm(b))/mass*par$sigma
+  }
+  if (any(is_discrete)) {
+    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$mean
+    # Use the default when the points can't be enumerated
+    is_other <- is_other | (is_discrete & is.na(out))
   }
   if (any(is_other)) {
     out[is_other] <- mean.dist_default(vec_slice(x, is_other), ...)
   }
   out
+}
+
+#' @export
+covariance.dist_truncated <- function(x, ...) {
+  out <- rep(NA_real_, vec_size(x))
+  is_discrete <- !(family(x[["dist"]]) %in% "sample") & is_lattice(x[["dist"]])
+  if (any(is_discrete)) {
+    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$variance
+  }
+  is_other <- is.na(out)
+  if (any(is_other)) {
+    out[is_other] <- covariance.dist_default(vec_slice(x, is_other), ...)
+  }
+  out
+}
+
+# The default `variance()` computes one distribution at a time
+#' @export
+variance.dist_truncated <- covariance.dist_truncated
+
+# `lattice_moments()` of truncated distributions on the integers. The masses of
+# the base distribution are summed within the bounds, so that the c.d.f. at the
+# bounds is only needed once per distribution.
+truncated_lattice_moments <- function(x) {
+  probs <- truncated_probs(x, rep_len(TRUE, vec_size(x)))
+  start <- suppressWarnings(truncated_paired(
+    quantile, x, p = (probs$lwr + probs$upr) / 2, tail = "lower", flip = probs$flip
+  ))
+  lattice_moments(x[["dist"]], support(x), start, probs$mass)
 }

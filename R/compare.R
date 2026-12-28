@@ -290,7 +290,9 @@ point_mass.dist_lognormal <- function(x, at, ...) {
 
 # As `point_mass.dist_default()`, checking the data type of each distribution.
 point_mass_elementwise <- function(x, at, ...) {
-  point_mass_lattice(x, at, is_lattice(x))
+  # A distribution is often repeated, for its mass at several values
+  id <- vctrs::vec_group_id(x)
+  point_mass_lattice(x, at, is_lattice(vctrs::vec_slice(x, !duplicated(id)))[id])
 }
 
 # The mass at `at` of distributions that are on the integers where `lattice`

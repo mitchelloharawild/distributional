@@ -101,13 +101,56 @@ log_density.dist_logarithmic <- function(x, at, ...){
 #' @export
 quantile.dist_logarithmic <- function(x, p, ..., tail = "lower"){
   require_package("actuar")
-  actuar::qlogarithmic(p, x[["p"]], lower.tail = tail == "lower")
+  n <- vec_size(x)
+  prob <- x[["p"]]
+  p <- vec_recycle(p, n)
+  # `actuar::qlogarithmic()` steps through a c.d.f. summed from 1, and never
+  # returns when the upper tail is smaller than the rounding error of that sum
+  p_upper <- if (tail == "lower") 1 - p else p
+  far <- (p_upper > 0 & p_upper < 1e-9 & prob > 0 & prob < 1) %in% TRUE
+  out <- numeric(n)
+  out[!far] <- actuar::qlogarithmic(p[!far], prob[!far], lower.tail = tail == "lower")
+  if (any(far)) out[far] <- logarithmic_tail_quantile(p_upper[far], prob[far])
+  out
 }
 
 #' @export
 cdf.dist_logarithmic <- function(x, q, ..., tail = "lower"){
   require_package("actuar")
-  actuar::plogarithmic(q, x[["p"]], lower.tail = tail == "lower")
+  prob <- x[["p"]]
+  out <- actuar::plogarithmic(q, prob, lower.tail = tail == "lower")
+  if (tail == "upper") {
+    # The complement of a sum from 1 has no precision when it is small
+    small <- which(out < 1e-3 & is.finite(q) & prob > 0 & prob < 1)
+    q <- vec_recycle(q, length(out))
+    out[small] <- logarithmic_tail(floor(q[small] + 1e-7), prob[small])
+  }
+  out
+}
+
+# The upper tail P(X > k) = -1/log(1-p) * integral of u^k / (1-u) over (0, p),
+# which is the limit of an incomplete beta function as its second shape goes to 0
+logarithmic_tail <- function(k, prob, b = 1e-14) {
+  exp(stats::pbeta(prob, k + 1, b, log.p = TRUE) + lbeta(k + 1, b)) / -log1p(-prob)
+}
+
+# The smallest integer k with P(X > k) <= p, found by bisection
+logarithmic_tail_quantile <- function(p, prob) {
+  p <- p * (1 + 1e-12)
+  above <- function(k) logarithmic_tail(k, prob) > p
+  lo <- rep_len(0, length(p))
+  hi <- rep_len(1, length(p))
+  while (any(up <- above(hi))) {
+    lo[up] <- hi[up]
+    hi[up] <- 2 * hi[up]
+  }
+  # `mid` reaches `lo` when they are adjacent integers (or doubles)
+  while (any((mid <- floor((lo + hi) / 2)) > lo & mid < hi)) {
+    up <- above(mid)
+    lo[up] <- mid[up]
+    hi[!up] <- mid[!up]
+  }
+  hi
 }
 
 #' @export

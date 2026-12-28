@@ -36,3 +36,37 @@ test_that("names of parameters don't name the results", {
   expect_equal(parameters(a), data.frame(mu = c(1, 2), sigma = 1))
   expect_identical(mean(dist_sample(list(a = 1:3, b = 4:6))), c(2, 5))
 })
+
+test_that("Default moments of discrete distributions are exact", {
+  x <- dist_wrap("pois", lambda = 3)
+  expect_equal(mean(x), 3, tolerance = 1e-10)
+  expect_equal(variance(x), 3, tolerance = 1e-9)
+})
+
+test_that("Default moments of heavy tailed discrete distributions", {
+  # P(X = k) is proportional to 1/k^s for k = 1, 2, ..., with P(X > k) from the
+  # Euler-Maclaurin formula
+  tail_sum <- function(k, s) {
+    a <- k + 20
+    rowSums(outer(k, 1:19, function(k, i) (k + i)^-s)) +
+      a^(1 - s) / (s - 1) + a^-s / 2 + s * a^(-s - 1) / 12
+  }
+  dzipf <- function(x, s) ifelse(x < 1, 0, pmax(x, 1)^-s) / tail_sum(0, s[1])
+  pzipf <- function(q, s) ifelse(q < 1, 0, 1 - tail_sum(pmax(floor(q), 0), s[1]) / tail_sum(0, s[1]))
+  qzipf <- function(p, s) {
+    ifelse(p >= 1, Inf, findInterval(p, pzipf(1:1e5, s[1]), left.open = TRUE) + 1)
+  }
+  rzipf <- function(n, s) rep_len(1L, n)
+
+  # Finite moments
+  x <- dist_wrap("zipf", s = 6)
+  k <- 1:1e5
+  expect_equal(mean(x), sum(k * dzipf(k, 6)), tolerance = 1e-10)
+  expect_equal(variance(x), sum(k^2 * dzipf(k, 6)) - sum(k * dzipf(k, 6))^2, tolerance = 1e-8)
+
+  # The variance is infinite, so its sum up to a cut isn't returned
+  x <- dist_wrap("zipf", s = 3)
+  m <- lattice_moments(x, support(x))
+  expect_equal(m$mean, (pi^2 / 6) / 1.2020569, tolerance = 1e-4)
+  expect_identical(m$variance, NA_real_)
+})

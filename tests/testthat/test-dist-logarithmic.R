@@ -52,3 +52,31 @@ test_that("Logarithmic methods are vectorised over distributions", {
   expect_length(g, n)
   expect_equal(lengths(g), c(2L, 0L, 5L))
 })
+
+test_that("Logarithmic upper tails are precise, and always return (#175)", {
+  skip_if_not_installed("actuar", "2.0.0")
+  p <- c(0.33, 0.95, 0.99)
+  x <- dist_logarithmic(p)
+
+  # P(X > k) from the sum of the masses beyond k, for k = 0, 1, ...
+  tails <- lapply(p, function(p) rev(cumsum(rev(actuar::dlogarithmic(1:1e4, p)))))
+  for (k in c(1, 30, 300)) {
+    expect_equal(
+      cdf(x, k, tail = "upper") / vapply(tails, `[`, numeric(1L), k + 1),
+      rep(1, 3), tolerance = 1e-10
+    )
+  }
+  # `actuar::qlogarithmic()` doesn't return for most of these
+  for (prob in c(1e-8, 1e-10, 1e-15, 1e-30)) {
+    expect_equal(
+      quantile(x, prob, tail = "upper"),
+      vapply(tails, function(s) which(s <= prob)[1] - 1, numeric(1L))
+    )
+  }
+  expect_equal(quantile(x, 1 - 2^-50), quantile(x, 2^-50, tail = "upper"))
+  expect_equal(
+    unlist(quantile(x[2], c(0, 0.5, 1e-15, 1), tail = "upper")),
+    c(Inf, 3, quantile(x[2], 1e-15, tail = "upper"), 1)
+  )
+  expect_equal(cdf(dist_logarithmic(0), 1, tail = "upper"), 0)
+})

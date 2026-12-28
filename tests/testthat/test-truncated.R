@@ -230,3 +230,103 @@ test_that("Truncated mixed distributions keep the point mass at the lower bound"
   x <- dist_truncated(dist_inflated(dist_normal(), 0.2, 0), lower = 1)
   expect_equal(cdf(x, 2), (pnorm(2) - pnorm(1)) / pnorm(1, lower.tail = FALSE))
 })
+
+test_that("Moments of truncated discrete distributions are exact", {
+  # Zero-truncated Poisson
+  lambda <- c(0.1, 3, 200)
+  x <- dist_truncated(dist_poisson(lambda), 1)
+  mu <- lambda / (1 - exp(-lambda))
+  expect_equal(mean(x), mu, tolerance = 1e-12)
+  expect_equal(variance(x), mu * (1 + lambda - mu), tolerance = 1e-10)
+  expect_equal(covariance(x), variance(x))
+
+  # Truncated on both sides, with bounds that aren't integers
+  x <- dist_truncated(dist_binomial(10, 0.3), 1.5, 6.2)
+  p <- dbinom(2:6, 10, 0.3) / sum(dbinom(2:6, 10, 0.3))
+  expect_equal(mean(x), sum(2:6 * p))
+  expect_equal(variance(x), sum((2:6)^2 * p) - sum(2:6 * p)^2)
+
+  # Mixed with continuous distributions
+  x <- dist_truncated(c(dist_poisson(3), dist_normal(), dist_gamma(2, 1)), 1, 4)
+  expect_equal(mean(x), c(mean(x[1]), mean(x[2]), mean(x[3])))
+  expect_equal(variance(x), c(variance(x[1]), variance(x[2]), variance(x[3])))
+  p <- dpois(1:4, 3) / sum(dpois(1:4, 3))
+  expect_equal(mean(x)[1], sum(1:4 * p))
+})
+
+test_that("Moments of truncated discrete distributions with long tails (#175)", {
+  exact <- function(density, k, ...) {
+    p <- density(k, ...)
+    mu <- sum(k * p) / sum(p)
+    c(mu, sum((k - mu)^2 * p) / sum(p))
+  }
+  moments <- function(x) c(mean(x), variance(x))
+
+  # Far from both 0 and the bounds
+  x <- dist_truncated(dist_poisson(1e6), lower = 0)
+  expect_equal(moments(x), c(1e6, 1e6), tolerance = 1e-9)
+
+  # Bounds far into either tail
+  x <- dist_truncated(dist_poisson(3), lower = 30)
+  expect_equal(moments(x), exact(dpois, 30:100, 3), tolerance = 1e-9)
+  x <- dist_truncated(dist_poisson(100), upper = 10)
+  expect_equal(moments(x), exact(dpois, 0:10, 100), tolerance = 1e-9)
+
+  # Most of the variance is from an unlikely tail
+  x <- dist_truncated(dist_negative_binomial(1e-6, 0.01), lower = 0)
+  expect_equal(moments(x), exact(dnbinom, 0:1e4, 1e-6, 0.01), tolerance = 1e-9)
+
+  skip_if_not_installed("actuar", "2.0.0")
+  for (lower in c(2, 100, 600)) {
+    x <- dist_truncated(dist_logarithmic(0.95), lower = lower)
+    expect_equal(
+      moments(x), exact(actuar::dlogarithmic, lower:5000, 0.95),
+      tolerance = 1e-9
+    )
+  }
+  # The example of #175, which was 105.9721
+  expect_equal(variance(dist_truncated(dist_logarithmic(0.95), lower = 2)), 107.4384975)
+
+  # The 95% most likely points of a decreasing mass
+  x <- dist_truncated(dist_logarithmic(0.95), lower = 100)
+  p <- actuar::dlogarithmic(100:5000, 0.95)
+  upper <- 99 + which(cumsum(p) >= 0.95 * sum(p))[1]
+  expect_equal(unlist(vctrs::field(hdr(x), "upper")), upper)
+})
+
+test_that("Distributions truncated to a far tail keep their precision", {
+  # Reflected about 0, so that each tail is used
+  mass <- stats::pnorm(9, lower.tail = FALSE)
+  for (s in c(1, -1)) {
+    x <- if (s == 1) dist_truncated(dist_normal(), lower = 9) else dist_truncated(dist_normal(), upper = -9)
+    tails <- if (s == 1) c("lower", "upper") else c("upper", "lower")
+    p <- stats::pnorm(9.1, lower.tail = FALSE) / mass
+    expect_equal(density(x, s * 9.1), stats::dnorm(9.1) / mass)
+    expect_equal(cdf(x, s * 9.1, tail = tails[1]), 1 - p)
+    expect_equal(cdf(x, s * 9.1, tail = tails[2]), p)
+    expect_equal(quantile(x, 1 - p, tail = tails[1]), s * 9.1)
+    expect_equal(quantile(x, p, tail = tails[2]), s * 9.1)
+    expect_equal(mean(x), s * stats::dnorm(9) / mass)
+    expect_true(all(is.finite(generate(x, 10)[[1]])))
+  }
+
+  k <- 30:80
+  p <- stats::dpois(k, 3) / sum(stats::dpois(k, 3))
+  x <- dist_truncated(dist_poisson(3), lower = 30)
+  expect_equal(density(x, k)[[1]], p)
+  expect_equal(cdf(x, 31), sum(p[1:2]))
+  expect_equal(quantile(x, c(0.5, 0.95))[[1]], c(30, 31))
+
+  # Alongside distributions which aren't truncated to a tail
+  x <- dist_truncated(dist_normal(), lower = c(9, -1), upper = c(Inf, 1))
+  expect_equal(cdf(x, 0), c(0, 0.5))
+  expect_equal(cdf(x, 9.1), c(cdf(x[1], 9.1), 1))
+  expect_equal(quantile(x, 0.5), c(quantile(x[1], 0.5), 0))
+})
+
+test_that("Truncated missing distributions are missing", {
+  x <- dist_truncated(c(dist_missing(1), dist_normal()), -1, 1)
+  expect_equal(mean(x), c(NA, 0))
+  expect_equal(is.na(variance(x)), c(TRUE, FALSE))
+  expect_equal(density(x, 0)[1], NA_real_)
+})
