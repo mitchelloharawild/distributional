@@ -43,6 +43,8 @@
   (as `posterior::rvar()` does), and sums, differences, `cumsum()`, `sum()` and
   rescaling of normal distributions are exact. Comparisons give the probability
   as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
+* `dist_sample()` accepts a `posterior::rvar()`, giving one distribution with
+  each of its elements as a variate (#27).
 
 ## Improvements
 

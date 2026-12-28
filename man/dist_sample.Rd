@@ -11,7 +11,8 @@ dist_sample(x)
 distributions, a vector (one distribution), a matrix with a row of draws
 for each distribution, or a list of vectors. For multivariate
 distributions, an n x m x k array (m draws of k variates for each of n
-distributions), or a list of m x k matrices.}
+distributions), or a list of m x k matrices. A \code{\link[posterior:rvar]{posterior::rvar()}} gives one
+distribution, with each of its elements as a variate.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -93,6 +94,11 @@ independently for each variable.
 
 \strong{Random generation}: Bootstrap sampling with replacement from the
 empirical sample.
+
+\strong{Dependent samples}: The draws of a multivariate sample are kept together,
+so \code{subvec::unfurl_longer()} gives a vector of dependent samples with one
+position per variate. Arithmetic and maths on these are computed draw by
+draw, as for \code{\link[posterior:rvar]{posterior::rvar()}}. See \link{class_variates}.
 }
 \examples{
 # Univariate numeric samples

@@ -66,6 +66,7 @@ Suggests:
     knitr,
     LaplacesDemon,
     pkgdown,
+    posterior,
     rmarkdown,
     tweedieDistr
 RdMacros: 

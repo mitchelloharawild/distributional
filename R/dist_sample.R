@@ -16,7 +16,8 @@
 #'   distributions, a vector (one distribution), a matrix with a row of draws
 #'   for each distribution, or a list of vectors. For multivariate
 #'   distributions, an n x m x k array (m draws of k variates for each of n
-#'   distributions), or a list of m x k matrices.
+#'   distributions), or a list of m x k matrices. A [posterior::rvar()] gives one
+#'   distribution, with each of its elements as a variate.
 #'
 #' @details
 #'
@@ -87,6 +88,11 @@
 #'   **Random generation**: Bootstrap sampling with replacement from the
 #'   empirical sample.
 #'
+#'   **Dependent samples**: The draws of a multivariate sample are kept together,
+#'   so `subvec::unfurl_longer()` gives a vector of dependent samples with one
+#'   position per variate. Arithmetic and maths on these are computed draw by
+#'   draw, as for [posterior::rvar()]. See [class_variates].
+#'
 #' @seealso [stats::density()], [stats::quantile()], [stats::cov()]
 #'
 #' @examples
@@ -115,6 +121,7 @@
 #' @name dist_sample
 #' @export
 dist_sample <- function(x){
+  if (inherits(x, "rvar")) return(sample_from_rvar(x))
   # Each distribution's sample is a vector of draws (univariate), or a matrix
   # of draws by variates (multivariate)
   rank <- if (is.list(x) && !is.object(x)) {
@@ -126,6 +133,25 @@ dist_sample <- function(x){
   if (is.list(x)) return(dist_by_shape(dist_sample, x = x))
   vars <- if (rank == 2L) dimnames(x)[[3L]]
   new_dist(x = unname(x), dimnames = vars, class = "dist_sample")
+}
+
+# One sample of the joint distribution of a posterior::rvar(), whose elements are
+# the variates (keeping the names of each dimension)
+sample_from_rvar <- function(x) {
+  require_package("posterior")
+  draws <- posterior::draws_of(x)
+  d <- dim(draws)[-1L]
+  vars <- dimnames(draws)[-1L]
+  draws <- matrix(draws, nrow = nrow(draws))
+  if (ncol(draws) == 1L) return(dist_sample(list(as.vector(draws))))
+  out <- dist_sample(list(draws))
+  if (sum(d > 1L) > 1L) {
+    vars <- lapply(seq_along(d), function(k) vars[[k]] %||% as.character(seq_len(d[k])))
+    variates(out) <- stats::setNames(vars, names(dimnames(draws)))
+  } else if (!is.null(vars[[which.max(d)]])) {
+    variates(out) <- vars[[which.max(d)]]
+  }
+  out
 }
 
 #' @export
