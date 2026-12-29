@@ -127,6 +127,12 @@
 * `cdf()` and `quantile()` of `dist_cdf()`, `dist_quantile()` and
   `dist_density()`, and `density()` of `dist_density()`, are now much faster for
   many distributions or many points.
+* `density()` of `dist_cdf()`, `dist_quantile()` and `dist_percentile()` is now
+  exact, as the slope of the linearly interpolated CDF. It was a kernel density
+  estimate from 1000 random draws, which changed with each call. The density is
+  now constant between the given values, integrates to the probability that they
+  cover, and doesn't use random numbers. Arguments for the kernel density
+  estimate (such as `bw`) are ignored.
 * `c()` of many distributions is faster, and distributions from the same family
   are stored together even when they are not adjacent.
 * `cdf()` and `quantile()` gain a `tail` argument (`"lower"` or `"upper"`).

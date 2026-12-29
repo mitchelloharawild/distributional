@@ -51,12 +51,24 @@ numerical integration:
     E(X) ≈ integral_0^1 Q(u) du
   }
 
-  where \eqn{Q(u)} is a spline function interpolating the quantile values.
+where \eqn{Q(u)} is a spline function interpolating the quantile values.
 
 \strong{Variance}: Approximated numerically.
 
-\strong{Probability density function (p.d.f)}: Approximated numerically using
-kernel density estimation from generated samples.
+\strong{Probability density function (p.d.f)}: The slope of the linearly
+interpolated c.d.f, which is constant between the given values:
+
+\deqn{
+    f(t) = \frac{q_{i+1} - q_i}{x_{i+1} - x_i}
+  }{
+    f(t) = (q_{i+1} - q_i) / (x_{i+1} - x_i)
+  }
+
+for \eqn{x_i \le t < x_{i+1}}, and zero beyond the given values. It is
+infinite at repeated values of \eqn{x} with different probabilities, which
+are point masses. The density follows any noise in the given values, so
+consider \code{\link[=dist_sample]{dist_sample()}} or a kernel density estimate with
+\code{\link[=dist_density]{dist_density()}} for a smooth density from a sample.
 
 \strong{Cumulative distribution function (c.d.f)}: Defined by linear
 interpolation:
@@ -71,7 +83,7 @@ interpolation:
     F(t) = q_i + (t - x_i)(q_{i+1} - q_i) / (x_{i+1} - x_i) for x_i ≤ t < x_{i+1}
   }
 
-  \strong{Quantile function}: Defined by linear interpolation:
+\strong{Quantile function}: Defined by linear interpolation:
 
 \deqn{
     Q(u) = x_i + \frac{(u - q_i)(x_{i+1} - x_i)}{q_{i+1} - q_i}

@@ -45,8 +45,20 @@
 #'
 #'   **Variance**: Approximated numerically.
 #'
-#'   **Probability density function (p.d.f)**: Approximated numerically using
-#'   kernel density estimation from generated samples.
+#'   **Probability density function (p.d.f)**: The slope of the linearly
+#'   interpolated c.d.f, which is constant between the given values:
+#'
+#'   \deqn{
+#'     f(t) = \frac{p_{i+1} - p_i}{x_{i+1} - x_i}
+#'   }{
+#'     f(t) = (p_{i+1} - p_i) / (x_{i+1} - x_i)
+#'   }
+#'
+#'   for \eqn{x_i \le t < x_{i+1}}, and zero beyond the given values. It is
+#'   infinite at repeated values of \eqn{x} with different probabilities, which
+#'   are point masses. The density follows any noise in the given values, so
+#'   consider [dist_sample()] or a kernel density estimate with
+#'   [dist_density()] for a smooth density from a sample.
 #'
 #'   **Cumulative distribution function (c.d.f)**: Defined by linear
 #'   interpolation:
@@ -99,7 +111,7 @@ format.dist_cdf <- function(x, ...){
 
 #' @export
 density.dist_cdf <- function(x, at, ...){
-  grid_map(x[["x"]], x[["cdf"]], at, interp_density, ...)
+  interp_density(x[["x"]], x[["cdf"]], at)
 }
 
 #' @export

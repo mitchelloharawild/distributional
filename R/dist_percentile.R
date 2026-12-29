@@ -42,8 +42,20 @@
 #'
 #'   **Variance**: Approximated numerically.
 #'
-#'   **Probability density function (p.d.f)**: Approximated numerically using
-#'   kernel density estimation from generated samples.
+#'   **Probability density function (p.d.f)**: The slope of the linearly
+#'   interpolated c.d.f, which is constant between the given values:
+#'
+#'   \deqn{
+#'     f(t) = \frac{q_{i+1} - q_i}{x_{i+1} - x_i}
+#'   }{
+#'     f(t) = (q_{i+1} - q_i) / (x_{i+1} - x_i)
+#'   }
+#'
+#'   for \eqn{x_i \le t < x_{i+1}}, and zero beyond the given values. It is
+#'   infinite at repeated values of \eqn{x} with different probabilities, which
+#'   are point masses. The density follows any noise in the given values, so
+#'   consider [dist_sample()] or a kernel density estimate with
+#'   [dist_density()] for a smooth density from a sample.
 #'
 #'   **Cumulative distribution function (c.d.f)**: Defined by linear
 #'   interpolation:
@@ -101,7 +113,7 @@ format.dist_quantile <- function(x, ...){
 
 #' @export
 density.dist_quantile <- function(x, at, ...){
-  grid_map(x[["x"]], x[["quantile"]], at, interp_density, ...)
+  interp_density(x[["x"]], x[["quantile"]], at)
 }
 
 #' @export
@@ -230,11 +242,44 @@ interp_points <- function(x, y) {
 # Linear interpolation between the given points is its own inverse, so the same
 # computations describe both parameterisations.
 
-interp_density <- function(x, p, at, ...) {
-  d <- density(
-    interp_generate(list(x), list(p), 1000)[[1L]], from = min(at, x), to = max(at, x), ..., na.rm = TRUE
-  )
-  stats::approx(d$x, d$y, xout = at)$y
+# The densities at `at` (of size `n` or 1) paired with each distribution, where
+# `x` and `p` are lists with the grids of each distribution. This is the slope of
+# the interpolated CDF, from the interval starting at any point of the grid
+# (except for the last).
+interp_density <- function(x, p, at) {
+  at <- vctrs::vec_recycle(as.double(at), length(x))
+  runs <- grid_runs(x, p)
+  x <- as.list(x[runs$first])
+  p <- as.list(p[runs$first])
+  if (any(lengths(x) != lengths(p))) {
+    abort("The values and probabilities of a distribution must be the same length.")
+  }
+  # Without missing or repeated points, and sorted. Points with the same value
+  # and different probabilities are kept, as these are point masses.
+  for (i in seq_along(x)) {
+    if (anyNA(x[[i]]) || anyNA(p[[i]]) || is.unsorted(x[[i]], strictly = TRUE)) {
+      points <- unique(cbind(x[[i]], p[[i]]))
+      points <- points[!is.na(points[, 1L]) & !is.na(points[, 2L]), , drop = FALSE]
+      points <- points[order(points[, 1L], points[, 2L]), , drop = FALSE]
+      x[[i]] <- points[, 1L]
+      p[[i]] <- points[, 2L]
+    }
+  }
+  size <- lengths(x)
+  if (any(size < 2L)) {
+    abort("At least two different points are needed to interpolate a distribution.")
+  }
+
+  j <- grid_interval(x, vctrs::vec_chop(at, sizes = runs$size))
+  x <- as.double(unlist(x, use.names = FALSE))
+  p <- as.double(unlist(p, use.names = FALSE))
+  out <- pmax((p[j + 1L] - p[j]) / (x[j + 1L] - x[j]), 0)
+  # The density is infinite at point masses, and zero beyond the grid
+  mass <- c(FALSE, x[-1L] == x[-length(x)])[seq_along(x)]
+  mass[cumsum(size) - size + 1L] <- FALSE
+  out[which(mass[j] & at == x[j])] <- Inf
+  out[is.na(j) & !is.na(at)] <- 0
+  out
 }
 
 # The quantiles `at` (of size `n` or 1) paired with each distribution, where `x`

@@ -111,3 +111,40 @@ test_that("cdf() and quantile() of grid distributions are the same as approx()",
   expect_equal(suppressWarnings(quantile(tied, c(0.25, 0.5))[[1]]), c(0.75, 1))
   expect_warning(expect_equal(cdf(tied, 2), 0.6), "tied points")
 })
+
+test_that("density() of grid distributions is the slope of the CDF", {
+  # Different lengths and unsorted or missing points
+  x <- list(c(1, 2, 4), c(5, -1, 2, 3), c(0, 1, NA, 3))
+  p <- list(c(0, 0.3, 1), c(1, 0, 0.2, 0.7), c(0, 0.4, 0.6, 1))
+  at <- c(-Inf, 0.5, 1, 1.5, 2, 3.5, 4, 5, NA)
+  expected <- list(
+    c(0, 0, 0.3, 0.3, 0.35, 0.35, 0.35, 0, NA),
+    c(0, 0.2 / 3, 0.2 / 3, 0.2 / 3, 0.5, 0.15, 0.15, 0.15, NA),
+    c(0, 0.4, 0.3, 0.3, 0.3, 0, 0, 0, NA)
+  )
+  for (dist in list(dist_cdf(x, p), dist_quantile(x, p))) {
+    expect_equal(density(dist, at), expected)
+    expect_equal(density(dist, 1.5), c(0.3, 0.2 / 3, 0.3))
+    expect_equal(density(dist, list(c(3.5, 0.5, 1)))[[1]], c(0.35, 0.2 / 3, 0.3))
+    expect_equal(density(dist, 1.5, log = TRUE), log(c(0.3, 0.2 / 3, 0.3)))
+  }
+
+  # No random numbers are used
+  set.seed(1)
+  u <- runif(1)
+  set.seed(1)
+  density(dist_cdf(x, p), at)
+  expect_identical(runif(1), u)
+
+  # Consistent with the CDF, and accurate for a fine grid
+  at <- seq(-4, 4, by = 0.01)
+  dist <- dist_cdf(list(at), list(pnorm(at)))
+  mid <- at[-1] - 0.005
+  expect_equal(sum(density(dist, mid)[[1]]) * 0.01, diff(pnorm(c(-4, 4))))
+  expect_equal(density(dist, mid)[[1]], dnorm(mid), tolerance = 1e-4)
+
+  # Point masses, no probability between points, and repeated points
+  mass <- dist_cdf(list(c(0, 1, 1, 2, 2, 3, 3)), list(c(0, 0.2, 0.6, 0.6, 0.6, 0.9, 1)))
+  expect_equal(density(mass, c(0.5, 1, 1.5, 2, 2.5, 3))[[1]], c(0.2, Inf, 0, 0.3, 0.3, Inf))
+  expect_error(density(dist_cdf(list(1), list(0.5)), 1), "At least two different points")
+})
