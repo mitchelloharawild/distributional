@@ -55,3 +55,16 @@ test_that("g-and-k distribution is vectorised over several distributions", {
   draws <- generate(dist, list(c(2L, 0L, 5L)))
   expect_equal(lengths(draws), c(2L, 0L, 5L))
 })
+
+test_that("Upper tail quantiles of the g-and-k distribution are precise", {
+  skip_if_not_installed("gk")
+  x <- dist_gk(A = 1, B = 2, g = 0.5, k = 0.2)
+  p <- c(0.01, 0.3, 0.9)
+  expect_equal(quantile(x, p, tail = "upper"), quantile(x, 1 - p))
+  # The transformation of a standard normal quantile
+  z <- qnorm(1e-20, lower.tail = FALSE)
+  expect_equal(
+    quantile(x, 1e-20, tail = "upper"),
+    1 + 2 * (1 + 0.8 * tanh(0.5 * z / 2)) * z * (1 + z^2)^0.2
+  )
+})

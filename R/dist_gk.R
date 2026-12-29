@@ -103,8 +103,10 @@ log_density.dist_gk <- function(x, at, ...){
 #' @export
 quantile.dist_gk <- function(x, p, ..., tail = "lower"){
   require_package("gk")
-  if(tail == "upper") p <- 1 - p
-  gk::qgk(p, x[["A"]], x[["B"]], x[["g"]], x[["k"]], x[["c"]])
+  # The upper tail is the lower tail of the reflected distribution, rather than
+  # `1 - p` which loses the precision of small probabilities
+  s <- if(tail == "upper") -1 else 1
+  gk::qgk(p, x[["A"]], s * x[["B"]], s * x[["g"]], x[["k"]], x[["c"]])
 }
 
 #' @export
