@@ -67,11 +67,16 @@
 #'   where \eqn{x_t} is the state after step \eqn{t}.
 #'
 #'   **Linear normal chains**: If each step is normal with a mean that is linear
-#'   in the earlier steps and a variance that doesn't depend on them, the chain is
-#'   a multivariate normal distribution. `dist_chain()` then gives the equivalent
-#'   [dist_multivariate_normal()], which has exact statistics. This is found by
+#'   in the earlier steps and a variance that doesn't depend on them, then the
+#'   marginal distribution of every step is normal. All statistics are then exact,
+#'   and unfurled steps are shown as these normal distributions. This is found by
 #'   comparing paths of the chain up to four standard deviations from its mean, so
 #'   any changes in behaviour beyond these are ignored.
+#'
+#'   **Marginal distributions**: The distribution of each step on its own is wider
+#'   than the distribution given by `dist`, as the earlier steps are unknown.
+#'   [marginals()] replaces a chain with these distributions, which removes the
+#'   dependence between the steps.
 #'
 #'   **Other chains**: Statistics other than the density are estimated from
 #'   simulated paths, so they change slightly each time they are computed. The
@@ -93,6 +98,7 @@
 #'
 #' # The distribution of each step, which are dependent
 #' steps <- subvec::unfurl_longer(dist)
+#' steps
 #' hilo(steps, 80)
 #' generate(steps, 3)
 #' steps[4] - steps[3]
@@ -161,8 +167,9 @@ dist_chain <- function(dist, init, update = NULL, steps) {
   out
 }
 
-# Chains with the same number of steps, as simpler distributions where possible.
-# `steps` becomes an n x steps x variables array, which has the shape of the chain.
+# Chains with the same number of steps. `steps` becomes an n x steps x variables
+# array, which has the shape of the chain. Linear chains of normal distributions
+# also store the mean and covariance of their steps.
 new_chain <- function(x) {
   h <- x$steps[1L]
   groups <- chain_groups(x)
@@ -170,32 +177,38 @@ new_chain <- function(x) {
   k <- vapply(first, step_variates, integer(1L))
   vars <- unique(lapply(first, variates))
   out <- rep(dist_missing(1L), length(x$steps))
-
-  for (size in unique(k)) {
-    at <- unlist(groups[k == size])
+  slice <- function(at, size) {
     rec <- lapply(x, vctrs::vec_slice, at)
     rec$steps <- array(rep(seq_len(h * size), each = length(at)), c(length(at), h, size))
-    out[at] <- new_dist(!!!rec, class = "dist_chain")
+    rec
   }
-  normal <- vector("list", length(x$steps))
+
+  moments <- vector("list", length(x$steps))
   for (g in seq_along(groups)) {
     at <- groups[[g]]
     if (h == 1L) {
       variates(first[[g]]) <- NULL
       out[at] <- first[[g]]
-      next
+    } else if (isTRUE(all(family(first[[g]]) %in% c("normal", "mvnorm")))) {
+      moments[at] <- tryCatch(
+        suppressWarnings(chain_moments(slice(at, k[g]), seq_along(at))),
+        chain_error = function(e) moments[at]
+      )
     }
-    if (!isTRUE(all(family(first[[g]]) %in% c("normal", "mvnorm")))) next
-    rec <- lapply(x, vctrs::vec_slice, at)
-    rec$steps <- array(0L, c(length(at), h, k[g]))
-    mvn <- tryCatch(suppressWarnings(chain_as_mvnorm(rec, seq_along(at))), chain_error = function(e) NULL)
-    if (!is.null(mvn)) normal[at] <- mvn
   }
-  linear <- which(!vapply(normal, is.null, logical(1L)))
-  if (length(linear)) {
-    out[linear] <- dist_multivariate_normal(
-      lapply(normal[linear], `[[`, "mu"), lapply(normal[linear], `[[`, "sigma")
-    )
+  if (h > 1L) for (size in unique(k)) {
+    at <- unlist(groups[k == size])
+    normal <- !vapply(moments[at], is.null, logical(1L))
+    if (any(!normal)) out[at[!normal]] <- new_dist(!!!slice(at[!normal], size), class = "dist_chain")
+    if (any(normal)) {
+      at <- at[normal]
+      out[at] <- new_dist(
+        !!!slice(at, size),
+        mu = as_param_array(lapply(moments[at], `[[`, "mu"), 1L),
+        sigma = as_param_array(lapply(moments[at], `[[`, "sigma"), 2L),
+        class = c("dist_chain", "dist_chain_normal")
+      )
+    }
   }
 
   # The steps are the first dimension of the variates
@@ -342,9 +355,9 @@ chain_paths <- function(x, i, value) {
 }
 
 # The mean and covariance of each of the chains `i`, or `NULL` for the chains
-# that aren't multivariate normal. The effect of each innovation is the change
+# that aren't linear and normal. The effect of each innovation is the change
 # from the path without innovations, and other paths check that these are linear.
-chain_as_mvnorm <- function(x, i) {
+chain_moments <- function(x, i) {
   h <- dim(x[["steps"]])[2L]
   k <- dim(x[["steps"]])[3L]
   size <- h * k
@@ -446,34 +459,54 @@ generate.dist_chain <- function(x, times, ...) {
   out
 }
 
-# Samples of simulated paths, as a family record
-chain_as_sample <- function(x, times) {
-  dist_sample(generate(x, times))@x[[1L]]
+# The joint distribution of the steps as a family record, for statistics: exact
+# for linear chains of normal distributions, or a sample of simulated paths
+chain_joint <- function(x, times) {
+  out <- if (inherits(x, "dist_chain_normal")) {
+    dist_multivariate_normal(x[["mu"]], x[["sigma"]])
+  } else {
+    dist_sample(generate(x, times))
+  }
+  out@x[[1L]]
+}
+
+# The parameters are those of the chain, rather than of its steps
+#' @export
+parameters.dist_chain <- function(x, ...) {
+  out <- NextMethod()[c("dist", "init", "update", "steps")]
+  out$steps <- rep_len(dim(x[["steps"]])[2L], nrow(out))
+  out
+}
+
+#' @export
+gaussian_moments.dist_chain <- function(x) {
+  if (!inherits(x, "dist_chain_normal")) return(NULL)
+  list(mu = param_slice(x[["mu"]], 1L), sigma = param_slice(x[["sigma"]], 1L))
 }
 
 #' @export
 cdf.dist_chain <- function(x, q, ..., times = 5000, tail = "lower") {
-  cdf(chain_as_sample(x, times), q, tail = tail)
+  cdf(chain_joint(x, times), q, tail = tail)
 }
 
 #' @export
 quantile.dist_chain <- function(x, p, kind = c("marginal", "equicoordinate"), ..., times = 5000, tail = "lower") {
-  quantile(chain_as_sample(x, times), p, kind = match.arg(kind), tail = tail)
+  quantile(chain_joint(x, times), p, kind = match.arg(kind), tail = tail)
 }
 
 #' @export
 median.dist_chain <- function(x, ..., times = 5000) {
-  median(chain_as_sample(x, times))
+  median(chain_joint(x, times))
 }
 
 #' @export
 mean.dist_chain <- function(x, ..., times = 5000) {
-  mean(chain_as_sample(x, times))
+  mean(chain_joint(x, times))
 }
 
 #' @export
 covariance.dist_chain <- function(x, ..., times = 5000) {
-  covariance(chain_as_sample(x, times))
+  covariance(chain_joint(x, times))
 }
 
 #' @export
@@ -503,12 +536,12 @@ support.dist_chain <- function(x, ...) {
 # other steps are samples from the same paths
 #' @export
 record_marginals.dist_chain <- function(x, j, ..., times = 5000) {
-  out <- record_marginals(chain_as_sample(x, times), j)
+  out <- record_marginals(chain_joint(x, times), j)
   if (dim(x[["steps"]])[3L] == 1L) out[j == 1L] <- chain_first(x, 1L)
   out
 }
 
 #' @export
 joint_marginal.dist_chain <- function(x, j, ..., times = 5000) {
-  joint_marginal(chain_as_sample(x, times), j)
+  joint_marginal(chain_joint(x, times), j)
 }

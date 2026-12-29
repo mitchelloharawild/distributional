@@ -50,7 +50,14 @@ variates_operand <- function(x, op) {
 match_joints <- function(a, b) {
   id <- length(a$x) + seq_along(b$x)
   key <- function(loc, k) {
-    hash <- vapply(k, function(i) rlang::hash(dist_elem(loc$x, i)), character(1L))
+    hash <- vapply(k, function(i) {
+      x <- dist_elem(loc$x, i)
+      # Functions are identified by reference, as they can contain any data
+      if (inherits(x, "dist_chain")) {
+        x <- list(x[["init"]], x[["steps"]], lapply(c(x[["dist"]], x[["update"]]), rlang::obj_address))
+      }
+      rlang::hash(x)
+    }, character(1L))
     paste(hash, stats::ave(seq_along(hash), hash, FUN = seq_along))
   }
   multi_a <- which(a$w > 1L)

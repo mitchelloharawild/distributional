@@ -50,10 +50,11 @@
 * Added `dist_chain()`, for sequences where the distribution of each step depends
   on the steps before it, such as random walks, Markov chains, and the forecasts
   of ARIMA and ETS models. It is described by functions for the distribution of
-  the next step and the change of state. Each chain is one multivariate
-  distribution, and linear chains of normal distributions are simplified to
-  `dist_multivariate_normal()`. Steps can be univariate or multivariate. `subvec::unfurl_longer()` gives a vector with a
-  position for each step, where `generate()` draws whole paths (#140).
+  the next step and the change of state. Steps can be univariate or multivariate.
+  Each chain is one multivariate distribution, and `subvec::unfurl_longer()`
+  gives a vector with a position for each step, where `generate()` draws whole
+  paths. The steps of linear chains of normal distributions have exact
+  statistics, and are shown as their marginal distributions (#140).
 
 ## Improvements
 

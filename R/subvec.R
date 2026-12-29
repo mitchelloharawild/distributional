@@ -289,6 +289,15 @@ S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
 #
 # Variates arranged as an array are always furled in the order of the array, and
 # a regular part of it is the joint distribution of those variates.
+# Steps of linear normal chains are shown as their marginal distributions
+S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
+  out <- S7::method(sv_subformat, S7::class_any)(x, i, j, ...)
+  for (k in unique(i[family(x)[i] %in% "chain"])) {
+    rec <- dist_elem(x, k)
+    if (inherits(rec, "dist_chain_normal")) out[i == k] <- format(record_marginals(rec, j[i == k]), ...)
+  }
+  out
+}
 S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
   g <- subvec::sv_subslice_groups(i, j)
   if (!length(g$i)) return(x[0L])

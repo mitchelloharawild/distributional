@@ -42,22 +42,38 @@ ets_chain <- function(steps, error, trend, season, sigma, l, b, s, alpha = 0.4, 
   )
 }
 
-test_that("linear normal chains are multivariate normal", {
+is_normal_chain <- function(x) inherits(dist_elem(x, 1L), "dist_chain_normal")
+
+test_that("linear normal chains have exact normal steps", {
   dist <- random_walk(4, 10, 2)
-  expect_equal(dist, dist_multivariate_normal(list(rep(10, 4)), list(4 * outer(1:4, 1:4, pmin))))
+  expect_equal(format(dist), "chain[4]")
+  expect_equal(family(dist), "chain")
+  expect_equal(mean(dist)[1, ], rep(10, 4))
+  expect_equal(covariance(dist)[[1]], 4 * outer(1:4, 1:4, pmin))
+  mvn <- dist_multivariate_normal(mean(dist), covariance(dist))
+  at <- cbind(9, 12, 11, 14)
+  expect_equal(density(dist, at), density(mvn, at))
+  expect_equal(quantile(dist, 0.9), quantile(mvn, 0.9))
+  expect_equal(cdf(dist, at), cdf(mvn, at), tolerance = 1e-3)
+  expect_equal(marginals(dist), marginals(mvn))
+
+  # The parameters are those of the chain
+  par <- parameters(dist)
+  expect_named(par, c("dist", "init", "update", "steps"))
+  expect_equal(par$steps, 4)
   # The variance can change with time
   dist <- dist_chain(
     function(s, i) dist_normal(s$y, sqrt(s$t)), list(y = 1, t = 1),
     function(s, y, i) list(y = y, t = s$t + 1), steps = 3
   )
   expect_equal(variance(dist)[1, ], c(1, 3, 6))
-  expect_equal(family(dist), "mvnorm")
+  expect_true(is_normal_chain(dist))
 
-  chain <- function(f) family(dist_chain(f, 1, steps = 3))
-  expect_equal(chain(function(y, i) dist_normal(y, abs(y))), "chain")
-  expect_equal(chain(function(y, i) dist_normal(sin(y), 1)), "chain")
-  expect_equal(chain(function(y, i) dist_normal(ifelse(y > 2, y, 0), 1)), "chain")
-  expect_equal(chain(function(y, i) dist_student_t(5, y, 1)), "chain")
+  chain <- function(f) is_normal_chain(dist_chain(f, 1, steps = 3))
+  expect_false(chain(function(y, i) dist_normal(y, abs(y))))
+  expect_false(chain(function(y, i) dist_normal(sin(y), 1)))
+  expect_false(chain(function(y, i) dist_normal(ifelse(y > 2, y, 0), 1)))
+  expect_false(chain(function(y, i) dist_student_t(5, y, 1)))
 })
 
 test_that("chains agree with stats::arima()", {
@@ -107,7 +123,7 @@ test_that("chains follow the equations of every ETS model", {
     dist <- ets_chain(6, m$error, m$trend, m$season, sigma, 100, b0, s0)
     linear <- m$error == "A" && m$trend %in% c("N", "A", "Ad") && m$season != "M"
     info <- paste(m, collapse = "")
-    expect_equal(family(dist), if (linear) "mvnorm" else "chain", info = info)
+    expect_equal(is_normal_chain(dist), linear, info = info)
     expect_equal(log_density(dist, t(y)), sum(dnorm(e, log = TRUE) - log(sd)), info = info)
   }
 })
@@ -307,7 +323,8 @@ test_that("steps can be multivariate", {
     dist_chain(function(y, i) dist_multivariate_normal(y %*% t(phi), list(sigma)), init, steps = steps)
   }
   dist <- var1(S)
-  expect_equal(family(dist), "mvnorm")
+  expect_true(is_normal_chain(dist))
+  expect_equal(format(unfurl(dist)[["1"]]), format(dist_normal(mean(dist)[1, 1:3], sqrt(diag(covariance(dist)[[1]])[1:3]))))
   expect_equal(variates(dist), list(step = c("1", "2", "3"), variable = c("1", "2")))
 
   # The moments of a VAR(1), with steps in rows
@@ -351,7 +368,7 @@ test_that("steps can be multivariate", {
   expect_equal(variates(dist)$variable, c("a", "b"))
   expect_equal(mean(dist)[2, ], rep(0, 4), ignore_attr = TRUE)
   expect_equal(format(var1(S, steps = 1)), "MVN[1,2]")
-  expect_equal(format(var1(S, list(c(1, 2), c(1, 2)), 2:3)), c("MVN[4]", "MVN[6]"))
+  expect_equal(format(var1(S, list(c(1, 2), c(1, 2)), 2:3)), c("chain[4]", "chain[6]"))
   expect_error(
     mean(dist_chain(function(y, i) if (i == 1) dist_poisson(1) else dist_multivariate_normal(list(1:2), list(S)), 0, steps = 2)),
     "same number of variates"
@@ -366,4 +383,27 @@ test_that("multivariate normals with one covariance are drawn together", {
   g <- generate(dist, 1)
   set.seed(1)
   expect_equal(g, lapply(1:3, function(i) mvtnorm::rmvnorm(1, mu[i, ], S)), ignore_attr = TRUE)
+})
+
+test_that("unfurled steps of normal chains are shown as normal distributions", {
+  dist <- random_walk(4, 10)
+  steps <- unfurl_longer(dist)
+  expect_equal(format(steps), sprintf("N(10, %i)", 1:4))
+  expect_equal(subvalues(unfurl_longer(marginals(dist))), dist_normal(10, sqrt(1:4)))
+  expect_equal(furl(steps), dist)
+
+  # The steps are still dependent
+  set.seed(1)
+  g <- generate(steps, 20000)
+  expect_equal(var(g[[4]] - g[[3]]), 1, tolerance = 0.05)
+  expect_equal(var(g[[4]]), 4, tolerance = 0.05)
+  expect_equal(steps[4] - steps[3], unfurl_longer(dist_normal(0, 1)))
+  expect_equal(variance(steps - steps), rep(0, 4))
+  expect_equal(variance(sum(steps)), sum(outer(1:4, 1:4, pmin)))
+
+  # With other chains and distributions
+  poisson <- dist_chain(function(y, i) dist_poisson(y), 3, steps = 2)
+  x <- c(random_walk(2, 10), poisson, dist_normal(0, 1), random_walk(3, 5), dist_missing(1))
+  expect_equal(format(x), c("chain[2]", "chain[2]", "N(0, 1)", "chain[3]", "NA"))
+  expect_equal(trimws(format(unfurl_longer(x)[c(1:5, 8)])), c("N(10, 1)", "N(10, 2)", "chain[2][1]", "chain[2][2]", "N(0, 1)", "N(5, 3)"))
 })

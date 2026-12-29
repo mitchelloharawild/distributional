@@ -77,11 +77,16 @@ given the earlier steps, which is exact,
 where \eqn{x_t} is the state after step \eqn{t}.
 
 \strong{Linear normal chains}: If each step is normal with a mean that is linear
-in the earlier steps and a variance that doesn't depend on them, the chain is
-a multivariate normal distribution. \code{dist_chain()} then gives the equivalent
-\code{\link[=dist_multivariate_normal]{dist_multivariate_normal()}}, which has exact statistics. This is found by
+in the earlier steps and a variance that doesn't depend on them, then the
+marginal distribution of every step is normal. All statistics are then exact,
+and unfurled steps are shown as these normal distributions. This is found by
 comparing paths of the chain up to four standard deviations from its mean, so
 any changes in behaviour beyond these are ignored.
+
+\strong{Marginal distributions}: The distribution of each step on its own is wider
+than the distribution given by \code{dist}, as the earlier steps are unknown.
+\code{\link[=marginals]{marginals()}} replaces a chain with these distributions, which removes the
+dependence between the steps.
 
 \strong{Other chains}: Statistics other than the density are estimated from
 simulated paths, so they change slightly each time they are computed. The
@@ -100,6 +105,7 @@ covariance(dist)
 
 # The distribution of each step, which are dependent
 steps <- subvec::unfurl_longer(dist)
+steps
 hilo(steps, 80)
 generate(steps, 3)
 steps[4] - steps[3]
