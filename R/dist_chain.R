@@ -69,7 +69,8 @@
 #'   **Linear normal chains**: If each step is normal with a mean that is linear
 #'   in the earlier steps and a variance that doesn't depend on them, then the
 #'   marginal distribution of every step is normal. All statistics are then exact,
-#'   and unfurled steps are shown as these normal distributions. This is found by
+#'   and unfurled steps are shown as these normal distributions, with an arrow
+#'   as they depend on each other. This is found by
 #'   comparing paths of the chain up to four standard deviations from its mean, so
 #'   any changes in behaviour beyond these are ignored.
 #'

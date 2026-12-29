@@ -30,7 +30,7 @@ steps <- unfurl_longer(walk)
 steps
 ```
 
-Each step is normal given the last step, with a variance of 1. The last step is also uncertain when forecasting, so the distribution of each step on its own has a variance which increases along the chain. These marginal distributions are exact for chains of normal distributions where each step is linear in the others, and are shown for the unfurled steps.
+Each step is normal given the last step, with a variance of 1. The last step is also uncertain when forecasting, so the distribution of each step on its own has a variance which increases along the chain. These marginal distributions are exact for chains of normal distributions where each step is linear in the others, and are shown for the unfurled steps. The arrow shows that the steps depend on each other.
 
 Statistics of single steps are those of their marginal distributions:
 
