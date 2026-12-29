@@ -92,7 +92,38 @@ sample_arith <- function(op, e1, e2) {
     lapply(seq_len(nrow(e[["x"]])), param_slice, x = e[["x"]])
   })
   draws <- vctrs::vec_recycle_common(!!!draws)
+  draws <- pair_draws(draws[[1L]], draws[[2L]])
   wrap_dist(list(sample_from_list(.mapply(match.fun(op), draws, NULL))))
+}
+
+# Give the paired samples in the lists `x` and `y` the same number of draws. The
+# samples of each list are the same size, as records hold them in one array. A
+# single draw is a constant. Otherwise, samples with different numbers of draws
+# can't be from a joint distribution, so the smaller ones are resampled.
+pair_draws <- function(x, y) {
+  if (!length(x)) return(list(x, y))
+  nx <- vctrs::vec_size(x[[1L]])
+  ny <- vctrs::vec_size(y[[1L]])
+  if (nx == ny || nx <= 1L || ny <= 1L) return(list(x, y))
+
+  warn(c(
+    sprintf("Pairing samples with different numbers of draws (%i and %i).", nx, ny),
+    i = "The smaller sample is randomly resampled, which assumes that the samples are independent."
+  ), call = NULL)
+  if (nx < ny) {
+    x <- lapply(x, resample_draws, n = ny)
+  } else {
+    y <- lapply(y, resample_draws, n = nx)
+  }
+  list(x, y)
+}
+
+# Repeat the draws of `x` up to size `n` in a random order. Every draw is used as
+# equally as possible, with a random selection for any incomplete repeat.
+resample_draws <- function(x, n) {
+  size <- vctrs::vec_size(x)
+  i <- c(rep(seq_len(size), n %/% size), sample.int(size, n %% size))
+  vctrs::vec_slice(x, i[sample.int(n)])
 }
 
 # The value of degenerate distributions as a number
