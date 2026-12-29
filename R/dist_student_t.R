@@ -265,4 +265,4 @@ covariance.dist_student_t <- function(x, ...){
 }
 
 #' @export
-has_symmetry.dist_student_t <- function(x, ...) TRUE
+has_symmetry.dist_student_t <- function(x, ...) x[["ncp"]] %in% c(NA, 0)
