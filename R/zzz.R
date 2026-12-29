@@ -61,7 +61,7 @@
 # (sv_register()'s default arguments): a distribution vector of univariate
 # distributions is wrapped in the variates, and a variates vector of
 # univariate distributions is cast to a distribution (the variates of
-# multivariate distributions are marginalised explicitly, with marginalise()).
+# marginal distributions are only given explicitly, by marginals()).
 register_variates_coercion <- function() {
   defaults <- formals(subvec::sv_register)
   ns <- asNamespace("subvec")

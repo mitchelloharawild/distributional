@@ -16,7 +16,7 @@
 #'
 #' The positions refer to the variates of the joint distribution, so
 #' subsetting them keeps the joint distribution and its dependence: no
-#' marginal distribution is taken unless asked for with [marginalise()].
+#' marginal distribution is taken unless asked for with [marginals()].
 #' Statistics of the positions (such as their [mean()]) are those of the
 #' variates of the joint distribution. A distribution can only be furled with
 #' all of its variates, in their original order, and only the positions of
@@ -30,7 +30,7 @@
 #' Bundles are the exception. A bundle is the joint distribution of
 #' components which are independent of each other (each keeping its own
 #' dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
-#' [marginalise()] gives bundles of the marginal distributions. Some of the
+#' [marginals()] gives bundles of the marginal distributions. Some of the
 #' variates of a bundle can be furled (as the bundle of those components), and
 #' the variates of its univariate components have values of their own.
 #'
@@ -90,7 +90,7 @@
 #' subvec::furl(v[2:3])
 #'
 #' # Marginal distributions are taken explicitly
-#' subvec::furl(marginalise(v[3]))
+#' subvec::furl(marginals(v[3]))
 #'
 #' # Slices of an array of variates have joint distributions
 #' y <- dist_multivariate_normal(list(1:6), list(diag(6) + 0.5))
@@ -166,7 +166,7 @@ variate_marginals <- function(x, i, j) {
   out[is.na(out)] <- NA
   for (k in unique(i[multi])) {
     pos <- which(i == k)
-    out[pos] <- marginals(dist_elem(x, k), j[pos])
+    out[pos] <- record_marginals(dist_elem(x, k), j[pos])
   }
   variates(out) <- NULL
   out
@@ -177,7 +177,7 @@ variate_marginals <- function(x, i, j) {
 #' @description
 #' `r lifecycle::badge('experimental')`
 #'
-#' `marginalise()` replaces each multivariate distribution with a bundle of
+#' `marginals()` replaces each multivariate distribution with a bundle of
 #' its marginal distributions: their joint distribution if they were
 #' independent, printed as their product (such as \eqn{N(1, 1) \times N(2, 4)}). This
 #' removes the dependence between the variates, and keeps the number of
@@ -185,8 +185,8 @@ variate_marginals <- function(x, i, j) {
 #'
 #' The variates of a bundle of univariate distributions have distributions of
 #' their own, so the marginal distributions are the values of their unfurled
-#' variates: `subvec::subvalues(subvec::unfurl_longer(marginalise(x)))`. Unfurled
-#' variates can also be marginalised, keeping their positions.
+#' variates: `subvec::subvalues(subvec::unfurl_longer(marginals(x)))`. Unfurled
+#' variates can also be used, and keep their positions.
 #'
 #' Marginal distributions are supported for the multivariate normal (giving
 #' [dist_normal()]), multivariate t ([dist_student_t()]), multinomial
@@ -198,49 +198,45 @@ variate_marginals <- function(x, i, j) {
 #'   [subvec::unfurl_longer()] of a distribution vector).
 #' @param ... Unused.
 #'
-#' @return An object like `x`, with the distributions marginalised.
+#' @return An object like `x`, with the marginal distributions.
 #'
 #' @examples
 #' d <- c(
 #'   dist_normal(1, 2),
 #'   dist_multivariate_normal(list(c(1, 2)), list(matrix(c(4, 2, 2, 3), 2)))
 #' )
-#' m <- marginalise(d)
+#' m <- marginals(d)
 #' m
 #'
 #' # The marginal distribution of each variate
 #' subvec::subvalues(subvec::unfurl_longer(m))
 #'
 #' # The variates of bundles can be furled on their own
-#' v <- marginalise(subvec::unfurl_longer(d))
+#' v <- marginals(subvec::unfurl_longer(d))
 #' subvec::furl(v[3])
 #'
 #' @export
-marginalise <- function(x, ...) {
-  UseMethod("marginalise")
+marginals <- function(x, ...) {
+  UseMethod("marginals")
 }
 
-#' @rdname marginalise
 #' @export
-marginalize <- marginalise
-
-#' @export
-marginalise.distribution <- function(x, ...) {
+marginals.distribution <- function(x, ...) {
   check_dots_empty()
   k <- n_variates(x)
   for (i in which(k > 1L & !is.na(x))) {
-    m <- marginals(dist_elem(x, i), seq_len(k[i]))
+    m <- record_marginals(dist_elem(x, i), seq_len(k[i]))
     x[i] <- do.call(bundle, lapply(seq_len(k[i]), function(j) m[j]))
   }
   x
 }
 
-#' @method marginalise distributional::variates
+#' @method marginals distributional::variates
 #' @export
-`marginalise.distributional::variates` <- function(x, ...) {
+`marginals.distributional::variates` <- function(x, ...) {
   check_dots_empty()
-  # Marginalising keeps the number of variates, so the positions are unchanged
-  x@x <- marginalise(x@x)
+  # This keeps the number of variates, so the positions are unchanged
+  x@x <- marginals(x@x)
   x
 }
 
@@ -251,7 +247,7 @@ S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
   for (k in unique(i[family(x)[i] %in% "mvnorm"])) {
     at <- which(i == k)
     index <- sub("^MVN\\[[^]]*\\]", "", out[at])
-    out[at] <- paste0("MVN", index, sub("^N", "", format(marginals(dist_elem(x, k), j[at]), ...)))
+    out[at] <- paste0("MVN", index, sub("^N", "", format(record_marginals(dist_elem(x, k), j[at]), ...)))
   }
   out
 }
@@ -259,7 +255,7 @@ S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
 # Distributions can be furled with all of their variates, in order. Bundles
 # can also be furled with some of their variates, as the bundle of those
 # components. Other multivariate distributions would need their marginal
-# distribution, which marginalise() gives explicitly.
+# distribution, which marginals() gives explicitly.
 #
 # Variates arranged as an array are always furled in the order of the array, and
 # a regular part of it is the joint distribution of those variates.
@@ -286,7 +282,7 @@ S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
     rec <- dist_elem(x, i)
     if (inherits(rec, "bundle")) return(bundle_slice(rec, j))
     if (shaped && !is.null(kept)) {
-      return(if (length(j) == 1L) marginals(rec, j) else joint_marginal(rec, j))
+      return(if (length(j) == 1L) record_marginals(rec, j) else joint_marginal(rec, j))
     }
     abort(c(
       sprintf(
@@ -294,7 +290,7 @@ S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
         if (length(j) == 1L) "" else "s", paste(j, collapse = ", "), format(x[i]),
         if (shaped) "a regular part of the array of its variates" else "all of its variates, in order,"
       ),
-      i = "Use `marginalise()` for the marginal distributions of the variates."
+      i = "Use `marginals()` for the marginal distributions of the variates."
     ))
   }, list(g$i, g$j, partial, shaped, kept), NULL)
   if (!any(partial)) return(do.call(c, out))
@@ -315,7 +311,7 @@ S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
 # A position's value is its distribution when it is univariate, or a
 # univariate component of a bundle. A variate of another multivariate
 # distribution has no distribution of its own (its marginal distribution is
-# given explicitly by marginalise()).
+# given explicitly by marginals()).
 S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
   if (!length(i)) return(x[0L])
   w <- variate_widths(x)
@@ -328,7 +324,7 @@ S7::method(sv_subindex, class_distribution) <- function(x, i, j, ...) {
     bad <- multi[!own][1L]
     abort(c(
       sprintf("Can't take variate %s of `%s` on its own.", j[bad], format(x[i[bad]])),
-      i = "Use `marginalise()` for the marginal distributions of the variates."
+      i = "Use `marginals()` for the marginal distributions of the variates."
     ), class = "distributional_error_joint_variate")
   }
   variate_marginals(x, i, j)

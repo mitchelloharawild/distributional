@@ -38,7 +38,7 @@ test_that("furling needs all the variates of a distribution, in order", {
   expect_equal(furl(v[c(4, 5, 6, 3)]), c(mvn3, dist_normal(9)))
   expect_error(furl(v[2]), "Can't furl variate 2 of `MVN\\[2\\]`")
   expect_error(furl(v[2:1]), "variates 2, 1")
-  expect_error(furl(v[c(4, 6)]), "marginalise")
+  expect_error(furl(v[c(4, 6)]), "marginals")
   expect_error(furl(v[c(1, 1)]), "more than once")
 })
 
@@ -54,32 +54,31 @@ test_that("a variate of a multivariate distribution has no value of its own", {
   expect_equal(v[[1]], dist_normal(1, 2))
   expect_identical(v[[2]], v[2])
   expect_error(subvalues(v[2]), "Can't take variate 1 of `MVN\\[2\\]` on its own")
-  expect_error(subvalues(v), "marginalise")
-  expect_error(vctrs::vec_cast(v[2:3], new_dist()), "marginalise")
+  expect_error(subvalues(v), "marginals")
+  expect_error(vctrs::vec_cast(v[2:3], new_dist()), "marginals")
   expect_equal(subvalues(v[c(1, 4)]), c(dist_normal(1, 2), NA))
   expect_equal(vctrs::vec_cast(unfurl_longer(dist_normal(1:2)), new_dist()), dist_normal(1:2))
 })
 
-test_that("marginalise() gives bundles of the marginal distributions", {
+test_that("marginals() gives bundles of the marginal distributions", {
   d <- c(dist_normal(1, 2), mvn2, NA)
-  m <- marginalise(d)
+  m <- marginals(d)
   expect_length(m, 3L)
   expect_identical(n_variates(m), c(1L, 2L, NA))
   expect_match(format(m[2]), "^N\\(1, 1\\) (x|\u00d7) N\\(2, 4\\)$")
   expect_equal(m[1], dist_normal(1, 2))
   expect_equal(subvalues(unfurl_longer(m)), c(dist_normal(c(1, 1, 2), c(2, 1, 2)), NA))
-  expect_identical(marginalize, marginalise)
 
   # Marginalising unfurled variates keeps their positions
-  expect_equal(furl(marginalise(unfurl_longer(d))), m)
+  expect_equal(furl(marginals(unfurl_longer(d))), m)
   v <- unfurl_longer(c(mvn2, mvn3))
-  mv <- marginalise(v[c(4, NA, 2)])
+  mv <- marginals(v[c(4, NA, 2)])
   expect_true(S7::S7_inherits(mv, class_variates))
   expect_equal(subvalues(mv), c(dist_normal(4, 2), NA, dist_normal(2, 2)))
-  expect_equal(subvalues(marginalise(v[c(2, 2)])), dist_normal(c(2, 2), 2))
-  expect_length(marginalise(v[0]), 0L)
-  expect_equal(marginalise(dist_normal(1:3)), dist_normal(1:3))
-  expect_error(marginalise(d, 1), class = "rlib_error_dots_nonempty")
+  expect_equal(subvalues(marginals(v[c(2, 2)])), dist_normal(c(2, 2), 2))
+  expect_length(marginals(v[0]), 0L)
+  expect_equal(marginals(dist_normal(1:3)), dist_normal(1:3))
+  expect_error(marginals(d, 1), class = "rlib_error_dots_nonempty")
 
   # The dependence is removed
   expect_equal(covariance(m[2])[[1]], diag(c(1, 4)))
@@ -87,7 +86,7 @@ test_that("marginalise() gives bundles of the marginal distributions", {
 })
 
 test_that("marginal distributions of other families", {
-  marginal <- function(x) subvalues(unfurl_longer(marginalise(x)))
+  marginal <- function(x) subvalues(unfurl_longer(marginals(x)))
   expect_equal(
     marginal(dist_multivariate_t(df = 3, mu = list(c(0, 1, 2)), sigma = list(diag(c(1, 4, 9))))),
     dist_student_t(3, 0:2, 1:3)
@@ -129,10 +128,10 @@ test_that("variates combine with numbers and univariate distributions", {
   expect_equal(mean(vctrs::vec_c(v, NA)), c(1, 2, NA))
 
   # Replacing a variate breaks up its joint distribution, so it can't be
-  # furled again; its other variates can be marginalised first
+  # furled again; its other variates can be replaced by marginals() first
   v[2] <- dist_normal(7)
-  expect_error(furl(v), "marginalise")
-  m <- unfurl_longer(marginalise(mvn2))
+  expect_error(furl(v), "marginals")
+  m <- unfurl_longer(marginals(mvn2))
   m[2] <- dist_normal(7)
   expect_equal(furl(m), c(dist_normal(1), dist_normal(7)))
 
@@ -143,7 +142,7 @@ test_that("variates combine with numbers and univariate distributions", {
 test_that("statistics give the statistic of each variate", {
   d <- c(dist_normal(1, 2), mvn2, NA)
   v <- unfurl_longer(d)
-  m <- subvalues(unfurl_longer(marginalise(d)))
+  m <- subvalues(unfurl_longer(marginals(d)))
 
   expect_equal(median(v), median(m))
   expect_equal(skewness(v), skewness(m))
@@ -222,7 +221,7 @@ test_that("missing distributions unfurl with the number of variates of the other
   expect_equal(quantile(v[3:5], 0.5), c(NA, NA, 3))
   expect_identical(dim(generate(v[4], 3)[[1L]]), dim(generate(v[1], 3)[[1L]]))
   expect_identical(is.na(subvalues(v[3:4])), c(TRUE, TRUE))
-  expect_equal(mean(marginalise(v)), mean(v))
+  expect_equal(mean(marginals(v)), mean(v))
   y <- vctrs::vec_c(unfurl_longer(c(mvn(1, 2), NA)), unfurl_longer(c(mvn(5, 6, 7), NA)), unfurl_longer(dist_normal(9)))
   expect_equal(mean(y), c(1, 2, NA, NA, 5, 6, 7, NA, NA, NA, 9))
   expect_equal(mean(rev(y)), rev(mean(y)))

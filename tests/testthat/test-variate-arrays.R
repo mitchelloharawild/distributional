@@ -148,7 +148,7 @@ test_that("parts of arrays are supported for families closed under marginals", {
   mix <- second(dist_mixture(mvn(1:6), mvn(3:8), weights = c(0.5, 0.5)))
   expect_equal(mean(mix), rbind(c(3, 6)))
 
-  b <- second(marginalise(shape(mvn(1:6))))
+  b <- second(marginals(shape(mvn(1:6))))
   expect_equal(format(b), format(bundle(dist_normal(2, sqrt(1.5)), dist_normal(5, sqrt(1.5)))))
 
   expect_error(second(dist_dirichlet(list(1:6))), "Dirichlet")
@@ -164,7 +164,7 @@ test_that("distributions of arrays print their dimensions", {
   expect_identical(format(shape(dist_dirichlet(list(1:6)))), "Dirichlet[3,2]")
   expect_identical(format(shape(dist_multinomial(6, list(rep(1, 6))))), "Multinomial(6)[3,2]")
   expect_identical(format(shape(dist_degenerate(list(1:6)))), "Degen[3,2]")
-  expect_identical(format(shape(marginalise(joint6()[1])), width = 10), "bundle[3,2]")
+  expect_identical(format(shape(marginals(joint6()[1])), width = 10), "bundle[3,2]")
   # The size of a sample isn't its number of variates
   expect_identical(format(shape(dist_sample(list(matrix(1:36, 6))))), "sample[6]")
   # Only distributions that have the array
@@ -297,12 +297,12 @@ test_that("statistics of slices of mixtures and bundles", {
   expect_equal(mean(s), rbind(c(3, 6)))
   expect_equal(density(s, at), (two(c(2, 5)) + two(c(4, 7))) / 2)
 
-  b <- unfurl_longer(marginalise(joint6()))
+  b <- unfurl_longer(marginals(joint6()))
   expect_identical(sv_margin(b), 1L)
   expect_equal(mean(b), mean(unfurl_longer(joint6())))
   expect_equal(density(b[2], at), prod(density(dist_normal(c(2, 5), sqrt(1.5)), list(c(2, 5)))[[1]]))
   # Marginalising keeps slices
-  expect_equal(marginalise(unfurl_longer(joint6())), b)
+  expect_equal(marginals(unfurl_longer(joint6())), b)
   # A slice has no value of its own
   expect_identical(b[[2]], b[2])
 })
@@ -326,7 +326,7 @@ test_that("draws of slices keep their dependence", {
 test_that("a slice of an array has no value of its own", {
   s <- unfurl_longer(joint6())
   expect_identical(s[[2]], s[2])
-  expect_error(subvalues(s), "marginalise")
+  expect_error(subvalues(s), "marginals")
   expect_error(vctrs::vec_c(s, dist_normal()), class = "vctrs_error_incompatible_type")
 })
 

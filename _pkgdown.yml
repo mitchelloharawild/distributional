@@ -55,7 +55,7 @@ reference:
     - has_symmetry
     - class_variates
     - variates
-    - marginalise
+    - marginals
 - subtitle: Intervals and regions
   contents:
     - hilo.distribution

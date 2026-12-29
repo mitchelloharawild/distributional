@@ -52,7 +52,7 @@ test_that("bundles with different numbers of variates combine", {
 })
 
 test_that("marginal distributions of bundles are those of their components", {
-  m <- marginalise(b)
+  m <- marginals(b)
   expect_identical(n_variates(m), 4L)
   expect_equal(
     subvalues(unfurl_longer(m)),
@@ -75,5 +75,5 @@ test_that("some of the variates of a bundle can be furled", {
 
   # Multivariate components need all of their variates, in order
   expect_error(furl(v[3]), "Can't furl variate 1 of `MVN\\[2\\]`")
-  expect_error(furl(v[c(4, 3)]), "marginalise")
+  expect_error(furl(v[c(4, 3)]), "marginals")
 })

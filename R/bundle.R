@@ -4,7 +4,7 @@
 # of each other. Each component keeps its own dependence (components may be
 # multivariate), and the variates of the bundle are those of its components in
 # order. Bundles are the container for furling variates that aren't a whole
-# distribution, such as from marginalise() or furl().
+# distribution, such as from marginals() or furl().
 
 # The bundle of the distribution vectors in `...` (recycled to a common size),
 # each giving a component of every bundle
@@ -202,13 +202,13 @@ support.bundle <- function(x, ...) {
 }
 
 #' @export
-marginals.bundle <- function(x, j, ...) {
+record_marginals.bundle <- function(x, j, ...) {
   parts <- bundle_parts(x)
   comp <- rep(seq_along(parts$w), parts$w)[j]
   out <- lapply(seq_along(j), function(k) {
     s <- comp[k]
     if (parts$w[s] == 1L) return(parts$flat[s])
-    marginals(dist_elem(parts$flat, s), j[k] - parts$offset[s])
+    record_marginals(dist_elem(parts$flat, s), j[k] - parts$offset[s])
   })
   out <- do.call(c, out)
   variates(out) <- NULL

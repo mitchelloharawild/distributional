@@ -26,7 +26,7 @@ one. So \code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} gives them a r
 
 The positions refer to the variates of the joint distribution, so
 subsetting them keeps the joint distribution and its dependence: no
-marginal distribution is taken unless asked for with \code{\link[=marginalise]{marginalise()}}.
+marginal distribution is taken unless asked for with \code{\link[=marginals]{marginals()}}.
 Statistics of the positions (such as their \code{\link[=mean]{mean()}}) are those of the
 variates of the joint distribution. A distribution can only be furled with
 all of its variates, in their original order, and only the positions of
@@ -40,7 +40,7 @@ distributions, and mixtures and bundles of them.
 Bundles are the exception. A bundle is the joint distribution of
 components which are independent of each other (each keeping its own
 dependence), printed as their product, such as \eqn{N(0, 1) \times MVN[2]}.
-\code{\link[=marginalise]{marginalise()}} gives bundles of the marginal distributions. Some of the
+\code{\link[=marginals]{marginals()}} gives bundles of the marginal distributions. Some of the
 variates of a bundle can be furled (as the bundle of those components), and
 the variates of its univariate components have values of their own.
 
@@ -97,7 +97,7 @@ mean(v[c(3, 2)])
 subvec::furl(v[2:3])
 
 # Marginal distributions are taken explicitly
-subvec::furl(marginalise(v[3]))
+subvec::furl(marginals(v[3]))
 
 # Slices of an array of variates have joint distributions
 y <- dist_multivariate_normal(list(1:6), list(diag(6) + 0.5))

@@ -71,17 +71,17 @@ Unless its variates are arranged as an array (see below), a multivariate distrib
 furl(variates[3])
 ```
 
-When the marginal distributions are needed, ask for them explicitly with `marginalise()`. It replaces each multivariate distribution with a *bundle* of its marginal distributions: their joint distribution if they were independent, printed as their product. The number of distributions and variates is unchanged, so unfurled variates are marginalised in place:
+When the marginal distributions are needed, ask for them explicitly with `marginals()`. It replaces each multivariate distribution with a *bundle* of its marginal distributions: their joint distribution if they were independent, printed as their product. The number of distributions and variates is unchanged, so it can also be used on unfurled variates:
 
 ```{r}
-marginalise(dist)
-furl(marginalise(variates[3]))
+marginals(dist)
+furl(marginals(variates[3]))
 ```
 
 The variates of a bundle have distributions of their own, so the marginal distribution of each variate is the value of its position:
 
 ```{r}
-subvalues(unfurl_longer(marginalise(dist)))
+subvalues(unfurl_longer(marginals(dist)))
 ```
 
 ## Unfurling into columns

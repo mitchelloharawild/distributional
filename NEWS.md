@@ -26,12 +26,12 @@
   Furling part of the array gives the joint distribution of its variates.
 * Unfurled variates of `dist_multivariate_normal()` are shown with their index,
   mean and variance, such as `MVN[2](0, 1)` for the second variate.
-* `marginalise()` (or `marginalize()`) replaces each multivariate distribution
+* `marginals()` replaces each multivariate distribution
   with a bundle of its marginal distributions, removing the dependence between
   its variates. A bundle is the joint distribution of components which are
   independent of each other (each may be multivariate), printed as their
   product such as `N(1, 1) × N(2, 4)`. It keeps the number of distributions and
-  of their variates, so unfurled variates can be marginalised in place, and the
+  of their variates, so it can be used on unfurled variates in place, and the
   univariate marginal distributions are `subvec::subvalues()` of the unfurled
   bundles. It supports multivariate normal, multivariate t, multinomial,
   Dirichlet, degenerate, sample, mixture and bundle distributions.
