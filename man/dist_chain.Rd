@@ -4,7 +4,7 @@
 \alias{dist_chain}
 \title{A chain of dependent distributions}
 \usage{
-dist_chain(dist, init, update = NULL, steps)
+dist_chain(dist, init, update = NULL, steps, marginal = NULL)
 }
 \arguments{
 \item{dist}{A function of the state and the number of the step, such as
@@ -22,6 +22,10 @@ default the next state is the value of the step.}
 
 \item{steps}{The number of steps in each chain. A chain of one step is the
 distribution given by \code{dist}.}
+
+\item{marginal}{An optional function of the initial state and the number of
+the step, such as \verb{function(init, i)}, which gives the distribution of step
+\code{i} when the steps before it are unknown.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
@@ -89,7 +93,15 @@ than the distribution given by \code{dist}, as the earlier steps are unknown.
 \code{\link[=marginals]{marginals()}} replaces a chain with these distributions, which removes the
 dependence between the steps.
 
-\strong{Other chains}: Statistics other than the density are estimated from
+For chains other than linear normal chains, these distributions can be given
+by \code{marginal}. They are then used for the statistics of each step (such as
+the mean, variance and quantiles), and are shown for unfurled steps. As
+\code{marginal} doesn't describe the dependence between steps, \code{generate()}, the
+density, the covariance, and statistics of several steps still use \code{dist} and
+\code{update}. It is an error if \code{marginal} has a different mean or variance to a
+linear normal chain, but it isn't checked for other chains.
+
+\strong{Other chains}: Without \code{marginal}, statistics other than the density are estimated from
 simulated paths, so they change slightly each time they are computed. The
 number of paths is given by the \code{times} argument of the statistic (5000 by
 default). Use \code{\link[=dist_sample]{dist_sample()}} to simulate the paths once, for statistics and
@@ -140,7 +152,15 @@ dist
 mean(dist)
 density(dist, cbind(3, 4, 2, 3))
 
-# Simulate its paths once
+# A chain of two states, with known marginal distributions
+dist <- dist_chain(
+  dist = function(y, i) dist_bernoulli(0.2 + 0.7 * y), init = 1, steps = 4,
+  marginal = function(init, i) dist_bernoulli(2/3 + 0.7^i * (init - 2/3))
+)
+subvec::unfurl_longer(dist)
+
+# Simulate paths of the counts once
+dist <- dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 paths <- subvec::unfurl_longer(dist_sample(dist, 1000))
 max(paths)
 

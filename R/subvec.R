@@ -271,14 +271,14 @@ marginals.distribution <- function(x, ...) {
 }
 
 # Variates of multivariate normals are shown with their mean and variance, such
-# as `MVN[2](0, 1)` for the second variate. Steps of linear normal chains are
-# shown as their marginal distributions, with an arrow as they are dependent.
+# as `MVN[2](0, 1)` for the second variate. Steps of chains with
+# known marginal distributions are shown as these, with an arrow as they are dependent.
 S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
   out <- S7::method(sv_subformat, S7::class_any)(x, i, j, ...)
   for (k in unique(i[family(x)[i] %in% c("mvnorm", "chain")])) {
     at <- which(i == k)
     rec <- dist_elem(x, k)
-    if (is.null(gaussian_moments(rec))) next
+    if (is.null(gaussian_moments(rec)) && !inherits(rec, "dist_chain_marginal")) next
     normal <- format(record_marginals(rec, j[at]), ...)
     out[at] <- if (inherits(rec, "dist_chain")) {
       paste0(if (is_utf8_output()) "\u2192" else ">", normal)

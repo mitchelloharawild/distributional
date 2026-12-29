@@ -202,6 +202,24 @@ resid <- c(-2.1, -0.4, 0.1, 0.3, 0.6, 1.5)
 dist_chain(function(y, i) y + dist_sample(list(resid)), init = 20, steps = 4)
 ```
 
+### Known marginal distributions
+
+The statistics of these chains are estimated from simulated paths. If you know the distribution of each step given only the initial state, then `marginal` gives it directly. Here a chain moves between two states, with a probability of 0.9 of a 1 after a 1, and 0.2 after a 0:
+
+```{r}
+state <- dist_chain(
+  dist = function(y, i) dist_bernoulli(0.2 + 0.7 * y),
+  init = 1,
+  steps = 4,
+  marginal = function(init, i) dist_bernoulli(2/3 + 0.7^i * (init - 2/3))
+)
+steps <- unfurl_longer(state)
+steps
+mean(steps)
+```
+
+The step number of `marginal` is the number of steps from the initial state. Paths and results from several steps, such as `sum(steps)`, still use `dist` and `update`.
+
 ## Dependent samples
 
 `dist_sample()` draws a sample from a distribution, keeping the variates of each draw together. Existing draws can be given as a matrix or data frame, with a row for each draw and a column for each variate. Arithmetic on the unfurled samples is computed draw by draw.

@@ -26,6 +26,9 @@
 #'   default the next state is the value of the step.
 #' @param steps The number of steps in each chain. A chain of one step is the
 #'   distribution given by `dist`.
+#' @param marginal An optional function of the initial state and the number of
+#'   the step, such as `function(init, i)`, which gives the distribution of step
+#'   `i` when the steps before it are unknown.
 #'
 #' @details
 #'
@@ -79,7 +82,15 @@
 #'   [marginals()] replaces a chain with these distributions, which removes the
 #'   dependence between the steps.
 #'
-#'   **Other chains**: Statistics other than the density are estimated from
+#'   For chains other than linear normal chains, these distributions can be given
+#'   by `marginal`. They are then used for the statistics of each step (such as
+#'   the mean, variance and quantiles), and are shown for unfurled steps. As
+#'   `marginal` doesn't describe the dependence between steps, `generate()`, the
+#'   density, the covariance, and statistics of several steps still use `dist` and
+#'   `update`. It is an error if `marginal` has a different mean or variance to a
+#'   linear normal chain, but it isn't checked for other chains.
+#'
+#'   **Other chains**: Without `marginal`, statistics other than the density are estimated from
 #'   simulated paths, so they change slightly each time they are computed. The
 #'   number of paths is given by the `times` argument of the statistic (5000 by
 #'   default). Use [dist_sample()] to simulate the paths once, for statistics and
@@ -133,13 +144,21 @@
 #' mean(dist)
 #' density(dist, cbind(3, 4, 2, 3))
 #'
-#' # Simulate its paths once
+#' # A chain of two states, with known marginal distributions
+#' dist <- dist_chain(
+#'   dist = function(y, i) dist_bernoulli(0.2 + 0.7 * y), init = 1, steps = 4,
+#'   marginal = function(init, i) dist_bernoulli(2/3 + 0.7^i * (init - 2/3))
+#' )
+#' subvec::unfurl_longer(dist)
+#'
+#' # Simulate paths of the counts once
+#' dist <- dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 #' paths <- subvec::unfurl_longer(dist_sample(dist, 1000))
 #' max(paths)
 #'
 #' @name dist_chain
 #' @export
-dist_chain <- function(dist, init, update = NULL, steps) {
+dist_chain <- function(dist, init, update = NULL, steps, marginal = NULL) {
   check_required(dist)
   check_required(init)
   check_required(steps)
@@ -154,14 +173,15 @@ dist_chain <- function(dist, init, update = NULL, steps) {
   }
   args <- vec_recycle_common(
     dist = chain_functions(dist, "dist", 2L), init = init,
-    update = chain_functions(update, "update", 3L), steps = steps
+    update = chain_functions(update, "update", 3L), steps = steps,
+    marginal = if (is.null(marginal)) list(NULL) else chain_functions(marginal, "marginal", 2L)
   )
 
   out <- rep(dist_missing(1L), length(args$steps))
   missing <- vapply(args$init, function(s) is.null(s) || anyNA(unlist(s)), logical(1L))
   for (at in split(which(!missing), args$steps[!missing])) {
     x <- lapply(args, vctrs::vec_slice, at)
-    part <- new_chain(x[c("dist", "init", "update", "steps")])
+    part <- new_chain(x[c("dist", "init", "update", "steps", "marginal")])
     out[at] <- part
     if (length(at) == sum(!missing)) variates(out) <- variates(part)
   }
@@ -170,7 +190,7 @@ dist_chain <- function(dist, init, update = NULL, steps) {
 
 # Chains with the same number of steps. `steps` becomes an n x steps x variables
 # array, which has the shape of the chain. Linear chains of normal distributions
-# also store the mean and covariance of their steps.
+# also store the mean and covariance of their steps, which `marginal` must match.
 new_chain <- function(x) {
   h <- x$steps[1L]
   groups <- chain_groups(x)
@@ -200,7 +220,18 @@ new_chain <- function(x) {
   if (h > 1L) for (size in unique(k)) {
     at <- unlist(groups[k == size])
     normal <- !vapply(moments[at], is.null, logical(1L))
-    if (any(!normal)) out[at[!normal]] <- new_dist(!!!slice(at[!normal], size), class = "dist_chain")
+    known <- !vapply(x$marginal[at], is.null, logical(1L))
+    if (any(!normal & !known)) {
+      out[at[!normal & !known]] <- new_dist(!!!slice(at[!normal & !known], size), class = "dist_chain")
+    }
+    if (any(!normal & known)) {
+      rec <- slice(at[!normal & known], size)
+      chain_marginals(rec, mean, 1L)
+      out[at[!normal & known]] <- new_dist(!!!rec, class = c("dist_chain_marginal", "dist_chain"))
+    }
+    if (any(normal & known)) {
+      check_marginals(slice(at[normal & known], size), moments[at[normal & known]])
+    }
     if (any(normal)) {
       at <- at[normal]
       out[at] <- new_dist(
@@ -234,7 +265,8 @@ chain_functions <- function(x, arg, n, call = rlang::caller_env()) {
   if (any(few)) {
     abort(sprintf(
       "`%s` must be a function of %s.", arg,
-      if (n == 2L) "the state and the step number, such as `function(state, i)`" else
+      if (arg == "marginal") "the initial state and the step number, such as `function(init, i)`" else
+        if (n == 2L) "the state and the step number, such as `function(state, i)`" else
         "the state, the value of the step and the step number, such as `function(state, y, i)`"
     ), call = call)
   }
@@ -275,7 +307,7 @@ chain_groups <- function(x) {
   key <- vapply(seq_along(x[["init"]]), function(i) {
     state <- x[["init"]][[i]]
     shape <- if (is.list(state)) paste(names(state), lapply(state, dim)) else paste(list(dim(state)))
-    paste(c(rlang::obj_address(x[["dist"]][[i]]), rlang::obj_address(x[["update"]][[i]]), shape), collapse = " ")
+    paste(c(rlang::obj_address(x[["dist"]][[i]]), rlang::obj_address(x[["update"]][[i]]), rlang::obj_address(x[["marginal"]][[i]]), shape), collapse = " ")
   }, character(1L))
   unname(split(seq_along(key), factor(key, unique(key))))
 }
@@ -304,15 +336,15 @@ step_variates <- function(d) {
   if (length(k)) as.integer(k) else 1L
 }
 
-# The distribution of step `i` for each of `n` paths
-chain_step <- function(dist, state, n, i) {
-  d <- chain_call("dist", dist, state, i)
+# The distribution of step `i` for each of `n` paths, from `dist` or `marginal`
+chain_step <- function(f, state, n, i, arg = "dist") {
+  d <- chain_call(arg, f, state, i)
   if (!is_distribution(d)) {
-    abort(sprintf("The `dist` function of a chain must give a distribution, not <%s>.", class(d)[1L]), call = NULL)
+    abort(sprintf("The `%s` function of a chain must give a distribution, not <%s>.", arg, class(d)[1L]), call = NULL)
   }
   if (!length(d) %in% c(1L, max(n, 2L))) {
     abort(sprintf(
-      "The `dist` function of a chain must give a distribution for each of the %i paths, not %i.", max(n, 2L), length(d)
+      "The `%s` function of a chain must give a distribution for each of the %i paths, not %i.", arg, max(n, 2L), length(d)
     ), call = NULL)
   }
   if (n == 1L) d[1L] else d
@@ -404,6 +436,40 @@ chain_moments <- function(x, i) {
   })
 }
 
+# A statistic of the `marginal` distributions of `steps`, as a matrix with a row
+# for each chain and a column for each variate
+chain_marginals <- function(x, stat, steps = seq_len(dim(x[["steps"]])[2L])) {
+  k <- dim(x[["steps"]])[3L]
+  out <- array(0, c(nrow(x[["steps"]]), length(steps), k))
+  for (g in chain_groups(x)) {
+    state <- chain_states(x, g)
+    for (t in seq_along(steps)) {
+      d <- chain_step(x[["marginal"]][[g[1L]]], state, length(g), steps[t], "marginal")
+      if (step_variates(d) != k) {
+        abort("The `marginal` function of a chain must have the same number of variates as `dist`.", call = NULL)
+      }
+      variates(d) <- NULL
+      out[g, t, ] <- as.matrix(stat(d))[rep_len(seq_along(d), length(g)), ]
+    }
+  }
+  matrix(out, nrow(out))
+}
+
+# Compare `marginal` with the exact `moments` of linear normal chains
+check_marginals <- function(x, moments) {
+  mu <- do.call(rbind, lapply(moments, `[[`, "mu"))
+  sigma2 <- do.call(rbind, lapply(moments, function(m) diag(m$sigma)))
+  tol <- 1e-6 * sqrt(max(sigma2))
+  same <- abs(chain_marginals(x, mean) - mu) <= tol + 1e-6 * abs(mu) &
+    abs(chain_marginals(x, variance) - sigma2) <= 1e-6 * max(sigma2)
+  if (isTRUE(all(same))) return(invisible())
+  step <- min(which(!(same %in% TRUE), arr.ind = FALSE) - 1L) %/% nrow(mu) %% dim(x[["steps"]])[2L] + 1L
+  abort(sprintf(
+    "The `marginal` function of a chain has a different mean or variance to the chain given by `dist` and `update` (step %i).",
+    step
+  ), call = NULL)
+}
+
 # The mean and covariance matrix of (multivariate) normal distributions, as
 # matrices with a row for each distribution
 moments_by_row <- function(d, k) {
@@ -415,6 +481,11 @@ moments_by_row <- function(d, k) {
 #' @export
 format.dist_chain <- function(x, ...) {
   sprintf("chain[%i]", n_variates(x))
+}
+
+#' @export
+family.dist_chain <- function(object, ...) {
+  rep_len("chain", nrow(object[["steps"]]))
 }
 
 #' @export
@@ -474,7 +545,7 @@ chain_joint <- function(x, times) {
 # The parameters are those of the chain, rather than of its steps
 #' @export
 parameters.dist_chain <- function(x, ...) {
-  out <- NextMethod()[c("dist", "init", "update", "steps")]
+  out <- NextMethod()[c("dist", "init", "update", "steps", "marginal")]
   out$steps <- rep_len(dim(x[["steps"]])[2L], nrow(out))
   out
 }
@@ -545,4 +616,56 @@ record_marginals.dist_chain <- function(x, j, ..., times = 5000) {
 #' @export
 joint_marginal.dist_chain <- function(x, j, ..., times = 5000) {
   joint_marginal(chain_joint(x, times), j)
+}
+
+# Statistics of single steps use the distributions given by `marginal`
+#' @export
+record_marginals.dist_chain_marginal <- function(x, j, ...) {
+  h <- dim(x[["steps"]])[2L]
+  state <- chain_states(x, 1L)
+  step <- (j - 1L) %% h + 1L
+  out <- dist_missing(length(j))
+  for (t in unique(step)) {
+    at <- which(step == t)
+    d <- chain_step(x[["marginal"]][[1L]], state, 1L, t, "marginal")
+    out[at] <- if (step_variates(d) == 1L) d else record_marginals(dist_elem(d, 1L), (j[at] - 1L) %/% h + 1L)
+  }
+  out
+}
+
+#' @export
+joint_marginal.dist_chain_marginal <- function(x, j, ...) {
+  h <- dim(x[["steps"]])[2L]
+  step <- (j - 1L) %% h + 1L
+  if (length(unique(step)) > 1L || length(j) != dim(x[["steps"]])[3L]) return(NextMethod())
+  d <- chain_step(x[["marginal"]][[1L]], chain_states(x, 1L), 1L, step[1L], "marginal")
+  variates(d) <- NULL
+  d
+}
+
+#' @export
+mean.dist_chain_marginal <- function(x, ...) {
+  chain_marginals(x, mean)
+}
+
+#' @export
+variance.dist_chain_marginal <- function(x, ...) {
+  chain_marginals(x, variance)
+}
+
+#' @export
+median.dist_chain_marginal <- function(x, ...) {
+  chain_marginals(x, median)
+}
+
+#' @export
+quantile.dist_chain_marginal <- function(x, p, kind = c("marginal", "equicoordinate"), ..., tail = "lower") {
+  kind <- match.arg(kind)
+  if (kind == "equicoordinate") return(NextMethod())
+  p <- vctrs::vec_recycle(p, nrow(x[["steps"]]))
+  out <- matrix(NA_real_, length(p), n_variates(x)[1L])
+  for (at in split(seq_along(p), match(p, unique(p)))) {
+    out[at, ] <- chain_marginals(vctrs::vec_slice(x, at), function(d) quantile(d, p[at[1L]], tail = tail))
+  }
+  out
 }

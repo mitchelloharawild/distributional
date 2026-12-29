@@ -55,7 +55,8 @@
   gives a vector with a position for each step, where `generate()` draws whole
   paths. The steps of linear chains of normal distributions have exact
   statistics, and are shown as their marginal distributions with an arrow, such as
-  `→N(10, 2)` (#140).
+  `→N(10, 2)`. For other chains, known marginal distributions can be given with
+  the `marginal` function (#140).
 
 ## Improvements
 

@@ -59,7 +59,7 @@ test_that("linear normal chains have exact normal steps", {
 
   # The parameters are those of the chain
   par <- parameters(dist)
-  expect_named(par, c("dist", "init", "update", "steps"))
+  expect_named(par, c("dist", "init", "update", "steps", "marginal"))
   expect_equal(par$steps, 4)
   # The variance can change with time
   dist <- dist_chain(
@@ -410,4 +410,80 @@ test_that("unfurled steps of normal chains are shown as normal distributions", {
   x <- c(random_walk(2, 10), poisson, dist_normal(0, 1), random_walk(3, 5), dist_missing(1))
   expect_equal(format(x), c("chain[2]", "chain[2]", "N(0, 1)", "chain[3]", "NA"))
   expect_equal(trimws(format(unfurl_longer(x)[c(1:5, 8)])), c(">N(10, 1)", ">N(10, 2)", "chain[2][1]", "chain[2][2]", "N(0, 1)", ">N(5, 3)"))
+})
+
+test_that("chains can have known marginal distributions", {
+  p <- function(init, i) 2 / 3 + 0.7^i * (init - 2 / 3)
+  chain <- function(init, ...) {
+    dist_chain(function(y, i) dist_bernoulli(0.2 + 0.7 * y), init, steps = 4, ...)
+  }
+  dist <- chain(c(1, 0), marginal = function(init, i) dist_bernoulli(p(init, i)))
+  exact <- rbind(p(1, 1:4), p(0, 1:4))
+  expect_equal(mean(dist), exact)
+  expect_equal(variance(dist), exact * (1 - exact))
+  expect_equal(quantile(dist, 0.5), (exact > 0.5) * 1, ignore_attr = TRUE)
+  expect_equal(median(dist), quantile(dist, 0.5), ignore_attr = TRUE)
+  set.seed(1)
+  expect_equal(mean(chain(c(1, 0)), times = 20000), exact, tolerance = 0.03)
+
+  # Unfurled steps are shown with these, and remain dependent
+  steps <- unfurl_longer(dist)
+  expect_equal(format(steps), paste0(">", format(dist_bernoulli(c(t(exact))))))
+  expect_equal(mean(steps), c(t(exact)))
+  expect_equal(subvalues(unfurl_longer(marginals(dist))), dist_bernoulli(c(t(exact))))
+  g <- generate(steps[1:2], 20000)
+  expect_equal(mean(g[[2]][g[[1]] == 1]), 0.9, tolerance = 0.02)
+  expect_equal(density(dist[1], cbind(1, 0, 0, 1)), 0.9 * 0.1 * 0.8 * 0.2)
+  expect_equal(furl(steps), dist)
+
+  # Chains with and without marginal distributions
+  mixed <- c(dist, chain(1))
+  expect_equal(mean(mixed)[1:2, ], exact)
+  expect_equal(trimws(format(unfurl_longer(mixed)[c(4, 9)])), c(">Bernoulli(0.75)", "chain[4][1]"))
+  dist <- chain(1, marginal = list(function(init, i) dist_bernoulli(p(init, i)), NULL)[1])
+  expect_equal(mean(dist), exact[1, , drop = FALSE])
+
+  # Quantiles for each of several distributions and probabilities
+  x <- dist_chain(
+    function(y, i) dist_normal(y, 0.05 * abs(y)), c(100, 50), steps = 3,
+    marginal = function(init, i) dist_normal(init, init * sqrt((1 + 0.05^2)^i - 1))
+  )
+  sd <- outer(c(100, 50), 1:3, function(l, i) l * sqrt(1.0025^i - 1))
+  expect_equal(sqrt(variance(x)), sd)
+  expect_equal(quantile(x[1], 0.9), 100 + qnorm(0.9) * sd[1, , drop = FALSE], ignore_attr = TRUE)
+  set.seed(1)
+  expect_equal(diag(covariance(x[1], times = 20000)[[1]]), sd[1, ]^2, tolerance = 0.05)
+})
+
+test_that("marginal distributions must match linear normal chains", {
+  walk <- function(marginal, init = 10) {
+    dist_chain(function(y, i) dist_normal(y, 2), init, steps = 4, marginal = marginal)
+  }
+  dist <- walk(function(init, i) dist_normal(init, 2 * sqrt(i)), c(10, 20))
+  expect_true(is_normal_chain(dist))
+  expect_equal(format(unfurl_longer(dist[1])), format(unfurl_longer(random_walk(4, 10, 2))))
+  expect_error(walk(function(init, i) dist_normal(init, 2)), "different mean or variance.*step 2")
+  expect_error(walk(function(init, i) dist_normal(init + (i == 3), 2 * sqrt(i))), "step 3")
+  expect_error(walk(function(init) dist_normal(init, 2)), "initial state and the step number")
+  expect_error(
+    dist_chain(function(y, i) dist_poisson(y), 3, steps = 2, marginal = function(init, i) init),
+    "`marginal` function of a chain must give a distribution"
+  )
+})
+
+test_that("multivariate steps can have marginal distributions", {
+  S <- matrix(c(1, 0.5, 0.5, 2), 2)
+  chain <- function(sigma) dist_chain(
+    function(y, i) dist_multivariate_normal(y, sigma(y)), list(c(1, 2)), steps = 3,
+    marginal = function(init, i) dist_multivariate_normal(init, list(i * S))
+  )
+  # The covariance depends on the state, so this isn't a normal chain
+  dist <- chain(function(y) lapply(y[, 1], function(a) S * (1 + 0.1 * (a > 1))))
+  expect_false(is_normal_chain(dist))
+  expect_equal(mean(dist)[1, ], rep(1:2, each = 3))
+  expect_equal(variance(dist)[1, ], c(1:3, 2 * 1:3))
+  expect_equal(variance(unfurl_longer(dist)), cbind(1:3, 2 * 1:3), ignore_attr = TRUE)
+  expect_true(is_normal_chain(chain(function(y) list(S))))
+  step <- unfurl_longer(dist, margin = "step")[2]
+  expect_equal(covariance(furl(step))[[1]], 2 * S, ignore_attr = TRUE)
 })
