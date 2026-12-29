@@ -21,6 +21,9 @@
 #'   - One list of distribution vectors, where each element has all of the
 #'     components of one mixture. The mixtures can have different numbers of
 #'     components. Use `NA` for a missing mixture.
+#'     This is the format of `parameters()`, except that it gives `NULL` for
+#'     missing distributions and those that aren't mixtures. These need to be
+#'     removed or replaced with `NA`.
 #' @param weights Non-negative weights that sum to 1 for each mixture, with a
 #'   weight for each component. Each weight \eqn{w_i} represents the probability
 #'   that a random draw comes from the \eqn{i}-th component distribution. Either:
@@ -204,106 +207,55 @@
 #' @export
 dist_mixture <- function(..., weights = NULL, type = c("probability", "quantile")) {
   type <- match.arg(type)
-  dist <- dots_list(...)
+  dist <- unname(dots_list(...))
 
   # A list has the components of each mixture. Otherwise, each argument is a
   # component of every mixture.
-  if (length(dist) == 1L && is_bare_list(dist[[1L]])) {
-    return(mixture_from_list(dist[[1L]], weights, type))
-  }
+  is_long <- length(dist) == 1L && is.list(dist[[1L]]) && !is_distribution(dist[[1L]])
+  if (is_long) dist <- unname(dist[[1L]])
 
-  check_mixture_dots(dist)
-  dist <- unname(dist)
-  hint <- if (length(dist) == 1L && vec_size(dist[[1L]]) > 1L) {
-    "To mix the elements of a vector {.code x}, use {.code dist_mixture(list(x))}."
-  }
-  weights <- mixture_weights(weights, length(dist), hint)
-
-  # Recycle the components to a common length, then build the `distribution`
-  # vector of components for each output position.
-  check_weights_size(length(weights), vec_size_common(!!!dist), rlang::current_env())
-  n <- vec_size_common(!!!dist, weights)
-  dist <- vec_recycle_common(!!!dist, .size = n)
-  new_mixture(
-    mixture_components(dist, n), vec_recycle(weights, n), type,
-    dimnames = mixture_variates(dist)
-  )
-}
-
-# Mixtures from a list with a vector of components for each mixture, which is the
-# format of `parameters(<dist_mixture>)$dist`
-mixture_from_list <- function(x, weights, type, call = rlang::caller_env()) {
-  x <- unname(x)
-  null <- vapply(x, is.null, logical(1L))
-  if (any(null)) {
-    cli::cli_abort(
-      c(
-        "The components of a mixture must not be {.code NULL}.",
-        param_bullets(sprintf("Element %i is `NULL`.", which(null))),
-        "i" = "Use {.code NA} for a missing distribution.",
-        "i" = "{.fn parameters} gives {.code NULL} for missing distributions, and for distributions which aren't mixtures."
-      ),
-      call = call
-    )
-  }
-  # A length 1 `NA` is a missing distribution, as in lists of other parameters
-  missing <- vapply(x, function(d) is.atomic(d) && length(d) == 1L && is.na(d), logical(1L))
+  # A length 1 `NA` in a list is a missing mixture, as for other parameters
+  missing <- vapply(dist, function(d) is_long && is.atomic(d) && length(d) == 1L && is.na(d), logical(1L))
   # This is much faster than `assert_distribution()` for thousands of mixtures
-  ok <- missing | vapply(x, is_distribution, logical(1L))
-  if (!all(ok)) {
-    cli::cli_abort(
-      c(
-        "A list of components must have a distribution vector for each mixture.",
-        param_bullets(sprintf("Element %i is %s.", which(!ok), vapply(x[!ok], obj_type, character(1L)))),
-        "i" = if (any(vapply(x[!ok], is.list, logical(1L)))) {
-          "Combine the components of each mixture with {.fn c}, not {.fn list}."
-        }
-      ),
-      call = call
-    )
+  if (!all(missing | vapply(dist, is_distribution, logical(1L))) || (!is_long && length(dist) == 0L)) {
+    cli::cli_abort("Components must be distribution vectors, or one list of distribution vectors.")
   }
 
-  # The weights of missing mixtures aren't used, so any number are allowed
-  k <- lengths(x)
-  if (any(k == 0L)) {
-    cli::cli_abort(
-      c(
-        "A mixture must have at least one component.",
-        param_bullets(sprintf("Element %i is empty.", which(k == 0L)))
-      ),
-      call = call
-    )
+  if (is_long) {
+    k <- lengths(dist)
+    k[missing] <- NA_integer_
+    weights <- mixture_weights(weights, k)
+    n <- vec_size_common(dist, weights = weights)
+    missing <- vec_recycle(missing, n)
+    dist <- vec_recycle(dist, n)[!missing]
+    weights <- vec_recycle(weights, n)[!missing]
+    comps <- lapply(dist, mixture_compact)
+  } else {
+    # Recycle the components to a common length, then build the `distribution`
+    # vector of components for each output position.
+    weights <- mixture_weights(weights, length(dist))
+    n <- vec_size_common(!!!dist, weights = weights)
+    missing <- logical(n)
+    comps <- mixture_components(vec_recycle_common(!!!dist, .size = n), n)
+    weights <- vec_recycle(weights, n)
   }
-  k[missing] <- NA_integer_
-  hint <- if (length(x) > 1L && all(k == 1L, na.rm = TRUE)) c(
-    "Each element of a list has the components of one mixture.",
-    "To use each element of a list {.code x} as a component, use {.code dist_mixture(!!!x)}."
-  )
-  weights <- mixture_weights(weights, k, hint, call = call)
-  n <- vec_size_common(x, weights)
-  x <- vec_recycle(x, n)
-  weights <- vec_recycle(weights, n)
-  missing <- vec_recycle(missing, n)
-  if (all(missing) && n > 0L) return(vec_rep(dist_missing(1L), n))
+  if (n > 0L && all(missing)) return(vec_rep(dist_missing(1L), n))
 
-  out <- new_mixture(
-    lapply(x[!missing], mixture_compact), weights[!missing], type,
-    dimnames = mixture_variates(x[!missing]), call = call
-  )
-  if (!any(missing)) return(out)
-  i <- rep(NA_integer_, n)
-  i[!missing] <- seq_len(sum(!missing))
-  vec_slice(out, i)
-}
-
-new_mixture <- function(comps, weights, type, dimnames, call = rlang::caller_env()) {
   if (type == "quantile") {
     if (length(comps) > 0L && any(mixture_dims(comps) > 1L)) {
-      cli::cli_abort("Quantile mixtures only support univariate distributions.", call = call)
+      cli::cli_abort("The components of a quantile mixture must be univariate.")
     }
-    return(new_dist(dist = comps, w = weights, class = "dist_q_mixture"))
+    out <- new_dist(dist = comps, w = weights, class = "dist_q_mixture")
+  } else {
+    # A mixture has the variate names of its components, if they are all the same
+    dn <- unique(lapply(dist, variates))
+    out <- new_dist(
+      dist = comps, w = weights, class = "dist_mixture",
+      dimnames = if (length(dn) == 1L) dn[[1L]]
+    )
   }
-  new_dist(dist = comps, w = weights, class = "dist_mixture", dimnames = dimnames)
+  if (any(missing)) out <- vec_slice(out, ifelse(missing, NA_integer_, cumsum(!missing)))
+  out
 }
 
 # The components stored in one slot have the same number of variates
@@ -312,118 +264,39 @@ mixture_dims <- function(comps) {
   vapply(slots, function(d) as.integer(dim(vec_slice(d, 1L))), integer(1L))
 }
 
-# A mixture has the variate names of its components, if they are all the same
-mixture_variates <- function(dist) {
-  dn <- unique(lapply(dist, variates))
-  if (length(dn) == 1L) dn[[1L]]
-}
-
-is_bare_list <- function(x) is.list(x) && !is.data.frame(x) && !is_distribution(x)
-
-obj_type <- function(x) if (is.list(x) && !is.data.frame(x)) "a list" else paste0("<", vec_ptype_full(x), ">")
-
-check_mixture_dots <- function(dist, call = rlang::caller_env()) {
-  if (length(dist) == 0L) {
-    cli::cli_abort("A mixture must have at least one component.", call = call)
-  }
-  ok <- vapply(dist, is_distribution, logical(1L))
-  if (all(ok)) return(invisible(dist))
-  # Named arguments are often misspelled, such as `weight = c(0.5, 0.5)`
-  nm <- names(dist) %||% rep("", length(dist))
-  arg <- ifelse(nm == "", sprintf("Component %i", seq_along(dist)), sprintf("`%s`", nm))
-  type <- vapply(dist[!ok], function(d) if (is.null(d)) "`NULL`" else obj_type(d), character(1L))
-  cli::cli_abort(
-    c(
-      "The components of a mixture must be distributions.",
-      param_bullets(sprintf("%s is %s.", arg[!ok], type)),
-      "i" = if (any(vapply(dist, is_bare_list, logical(1L)))) {
-        "A list with the components of each mixture must be the only argument in {.arg ...}."
-      }
-    ),
-    call = call
-  )
-}
-
 # A list with the weights of each mixture, from a vector (used by every mixture),
 # a matrix with a row for each mixture, or a list. `k` is the number of
-# components, which is `NA` for a missing mixture.
-mixture_weights <- function(weights, k, hint = NULL, call = rlang::caller_env()) {
-  if (is.null(weights)) {
-    return(lapply(k, function(k) if (is.na(k)) NA_real_ else rep(1 / k, k)))
-  }
-  if (is.data.frame(weights)) {
-    cli::cli_abort(
-      "{.arg weights} can't be a data frame. Use a matrix with a row for each mixture, or a list.",
-      call = call
-    )
-  }
-  each <- is.list(weights) || is.matrix(weights)
+# components, which is `NA` for a missing mixture (whose weights aren't used).
+mixture_weights <- function(weights, k, call = rlang::caller_env()) {
+  if (is.null(weights)) weights <- lapply(k, function(k) if (!is.na(k)) rep(1 / k, k))
   if (is.matrix(weights)) weights <- vec_chop(unname(weights))
   if (!is.list(weights)) weights <- list(weights)
   weights <- unname(weights)
-  n <- length(weights)
-  check_weights_size(n, length(k), call)
 
-  size <- if (length(k) == 1L) n else length(k)
-  k <- rep_len(k, size)
-  n_w <- rep_len(lengths(weights), size)
-  bad <- which(!is.na(k) & n_w != k)
-  if (length(bad)) {
-    s <- function(n) ifelse(n == 1L, "", "s")
-    found <- sprintf("%i weight%s for %i component%s", n_w[bad], s(n_w[bad]), k[bad], s(k[bad]))
-    found <- if (size == 1L) {
-      sprintf("There %s %s.", ifelse(n_w[bad] == 1L, "is", "are"), found)
-    } else {
-      sprintf("Mixture %i has %s.", bad, found)
-    }
-    # The hints are for one vector of weights, which was meant for other components
-    if (each) hint <- NULL
+  size <- vec_recycle_common(components = k, weights = lengths(weights), .call = call)
+  if (any(size$components != size$weights, na.rm = TRUE)) {
     cli::cli_abort(
       c(
         "{.arg weights} must have a weight for each component of the mixture.",
-        param_bullets(found),
-        if (length(hint)) rlang::set_names(hint, rep_len("i", length(hint)))
+        "i" = "To mix the elements of {.code x}, use {.code dist_mixture(list(x))} for a vector or {.code dist_mixture(!!!x)} for a list."
       ),
       call = call
     )
   }
 
-  used <- if (n == 1L) !all(is.na(k)) else !is.na(k)
-  weights[used] <- lapply(weights[used], function(w) {
+  lapply(weights, function(w) {
+    if (is.null(w)) return(w)
     w <- vec_cast(as.vector(w), double(), x_arg = "weights", call = call)
     # A mixture with only missing weights is allowed, and has missing statistics
-    if (!all(is.na(w))) check_mixture_weights(w, call = call)
+    if (length(w) > 0L && all(is.na(w))) return(w)
+    if (!isTRUE(abs(sum(w) - 1) < sqrt(.Machine$double.eps))) {
+      cli::cli_abort("The {.arg weights} of each mixture must sum to 1.", call = call)
+    }
+    if (any(w < 0)) {
+      cli::cli_abort("{.arg weights} must not be negative.", call = call)
+    }
     w
   })
-  weights
-}
-
-# `n` sets of weights are for `size` mixtures, where either can be recycled
-check_weights_size <- function(n, size, call) {
-  if (n == 1L || size == 1L || n == size) return(invisible())
-  cli::cli_abort(
-    c(
-      "{.arg weights} must have weights for each mixture.",
-      "x" = "There are weights for {n} mixture{?s}, but components for {size} mixture{?s}."
-    ),
-    call = call
-  )
-}
-
-check_mixture_weights <- function(weights, call = rlang::caller_env()) {
-  if (anyNA(weights)) {
-    cli::cli_abort("The weights of a mixture must either all be missing, or have no missing values.", call = call)
-  }
-  if (!abs(sum(weights) - 1) < sqrt(.Machine$double.eps)) {
-    cli::cli_abort(
-      c("Weights of a mixture model must sum to 1.", "x" = "The sum is {signif(sum(weights), 4)}."),
-      call = call
-    )
-  }
-  if (any(weights < 0)) {
-    cli::cli_abort("All weights in a mixture model must be non-negative.", call = call)
-  }
-  invisible(weights)
 }
 
 # A list with the components of each mixture, from a list with a vector for each

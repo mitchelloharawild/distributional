@@ -15,6 +15,9 @@ on. Use \verb{!!!} to give the components as a list.
 \item One list of distribution vectors, where each element has all of the
 components of one mixture. The mixtures can have different numbers of
 components. Use \code{NA} for a missing mixture.
+This is the format of \code{parameters()}, except that it gives \code{NULL} for
+missing distributions and those that aren't mixtures. These need to be
+removed or replaced with \code{NA}.
 }}
 
 \item{weights}{Non-negative weights that sum to 1 for each mixture, with a

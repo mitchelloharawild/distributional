@@ -497,7 +497,6 @@ test_that("Missing mixtures in a list of components", {
 
   # A missing component isn't a missing mixture
   expect_equal(is.na(dist_mixture(list(c(x[1], NA)))), FALSE)
-  expect_error(dist_mixture(list(x, NULL), weights = w), "Element 2 is `NULL`")
 })
 
 test_that("Weights can be different for each mixture", {
@@ -548,40 +547,24 @@ test_that("Components of mixtures are split in the same way for every family", {
   }
 })
 
-test_that("Errors of dist_mixture() suggest the right input", {
+test_that("Errors for the components and weights of dist_mixture()", {
   x <- c(dist_normal(0, 1), dist_normal(5, 2))
   w <- c(0.3, 0.7)
-  msg <- function(expr) {
-    old <- options(cli.width = 500)
-    on.exit(options(old))
-    conditionMessage(expect_error(expr))
-  }
 
-  # A vector or a list, with weights for its elements
-  m <- msg(dist_mixture(x, weights = w))
-  expect_match(m, "There are 2 weights for 1 component.", fixed = TRUE)
-  expect_match(m, "dist_mixture(list(x))", fixed = TRUE)
-  m <- msg(dist_mixture(list(x[1], x[2]), weights = w))
-  expect_match(m, "dist_mixture(!!!x)", fixed = TRUE)
-  expect_no_match(m, "list(x)", fixed = TRUE)
+  msg <- "Components must be distribution vectors"
+  expect_error(dist_mixture(), msg)
+  expect_error(dist_mixture(x, x, weight = w), msg)
+  expect_error(dist_mixture(list(x), list(x)), msg)
+  expect_error(dist_mixture(list(x, NULL)), msg)
 
-  # No suggestion when these wouldn't help
-  expect_no_match(msg(dist_mixture(x[1], weights = w)), "Use|use")
-  expect_no_match(msg(dist_mixture(x, x, x, weights = w)), "Use|use")
-  expect_match(msg(dist_mixture(list(x, x[1]), weights = w)), "Mixture 2 has 2 weights for 1 component.")
+  msg <- "a weight for each component"
+  expect_error(dist_mixture(x, weights = w), msg)
+  expect_error(dist_mixture(list(x[1], x[2]), weights = w), msg)
+  expect_error(dist_mixture(list(x, c(x, x)), weights = w), msg)
 
-  expect_match(msg(dist_mixture(list(list(x[1], x[2])))), "with `c()`, not `list()`", fixed = TRUE)
-  expect_match(msg(dist_mixture(list(x), list(x))), "must be the only argument")
-  expect_match(msg(dist_mixture(x, x, weight = w)), "`weight` is <double>", fixed = TRUE)
-  expect_match(msg(dist_mixture(x, NULL)), "Component 2 is `NULL`", fixed = TRUE)
-  expect_match(msg(dist_mixture()), "at least one component")
-  expect_match(msg(dist_mixture(list(x, x[0]))), "Element 2 is empty")
-
-  for (d in list(quote(dist_mixture(x, x, weights = list(w, w, w))),
-                 quote(dist_mixture(list(x, x), weights = list(w, w, w))))) {
-    expect_match(msg(eval(d)), "weights for 3 mixtures, but components for 2 mixtures")
-  }
-  expect_match(msg(dist_mixture(x, x, weights = c(1, 1))), "The sum is 2")
-  expect_match(msg(dist_mixture(x, x, weights = c(NA, 1))), "all be missing")
-  expect_match(msg(dist_mixture(x, x, weights = data.frame(0.5, 0.5))), "can't be a data frame")
+  expect_error(dist_mixture(x, x, weights = c(1, 1)), "must sum to 1")
+  expect_error(dist_mixture(x, x, weights = c(NA, 1)), "must sum to 1")
+  expect_error(dist_mixture(list(x[0])), "must sum to 1")
+  expect_error(dist_mixture(x, x, weights = c(2, -1)), "must not be negative")
+  expect_error(dist_mixture(list(x, x), weights = list(w, w, w)), "weights")
 })
