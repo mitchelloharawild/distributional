@@ -112,6 +112,7 @@ test_that("Mixture of multivariate distributions", {
         w4 * mvtnorm::dmvnorm(at, mean = mu4, sigma = sigma1))
     )
   )
+  expect_equal(density(dist, at, log = TRUE), lapply(density(dist, at), log))
   # Mixture equivalent to multivariate normal
   dist <- dist_multivariate_normal(mu = list(mu2), sigma = list(sigma2))
   mdist <- dist_mixture(dist, dist, weights = c(w1, w2))
@@ -429,5 +430,63 @@ test_that("Mixtures only hold and combine their own parameters", {
   expect_equal(
     cdf(d[c(5, 1, 3)], 2),
     0.3 * c(ppois(2, 5), pnorm(2, 1), pnorm(2, 3)) + 0.7 * pnorm(2, 0, c(5, 1, 3))
+  )
+})
+
+test_that("Log density of mixtures doesn't underflow", {
+  dist <- dist_mixture(dist_normal(0, 1), dist_normal(10, 4), weights = c(0.3, 0.7))
+  at <- c(-3, 0, 5, 20)
+  expect_equal(
+    density(dist, at, log = TRUE)[[1]],
+    log(0.3 * dnorm(at) + 0.7 * dnorm(at, 10, 4))
+  )
+  # The density is zero far into the tail, but the log density is finite
+  expect_equal(density(dist, 1000), 0)
+  expect_equal(
+    density(dist, 1000, log = TRUE),
+    log(0.7) + dnorm(1000, 10, 4, log = TRUE)
+  )
+  # Mixtures of mixtures
+  expect_equal(
+    density(dist_mixture(dist, dist, weights = c(0.5, 0.5)), 1000, log = TRUE),
+    density(dist, 1000, log = TRUE)
+  )
+
+  skip_if_not_installed("mvtnorm")
+  dist <- dist_mixture(
+    dist_multivariate_normal(c(0, 0), diag(2)),
+    dist_multivariate_normal(c(3, 3), diag(2)),
+    weights = c(0.4, 0.6)
+  )
+  at <- rbind(c(0, 0), c(1, 2), c(100, -100))
+  ld <- density(dist, at, log = TRUE)[[1]]
+  expect_equal(ld[1:2], log(density(dist, at)[[1]][1:2]))
+  # The squared distances of the last point are 20000 and 20018
+  expect_equal(ld[3], -log(2 * pi) - 1e4 + log(0.4 + 0.6 * exp(-9)))
+})
+
+test_that("Log density of mixtures is the log of the density", {
+  x <- c(
+    # No density from one component, or from either
+    dist_mixture(dist_uniform(0, 1), dist_uniform(2, 3), weights = c(0.5, 0.5)),
+    # A weight of zero
+    dist_mixture(dist_normal(0, 1), dist_normal(5, 1), weights = c(0, 1)),
+    # An infinite density at 0
+    dist_mixture(dist_gamma(0.5, 1), dist_normal(0, 1), weights = c(0.5, 0.5)),
+    # Continuous and discrete components
+    dist_mixture(dist_normal(0, 1), dist_poisson(2), dist_degenerate(1), weights = c(0.2, 0.5, 0.3)),
+    # Missing components and mixtures
+    dist_mixture(dist_normal(NA_real_, 1), dist_normal(0, 1), weights = c(0.5, 0.5)),
+    dist_mixture(dist_missing(), dist_normal(0, 1), weights = c(0.5, 0.5)),
+    dist_missing()
+  )
+  at <- c(-1, 0, 0.5, 1, 1.5, 2, NA)
+  d <- suppressWarnings(density(x, at))
+  expect_equal(suppressWarnings(density(x, at, log = TRUE)), lapply(d, log))
+  expect_equal(d[[1]][c(1, 3, 5)], c(0, 0.5, 0))
+  expect_equal(d[[3]][2], Inf)
+  expect_equal(
+    suppressWarnings(density(x, list(at), log = TRUE)[[1]]),
+    log(suppressWarnings(density(x, list(at))[[1]]))
   )
 })
