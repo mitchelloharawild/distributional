@@ -233,6 +233,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   `dist_poisson(NA)` and `dist_uniform(0, NA)`, rather than failing with
   "missing value where TRUE/FALSE needed". Their statistics are missing, as for
   `dist_normal(NA)`.
+* `variance()` of truncated normal distributions now uses the closed form, as
+  numerical integration could give negative values (#193).
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

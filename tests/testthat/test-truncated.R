@@ -330,3 +330,16 @@ test_that("Truncated missing distributions are missing", {
   expect_equal(is.na(variance(x)), c(TRUE, FALSE))
   expect_equal(density(x, 0)[1], NA_real_)
 })
+
+test_that("Variance of truncated Normal distributions", {
+  # Truncated far below the mean, at the mean, on both sides, and in the upper tail
+  dist <- dist_truncated(dist_normal(c(100, 0, 0, 0)), c(0, 0, -1, 9), c(Inf, Inf, 2, Inf))
+  both <- integrate(function(x) x^2 * dnorm(x), -1, 2)$value / diff(pnorm(c(-1, 2))) -
+    mean(dist)[3]^2
+  # The density above 9 is proportional to exp(-9 * z - z^2 / 2), where z = x - 9
+  m <- vapply(0:2, function(r) {
+    integrate(function(z) z^r * exp(-9 * z - z^2 / 2), 0, Inf, rel.tol = 1e-10)$value
+  }, numeric(1L))
+  upper <- m[3] / m[1] - (m[2] / m[1])^2
+  expect_equal(variance(dist), c(1, 1 - 2 / pi, both, upper))
+})
