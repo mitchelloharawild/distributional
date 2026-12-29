@@ -105,7 +105,7 @@ lattice_expect <- function(x, g, lwr, upr, start, total = 1, cols = 1L, max_poin
       row <- rep(tail[j], size[j])
       i <- (row - 1L) %% n + 1L
       k <- rep(from[j], size[j]) + sequence(size[j]) - 1
-      mass <- point_mass(vec_slice(x, i), k)
+      mass <- dist_paired(density, x[i], at = k, .ptype = double())
       v <- as.matrix(suppressWarnings(g(k, i)))
       # Points without mass do not contribute, even if g is undefined there
       v[which(mass == 0), ] <- 0
@@ -172,7 +172,7 @@ lattice_expect <- function(x, g, lwr, upr, start, total = 1, cols = 1L, max_poin
 lattice_moments <- function(x, sup, start = stats::median(x), total = 1) {
   lim <- vapply(field(sup, "lim"), as.double, numeric(2L))
   # Moments about `start` (rather than 0), to avoid cancellation
-  m <- lattice_expect(x, function(k, i) {
+  m <- lattice_expect(wrap_dist(list(x)), function(k, i) {
     d <- k - start[i]
     cbind(d, d^2)
   }, lim[1L, ], lim[2L, ], start, total, cols = 2L)
@@ -535,7 +535,7 @@ expect_dist <- function(dist, g) {
   if(anyNA(q)) return(NA_real_)
   if(is_lattice(dist)) {
     lim <- as.numeric(field(support(dist), "lim")[[1L]])
-    out <- lattice_expect(dist_elem(dist, 1L), function(k, i) g(k), lim[1L], lim[2L], q[2L])[1L]
+    out <- lattice_expect(dist, function(k, i) g(k), lim[1L], lim[2L], q[2L])[1L]
     if(!is.nan(out)) return(out)
   }
   # This includes distributions with mass on too many integers to sum

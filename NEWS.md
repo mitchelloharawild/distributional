@@ -61,6 +61,8 @@
   transformations, such as `(dist_inflated(dist_normal(), 0.2) - 1)^2`. The
   moments of transformed or truncated mixtures, inflated distributions and
   samples are also faster, and are exact for samples.
+* Comparisons such as `x < 1` and `x >= 1` now include the point masses of any
+  distribution, such as a `dist_wrap()` with a point mass at 1.
 * `mean()` of a truncated mixture is now `NA` rather than 0 if the bounds have too
   little probability to be computed.
 * `cdf()`, `density()` and `quantile()` of a transformed distribution at many

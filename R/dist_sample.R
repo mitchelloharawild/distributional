@@ -198,17 +198,6 @@ cdf.dist_sample <- function(x, q, ..., na.rm = TRUE, tail = "lower"){
   if (tail == "upper") rowMeans(xs > q, na.rm = na.rm) else rowMeans(xs <= q, na.rm = na.rm)
 }
 
-# The proportion of the sample equal to `at`. Equality is exact, as in `cdf()`
-# (and `ecdf()`), so that `cdf()` and `point_mass()` agree.
-#' @export
-point_mass.dist_sample <- function(x, at, ..., na.rm = TRUE){
-  xs <- x[["x"]]
-  at <- vctrs::vec_recycle(at, nrow(xs))
-  out <- rowMeans(xs == at, na.rm = na.rm)
-  out[is.na(at)] <- NA_real_
-  as.double(out)
-}
-
 #' @export
 generate.dist_sample <- function(x, times, ...){
   xs <- x[["x"]]

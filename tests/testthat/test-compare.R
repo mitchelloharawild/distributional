@@ -267,14 +267,16 @@ test_that("point_mass() of continuous families is 0", {
   expect_equal(prob(dist_normal(0:2) < 1), pnorm(1, 0:2))
 })
 
-test_that("point_mass() builds the support of one distribution per family", {
+test_that("point_mass() only checks for distributions on the integers at integers", {
   n_built <- 0L
   sup <- support.dist_logistic
   local_mocked_bindings(support.dist_logistic = function(x, ...) {
     n_built <<- n_built + vctrs::vec_size(x)
     sup(x, ...)
   })
-  expect_equal(point_mass(dist_logistic(1:100, 1), 1), rep(0, 100))
+  expect_equal(point_mass(dist_logistic(1:100, 1), 1.5), rep(0, 100))
+  expect_equal(n_built, 0L)
+  expect_equal(point_mass(dist_logistic(1, 1), 1:100), rep(0, 100))
   expect_equal(n_built, 1L)
   expect_equal(point_mass(dist_poisson(1:3), c(1, 1.5, NA)), c(dpois(1, 1), 0, NA))
 })

@@ -1,3 +1,64 @@
+# The probability P(X = at) of each distribution in `x` at `at`, paired by position.
+#
+# This is the probability of the known point masses at `at`, such as the values of a
+# sample, and the point masses there of the distributions that remain (see
+# `split_point_masses()`). Methods for families are given what remains, and only need
+# to be added if the default isn't suitable.
+point_mass <- function(x, at, ...) {
+  UseMethod("point_mass")
+}
+
+#' @export
+point_mass.distribution <- function(x, at, ...) {
+  args <- vctrs::vec_recycle_common(x = x, at = at)
+  at <- args$at
+  parts <- split_point_masses(args$x, detect = FALSE)
+  # Missing draws of a sample aren't at any value
+  p <- ifelse(is.na(parts$p) | (parts$x == at[parts$id]) %in% TRUE, parts$p, 0)
+  rest <- dist_paired(point_mass, parts$rest, at = at[parts$rest_id], .ptype = double())
+  out <- sum_by(c(p, parts$rest_p * rest), c(parts$id, parts$rest_id), length(at))
+  out[is.na(at)] <- NA_real_
+  out
+}
+
+# The size of the jump in the c.d.f. at `at`, or the density for distributions on the
+# integers. The jump keeps its probability in a much wider interval, unlike the
+# probability of a continuous distribution.
+#' @export
+point_mass.dist_default <- function(x, at, ...) {
+  dist <- wrap_dist(list(x))
+  at <- vec_recycle(at, vec_size(x))
+  out <- ifelse(is.na(at), NA_real_, 0)
+  int <- which(lattice_integer(at))
+  if (length(int)) {
+    # A distribution is often repeated, for its mass at several values
+    id <- as.vector(vec_group_id(vec_slice(x, int)))
+    int <- int[is_lattice(dist[int[!duplicated(id)]])[id]]
+    out[int] <- dist_paired(density, dist[int], at = round(at[int]), .ptype = double())
+  }
+
+  i <- setdiff(which(is.finite(at)), int)
+  scale <- pmax(abs(at), 1)
+  jump <- function(i, below, above) {
+    upper <- dist_paired(cdf, dist[i], q = at[i] + above * scale[i], .ptype = double())
+    lower <- dist_paired(cdf, dist[i], q = at[i] - below * scale[i], .ptype = double())
+    # The c.d.f. can be undefined below the support
+    ifelse(upper == 0, 0, upper - lower)
+  }
+  p <- jump(i, 1e-10, 0)
+  p[which(p <= 1e-8)] <- 0
+  use <- which(p > 0)
+  p[use[which(p[use] <= 0.9 * jump(i[use], 4e-7, 4e-7))]] <- 0
+  out[i] <- p
+  out
+}
+
+# Which values of `at` are integers? As in R's discrete p-functions (such as
+# `ppois()`), these include values within 1e-7 (relative) of an integer.
+lattice_integer <- function(at) {
+  is.finite(at) & abs(at - round(at)) < 1e-7 * pmax(1, abs(at))
+}
+
 # Split univariate distributions into their point masses, and the parts that remain.
 # This gives a list of:
 # * `x`, the location of each point mass, with probability `p` in distribution `id`.
@@ -79,10 +140,11 @@ drop_empty_parts <- function(parts, n) {
 #' @export
 split_point_masses.dist_default <- function(x, detect = TRUE) {
   if (!detect || !vec_size(x)) return(NULL)
-  found <- find_point_masses(x)
   # Those on the integers don't need to be split
-  i <- unique(found$id)
-  found <- found[found$id %in% i[!is_lattice(wrap_dist(list(x))[i])], ]
+  i <- which(!is_lattice(wrap_dist(list(x))))
+  if (!length(i)) return(NULL)
+  found <- find_point_masses(vec_slice(x, i))
+  found$id <- i[found$id]
   if (nrow(found)) remove_point_masses(x, found)
 }
 
@@ -124,7 +186,7 @@ split_point_masses.dist_sample <- function(x, detect = TRUE) {
   n <- nrow(draws)
   m <- ncol(draws)
   list(
-    id = rep(seq_len(n), m), x = as.double(draws), p = rep(1 / m, n * m),
+    id = rep(seq_len(n), m), x = as.double(draws), p = rep(1 / rowSums(!is.na(draws)), m),
     rest = dist_missing(0L), rest_id = integer(), rest_p = numeric(),
     n = rep(m, n), whole = rep(FALSE, n)
   )
@@ -341,7 +403,8 @@ find_point_masses <- function(x, tol = 1e-4) {
     matrix(out, nrow(at), ncol(at))
   }
   y <- p(at)
-  for (step in 1:40) {
+  # Narrow enough for `point_mass()` to include the jump
+  while (any(at[, 9L] - at[, 1L] > 1e-11 * pmax(abs(at[, 9L]), 1))) {
     rough <- do.call(pmax, as.data.frame(abs(y %*% t(diff(diag(9), differences = 5L)))))
     use <- which(rough > tol & rowSums(y[, -1L, drop = FALSE] - y[, -9L, drop = FALSE] > tol) > 0)
     # At most 8 cells for each distribution
@@ -358,20 +421,18 @@ find_point_masses <- function(x, tol = 1e-4) {
     y <- rbind(y[, 1:9], y[, 9:17])
     id <- rep(id, 2L)
   }
-  # Compare with the probability of much wider cells
-  lower <- at[, 1L]
-  upper <- at[, 9L]
-  wide <- 2^12 * (upper - lower) + 1e-12 * abs(lower)
-  around <- p(cbind(lower - wide, upper + wide))
   mass <- y[, 9L] - y[, 1L]
-  use <- which(mass > tol & mass > 0.9 * (around[, 2L] - around[, 1L]))
+  use <- which(mass > tol)
   if (!length(use)) return(none)
 
   # The quantile function gives the exact location, if it isn't approximate
   id <- id[use]
-  loc <- suppressWarnings(as.double(quantile(vec_slice(x, id), y[use, 1L] + mass[use] / 2)))
-  near <- (loc >= lower[use] - wide[use] & loc <= upper[use] + wide[use]) %in% TRUE
-  loc[!near] <- upper[use][!near]
-  found <- vctrs::new_data_frame(list(id = id, x = loc, p = mass[use]))
+  loc <- at[use, 9L]
+  q <- suppressWarnings(as.double(quantile(vec_slice(x, id), y[use, 1L] + mass[use] / 2)))
+  near <- which(abs(q - loc) <= 1e-10 * pmax(abs(loc), 1))
+  loc[near] <- q[near]
+  p <- point_mass(wrap_dist(list(vec_slice(x, id))), loc)
+  found <- vctrs::new_data_frame(list(id = id, x = loc, p = p))
+  found <- found[which(p > tol), ]
   found[!duplicated(found[c("id", "x")]), ]
 }

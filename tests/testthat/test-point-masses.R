@@ -28,7 +28,7 @@ test_that("the parts of truncated distributions are within the bounds", {
 })
 
 test_that("what remains without point masses is a distribution", {
-  x <- dist_transformed(dist_normal(), function(x) pmax(x, 0), function(x) x)
+  x <- dist_transformed(dist_normal(), function(x) pmax(x, 0))
   parts <- split_point_masses(x)
   expect_equal(c(parts$x, parts$p), c(0, 0.5), tolerance = 1e-6)
   p <- c(0.01, 0.3, 0.9)
@@ -81,4 +81,31 @@ test_that("point masses which can't be found give missing values", {
   expect_equal(d, NA_real_)
   p <- suppressWarnings(cdf(c(x, abs(dist_normal())), 1))
   expect_equal(p, c(NA, 2 * pnorm(1) - 1))
+})
+
+test_that("point_mass() is the jump in the cdf of any family", {
+  env <- list2env(list(
+    dzi = function(x, pi, at) (1 - pi) * dnorm(x),
+    pzi = function(q, pi, at) pi * (q >= at) + (1 - pi) * pnorm(q),
+    qzi = function(p, pi, at) {
+      below <- (1 - pi) * pnorm(at)
+      ifelse(p < below, qnorm(pmin(p / (1 - pi), 1)), pmax(at, qnorm(pmin(pmax((p - pi) / (1 - pi), 0), 1))))
+    },
+    rzi = function(n, pi, at) ifelse(runif(n) < pi, at, rnorm(n))
+  ))
+  x <- dist_wrap("zi", pi = c(0.01, 0.3), at = 0.7, package = env)
+  expect_equal(point_mass(x, 0.7), c(0.01, 0.3))
+  expect_equal(point_mass(x, 0.5), c(0, 0))
+  expect_equal(split_point_masses(x)$p, c(0.01, 0.3))
+  expect_equal(mean(x < 0.7), (1 - c(0.01, 0.3)) * pnorm(0.7))
+
+  # Continuous distributions with infinite densities, or which are very narrow
+  x <- c(dist_beta(2, c(0.05, 0.5)), dist_gamma(0.02, 1), dist_normal(1, c(1e-12, 1e-6)))
+  expect_equal(point_mass(x, c(1, 1, 0, 1, 1)), rep(0, 5))
+
+  # Transformed distributions on the integers within others
+  x <- exp(dist_poisson(2))
+  expect_equal(point_mass(dist_truncated(x, 1, 60), exp(2)), dpois(2, 2) / ppois(4, 2))
+  expect_equal(point_mass(dist_mixture(x, dist_normal(), weights = c(0.4, 0.6)), exp(2)), 0.4 * dpois(2, 2))
+  expect_equal(point_mass(dist_sample(list(c(1, NA, 1, 2))), 1), 2 / 3)
 })

@@ -403,12 +403,6 @@ cdf.dist_mixture <- function(x, q, ..., tail = "lower") {
 }
 
 #' @export
-point_mass.dist_mixture <- function(x, at, ...) {
-  parts <- mixture_parts(x)
-  mixture_sum(dist_paired(point_mass, parts$flat, at = mixture_arg(at, parts$idx), ...), parts)
-}
-
-#' @export
 generate.dist_mixture <- function(x, times, ...) {
   parts <- mixture_parts(x)
   n <- parts$n
@@ -677,7 +671,7 @@ point_mass.dist_q_mixture <- function(x, at, ...) {
   idx <- parts$idx[use]
   x_k <- dist_paired(quantile, flat, p = p_star[idx], ...)
   F_k <- dist_paired(cdf, flat, q = x_k, ...)
-  m_k <- dist_paired(point_mass, flat, at = x_k, ...)
+  m_k <- point_mass(flat, x_k)
   lwr <- vapply(split(F_k - m_k, idx), max, numeric(1L))
   upr <- vapply(split(F_k, idx), min, numeric(1L))
   grp <- as.integer(names(upr))

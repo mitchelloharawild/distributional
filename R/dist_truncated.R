@@ -164,7 +164,7 @@ cdf_truncated_lower <- function(x, lattice, ..., tail = "lower") {
   other <- which(!lattice & is.finite(lower))
   if (!length(other)) return(out)
   dist <- x[["dist"]][other]
-  m <- dist_paired(point_mass, dist, at = lower[other])
+  m <- point_mass(dist, lower[other])
   m[is.na(m)] <- 0
   out[other] <- pmin(pmax(if (tail == "lower") out[other] - m else out[other] + m, 0), 1)
   out
@@ -262,11 +262,11 @@ density.dist_truncated <- function(x, at, ...){
 point_mass.dist_truncated <- function(x, at, ...){
   lattice <- truncated_is_lattice(x)
   at <- vec_recycle(at, vec_size(x))
-  int <- lattice_integer(at, lattice)
+  int <- which(lattice & lattice_integer(at))
   at[int] <- round(at[int])
   in_lim <- at >= x[["lower"]] & at <= x[["upper"]]
   mass <- truncated_probs(x, lattice)$mass
-  ifelse(in_lim, dist_paired(point_mass, x[["dist"]], at = at, ...)/mass, 0)
+  ifelse(in_lim, point_mass(x[["dist"]], at)/mass, 0)
 }
 
 #' @export

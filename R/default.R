@@ -409,7 +409,7 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
 
 # The HDR of a distribution `x` (one raw distribution) on the integers: the
 # smallest set of its points whose masses sum to at least `size`%. Its points
-# (see `lattice_points()`) are sorted by their mass (from `point_mass()`), and
+# (see `lattice_points()`) are sorted by their mass (from `density()`), and
 # the most likely are kept until they reach `size`. Points with the same mass
 # as the last one kept are kept too, so that the region doesn't depend on the
 # order of tied points. The region is given as the ranges of runs of
@@ -418,7 +418,7 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
 hdr_lattice <- function(x, size, max_points = 1e6) {
   pts <- lattice_points(x, max_points = max_points)
   if (is.null(pts) || !length(pts)) return(NULL)
-  mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
+  mass <- density(vctrs::vec_rep(x, length(pts)), pts)
   if (anyNA(mass)) return(NULL)
   keep <- mass > 0
   pts <- pts[keep]

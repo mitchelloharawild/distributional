@@ -556,7 +556,7 @@ transformed_mass <- function(dist, tf, inv, at, ...) {
   dir <- transformed_dir(tf, dist, inv = inv)
   y <- transformed_preimage(tf, inv, at)
   if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass", dir = dir))
-  out <- dist_paired(point_mass, dist, at = y, ...)
+  out <- point_mass(dist, y)
   nonmono <- which(dir == 0L)
   if (length(nonmono)) {
     out[nonmono] <- transformed_nonmonotonic(dist[nonmono], tf, at[nonmono], "mass")
@@ -683,7 +683,7 @@ transformed_inner <- function(.f, dist, a, dir, ..., tail = "lower", decreasing 
 # base distribution at `a = g^-1(q)`, which is added to the lower tail (when
 # the base tail is "upper") and subtracted from the upper tail.
 transformed_cdf_mass <- function(dist, a, p, base_tail) {
-  m <- dist_paired(point_mass, dist, at = a)
+  m <- point_mass(dist, a)
   pmin(pmax(if (base_tail == "upper") p + m else p - m, 0), 1)
 }
 
