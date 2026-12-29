@@ -357,3 +357,42 @@ test_that("new_hdr()", {
   expect_error(h + 1, "not supported")
   expect_error(exp(h), "Cannot compute")
 })
+
+test_that("hdr() of unimodal distributions is the shortest interval", {
+  for (d in list(
+    dist_gamma(2, 1), dist_lognormal(0, 1), dist_gumbel(0, 1), dist_beta(2, 5),
+    dist_weibull(20, 1), dist_inverse_gaussian(2, 3), dist_truncated(dist_gamma(3, 1), 1, 9)
+  )) {
+    for (size in c(5, 50, 99)) {
+      h <- hdr_ends(hdr(d, size))
+      expect_equal(cdf(d, h$upper)[[1]] - cdf(d, h$lower)[[1]], size / 100, tolerance = 1e-8)
+      y <- density(d, c(h$lower, h$upper), log = TRUE)[[1]]
+      if (h$lower > quantile(d, 0)) expect_equal(y[1], y[2], tolerance = 1e-8)
+    }
+  }
+  # Monotonic densities
+  expect_equal(hdr_ends(hdr(dist_exponential(2))), list(lower = 0, upper = qexp(0.95, 2)))
+  expect_equal(hdr_ends(hdr(dist_gamma(0.5, 1))), list(lower = 0, upper = qgamma(0.95, 0.5)))
+  expect_equal(hdr_ends(hdr(dist_beta(5, 1))), list(lower = qbeta(0.05, 5, 1), upper = 1))
+
+  # The same as a general search
+  d <- dist_gamma(2, 1)
+  expect_equal(
+    hdr_ends(hdr(d)), hdr_ends(hdr(dist_mixture(d, d, weights = c(0.5, 0.5)), n = 4096)),
+    tolerance = 1e-4
+  )
+  # A limit too far in the tail to be found directly
+  expect_gt(hdr_ends(hdr(dist_lognormal(0, 3)))$lower, 0)
+
+  # Identity transformations use the base distribution
+  id <- dist_transformed(d, identity, identity)
+  expect_equal(hdr_ends(hdr(id)), hdr_ends(hdr(d)))
+  expect_equal(hdr(id)$dist, id)
+})
+
+test_that("derivative() is the same as numDeriv", {
+  x <- c(-30, -2, 0, 1e-6, 0.5, 3, 200)
+  for (f in list(identity, exp, function(x) x^3, function(x) 1 / (x + 0.1))) {
+    expect_identical(derivative(f, x), vapply(x, numDeriv::jacobian, numeric(1L), func = f))
+  }
+})

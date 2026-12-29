@@ -2,6 +2,10 @@
 
 ## Improvements
 
+* `hdr()` of unimodal distributions is faster and more accurate, as the shortest
+  interval is found directly rather than from a grid of quantiles.
+* `density()` of transformed distributions is faster for many values, as the
+  derivative of the inverse is found for all of them together.
 * `hilo()` of a univariate `hdr()` gives a `hilo` vector of the intervals in each
   region, with the probability in each interval if there are several.
 * The coverage of `hdr()` is more accurate for skewed and multimodal

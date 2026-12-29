@@ -352,6 +352,17 @@ hdr_threshold_mass <- function(y, mass, size) {
 
 # The threshold of one raw univariate distribution `x`, without random draws
 hdr_threshold <- function(x, size, n) {
+  x <- hdr_unwrap(x)
+  if (is_unimodal(x)) {
+    dx <- wrap_dist(list(x))
+    out <- vapply(size, function(s) {
+      if (s %in% 100) return(-Inf)
+      int <- hdr_unimodal(dx, s / 100)
+      if (is.null(int)) NA_real_ else int$log_threshold
+    }, numeric(1L))
+    if (!anyNA(out)) return(out)
+  }
+
   # Distributions on the integers have a threshold from their point masses
   pts <- if (is_lattice(x)) lattice_points(x)
   if (length(pts)) {
@@ -383,17 +394,6 @@ hdr_threshold <- function(x, size, n) {
   }
   out <- hdr_threshold_grid(dist_y, p, size)
 
-  # Use exact quantiles if symmetric, unless there are less dense points inside
-  if (isTRUE(has_symmetry(x))) {
-    lower <- quantile(dx, (100 - size) / 200)
-    limit <- density(dx, c(unlist(lower), quantile(dx, 0.5)), log = TRUE)[[1L]][seq_along(size)]
-    exact <- vapply(seq_along(size), function(i) {
-      inner <- abs(p - 0.5) <= size[i] / 200
-      is.finite(limit[i]) && all(dist_y[inner] >= limit[i] - 1e-8) &&
-        all(dist_y[!inner] <= limit[i] + 1e-8)
-    }, logical(1L))
-    out[which(exact)] <- limit[which(exact)]
-  }
   ifelse(size == 100, -Inf, out)
 }
 

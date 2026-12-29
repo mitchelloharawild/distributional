@@ -170,7 +170,19 @@ hilo.hdr <- function(x, n = 512, ...){
 
 # The intervals of a univariate `dist` with a log density of at least `threshold`
 hdr_intervals <- function(dist, threshold, level, n) {
-  raw <- dist_elem(dist, 1L)
+  raw <- hdr_unwrap(dist_elem(dist, 1L))
+  dist <- wrap_dist(list(raw))
+  if (is_unimodal(raw)) {
+    if (threshold == -Inf) {
+      lim <- as.double(quantile(dist, c(0, 1))[[1L]])
+      if (!anyNA(lim)) return(new_hilo(lim[1L], lim[2L], level))
+    }
+    # The threshold may not be from `level` if given to `new_hdr()`
+    int <- hdr_unimodal(dist, level / 100)
+    if (!is.null(int) && abs(int$log_threshold - threshold) < 1e-8) {
+      return(new_hilo(int$lower, int$upper, level))
+    }
+  }
   pts <- if (is_lattice(raw)) lattice_points(raw)
   if (length(pts)) {
     mass <- point_mass(rep(dist, length(pts)), pts)
@@ -200,22 +212,28 @@ hdr_intervals <- function(dist, threshold, level, n) {
   if (length(x) == 1L) return(new_hilo(x, x, level))
   y <- density(dist, x, log = TRUE)[[1L]]
   # Gaps in the support are between the quantiles
-  pts <- sort(unique(c(x, x[-1L] - diff(x) / 2)))
+  mid <- x[-1L] - diff(x) / 2
+  pts <- c(x, mid)
+  pts_y <- c(y, density(dist, c(mid, mid[1L]), log = TRUE)[[1L]][seq_along(mid)])
+  o <- which(!duplicated(pts))
+  o <- o[order(pts[o])]
+  pts <- pts[o]
+  pts_y <- pts_y[o]
   lim <- as.double(quantile(dist, c(0, 1))[[1L]])
   int <- NULL
   # The quantiles are equally likely, so several are tied only if the density is flat
   if (is.finite(threshold) && mean(abs(y - threshold) < 1e-6, na.rm = TRUE) > 0.005) {
     int <- hdr_trim_ties(
       dist, level / 100,
-      inner = hdr_limits(dist, threshold + 1e-6, pts, lim),
-      outer = hdr_limits(dist, threshold - 1e-6, pts, lim)
+      inner = hdr_limits(dist, threshold + 1e-6, pts, pts_y, lim),
+      outer = hdr_limits(dist, threshold - 1e-6, pts, pts_y, lim)
     )
   }
-  if (is.null(int)) int <- hdr_limits(dist, threshold - 1e-10, pts, lim)
+  if (is.null(int)) int <- hdr_limits(dist, threshold - 1e-10, pts, pts_y, lim)
   # A region smaller than the distance between the quantiles
   if (!length(int$lower)) {
     mode <- x[which.max(y)]
-    int <- hdr_limits(dist, threshold - 1e-10, sort(c(pts, mode)), lim, inside = mode)
+    int <- hdr_limits(dist, threshold - 1e-10, pts, pts_y, lim, inside = mode)
   }
 
   if (length(int$lower) > 1L) {
@@ -225,15 +243,22 @@ hdr_intervals <- function(dist, threshold, level, n) {
 }
 
 # The limits of each interval of `dist` with a log density of at least `threshold`,
-# searching from the points `x`. Points equal to `inside` are always included.
-hdr_limits <- function(dist, threshold, x, lim, inside = NULL) {
-  f <- function(at) {
-    y <- density(dist, c(at, at[1L]), log = TRUE)[[1L]][seq_along(at)]
-    !is.na(y) & y > -Inf & y >= threshold
-  }
+# searching from the points `x` with log densities `y`. Points equal to `inside` are
+# always included.
+hdr_limits <- function(dist, threshold, x, y, lim, inside = NULL) {
+  above <- function(y) !is.na(y) & y > -Inf & y >= threshold
+  f <- function(at) above(density(dist, c(at, at[1L]), log = TRUE)[[1L]][seq_along(at)])
+  is_in <- above(y) | x %in% inside
   whole <- threshold == -Inf && !anyNA(lim)
-  if (!whole) x <- hdr_extend(x, lim, f)
-  runs <- hdr_runs(f(x) | x %in% inside, x)
+  if (!whole) {
+    new <- setdiff(hdr_extend(x, lim, f), x)
+    if (length(new)) {
+      o <- order(c(x, new))
+      is_in <- c(is_in, f(new))[o]
+      x <- c(x, new)[o]
+    }
+  }
+  runs <- hdr_runs(is_in, x)
 
   # Limits are between the first point outside and last point inside
   lower <- x[runs$start]
@@ -333,15 +358,95 @@ hdr_extend <- function(x, lim, f) {
   x
 }
 
-# Bisect between points `inside` and `outside` of the region
+# Search between points `inside` and `outside` of the region, by dividing each range
+# into 16 with the points evaluated together
 hdr_bisect <- function(inside, outside, f) {
-  if (!length(inside)) return(inside)
-  for (i in seq_len(50L)) {
-    mid <- inside + (outside - inside) / 2
-    if (all(mid == inside | mid == outside)) break
-    is_in <- f(mid)
-    inside[is_in] <- mid[is_in]
-    outside[!is_in] <- mid[!is_in]
+  n <- length(inside)
+  if (!n) return(inside)
+  for (i in seq_len(13L)) {
+    mid <- rep(inside, each = 15L) + rep(outside - inside, each = 15L) * (1:15 / 16)
+    if (all(mid == rep(inside, each = 15L) | mid == rep(outside, each = 15L))) break
+    # The first point outside of the region in each range
+    is_out <- rbind(matrix(!f(mid), nrow = 15L), TRUE)
+    k <- max.col(t(is_out), ties.method = "first")
+    points <- rbind(inside, matrix(mid, nrow = 15L), outside)
+    inside <- points[cbind(k, seq_len(n))]
+    outside <- points[cbind(k + 1L, seq_len(n))]
   }
   inside
+}
+
+# The base distribution of identity transformations (used widely in ggdist)
+hdr_unwrap <- function(x) {
+  while (inherits(x, "dist_transformed") && is_identity(x[["transform"]][[1L]])) {
+    x <- dist_elem(x[["dist"]], 1L)
+  }
+  x
+}
+
+# Whether a raw distribution is from a continuous family known to have one mode
+is_unimodal <- function(x) {
+  isTRUE(switch(class(x)[1L],
+    dist_normal = , dist_student_t = , dist_cauchy = , dist_logistic = ,
+    dist_laplace = , dist_uniform = , dist_exponential = , dist_gamma = ,
+    dist_inverse_gamma = , dist_inverse_exponential = , dist_inverse_gaussian = ,
+    dist_lognormal = , dist_weibull = , dist_pareto = , dist_burr = ,
+    dist_gumbel = , dist_gev = TRUE,
+    dist_beta = pmax(x[["shape1"]], x[["shape2"]]) >= 1,
+    dist_chisq = x[["ncp"]] == 0,
+    dist_f = is.null(x[["ncp"]]),
+    dist_gpd = x[["shape"]] > -1,
+    dist_truncated = is_unimodal(dist_elem(x[["dist"]], 1L)),
+    FALSE
+  ))
+}
+
+# The shortest interval with probability `p` of a unimodal `dist`, which has equal
+# densities at both limits or starts at the limit of a monotonic density. `NULL` if
+# it can't be found, such as when a limit is too far in the tail.
+hdr_unimodal <- function(dist, p) {
+  if (is.na(p) || p <= 0 || p >= 1) return(NULL)
+  # The limits and their log densities, for lower tail probabilities `a`
+  at <- function(a) {
+    x <- as.double(quantile(dist, c(a, a + p))[[1L]])
+    y <- density(dist, x, log = TRUE)[[1L]]
+    i <- seq_along(a)
+    list(lower = x[i], upper = x[-i], y_lower = y[i], y_upper = y[-i], diff = y[i] - y[-i])
+  }
+  result <- function(x, i) {
+    y <- c(x$y_lower[i], x$y_upper[i])
+    out <- list(lower = x$lower[i], upper = x$upper[i], log_threshold = min(y))
+    if (all(is.finite(unlist(out)))) out
+  }
+
+  # The central interval of symmetric distributions, and the ends
+  end <- (1 - p) * 1e-12
+  a <- c((1 - p) / 2, end, 1 - p - end, 0, 1 - p)
+  x <- at(a)
+  if (anyNA(x$diff[1:3])) return(NULL)
+  if (abs(x$diff[1L]) < 1e-10) return(result(x, 1L))
+  # Decreasing and increasing densities
+  if (x$diff[2L] >= 0) {
+    if (!isTRUE(x$diff[4L] >= 0)) return(NULL)
+    return(list(lower = x$lower[4L], upper = x$upper[4L], log_threshold = x$y_upper[4L]))
+  }
+  if (x$diff[3L] <= 0) {
+    if (!isTRUE(x$diff[5L] <= 0)) return(NULL)
+    return(list(lower = x$lower[5L], upper = x$upper[5L], log_threshold = x$y_lower[5L]))
+  }
+
+  # Divide the range containing the change in sign, then interpolate
+  lim <- if (x$diff[1L] < 0) a[c(1L, 3L)] else a[c(2L, 1L)]
+  for (i in seq_len(12L)) {
+    a <- seq(lim[1L], lim[2L], length.out = 33L)
+    x <- at(a)
+    if (anyNA(x$diff)) return(NULL)
+    k <- which(x$diff >= 0)[1L]
+    if (is.na(k) || k == 1L) return(NULL)
+    lim <- a[c(k - 1L, k)]
+    if (diff(lim) <= 1e-6 * min(lim[1L], 1 - p - lim[2L])) break
+  }
+  g <- x$diff[c(k - 1L, k)]
+  a <- if (all(is.finite(g))) lim[1L] - g[1L] * diff(lim) / diff(g) else lim[2L]
+  result(at(a), 1L)
 }

@@ -301,6 +301,22 @@ direction_probs_far <- local({
   sort(unique(c(tail, direction_probs, 1 - tail)))
 })
 
+# Whether `f` is a function that returns its only argument
+is_identity <- function(f) {
+  !is.primitive(f) && length(formals(f)) == 1L && identical(body(f), as.name(names(formals(f))))
+}
+
+# The derivative of the vectorised function `f` at each of `x`, with the same
+# Richardson extrapolation as `numDeriv::grad()`
+derivative <- function(f, x) {
+  h <- abs(1e-4 * x) + 1e-4 * (abs(x) < sqrt(.Machine$double.eps / 7e-7))
+  d <- lapply(2^(0:3), function(v) (f(x + h / v) - f(x - h / v)) / (2 * h / v))
+  for (m in 1:3) {
+    d <- .mapply(function(a, b) (b * 4^m - a) / (4^m - 1), list(d[-length(d)], d[-1L]), NULL)
+  }
+  d[[1L]]
+}
+
 # Direction of the transformation `f` for each of the distributions in `dist`:
 # 1L = increasing, -1L = decreasing, 0L = non-monotonic or undefined at some of the
 # quantiles at `p`. This is checked once for each distinct distribution.
@@ -311,9 +327,7 @@ direction_probs_far <- local({
 transformed_dir <- function(f, dist, p = direction_probs, inv = NULL) {
   n <- vec_size(dist)
   # Shortcut for identity function (used widely in ggdist)
-  if(!is.primitive(f) && identical(body(f), as.name(names(formals(f))))) {
-    return(rep(1L, n))
-  }
+  if (is_identity(f)) return(rep(1L, n))
   id <- vec_group_id(dist)
   q <- quantile(dist[!duplicated(id)], p)
   if (!is.list(q)) q <- list(q)
@@ -611,8 +625,7 @@ density.dist_transformed <- function(x, at, ...){
       at_c <- sub(at, cont)
       inv_f <- function(v) suppressWarnings(inv(v))
       d[cont] <- tryCatch({
-        jacobian <- vapply(at_c, numDeriv::jacobian, numeric(1L), func = inv_f)
-        dist_paired(density, sub(dist, cont), at = inv_f(at_c), ...) * abs(jacobian)
+        dist_paired(density, sub(dist, cont), at = inv_f(at_c), ...) * abs(derivative(inv_f, at_c))
       }, error = function(e) NA_real_)
     }
     if (!is.null(inv)) {
