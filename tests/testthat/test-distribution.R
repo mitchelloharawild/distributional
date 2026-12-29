@@ -491,3 +491,31 @@ test_that("is_dist_multivariate()", {
   expect_identical(is_dist_degenerate(x[c(1, 6)]), c(FALSE, TRUE))
   expect_identical(is_dist_multivariate(x[0]), logical())
 })
+
+test_that("Distributions can't be used as an index", {
+  x <- dist_normal(1:3)
+  event <- x < 2
+
+  expect_error(x[event], "Can't index with a distribution")
+  expect_error(x[[event[1]]], "Can't index with a distribution")
+  expect_error(x[event] <- dist_normal(9), "Can't index with a distribution")
+  expect_error(x[[event[1]]] <- dist_normal(9), "Can't index with a distribution")
+  expect_error(pmax(x, 2), "Can't index with a distribution")
+  expect_error(pmin(2, x), "Can't index with a distribution")
+  expect_error(pmax(x, rev(x)), "Can't index with a distribution")
+
+  # Other indices still work
+  expect_equal(x[], x)
+  expect_equal(x[-1], dist_normal(2:3))
+  expect_equal(x[[2]], dist_normal(2))
+  x[[2]] <- dist_normal(9)
+  expect_equal(x, dist_normal(c(1, 9, 3)))
+})
+
+test_that("pmax() and pmin() as transformations", {
+  x <- dist_transformed(dist_normal(1, 1), function(x) pmax(x, 0))
+  expect_equal(cdf(x, c(-1, 0, 1))[[1]], c(0, pnorm(c(0, 1), 1)))
+  expect_equal(mean(x), pnorm(1) + dnorm(1))
+  y <- dist_transformed(dist_poisson(3), function(x) pmin(x, 2))
+  expect_equal(cdf(y, 0:2)[[1]], c(ppois(0:1, 3), 1))
+})

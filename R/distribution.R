@@ -274,7 +274,8 @@ abort_variates_mismatch <- function(vars) {
 # vecvec's `[` gives a new vector without the attributes of `x` when every
 # position is missing, so restore the variate names.
 #' @export
-`[.distribution` <- function(x, ...) {
+`[.distribution` <- function(x, i, ...) {
+  if (!missing(i) && is_distribution(i)) abort_index()
   out <- NextMethod()
   vars <- attr(x, "variates", exact = TRUE)
   if (!is.null(vars)) attr(out, "variates") <- vars
@@ -287,6 +288,7 @@ abort_variates_mismatch <- function(vars) {
 # does. The variate names of `x` are kept.
 #' @export
 `[<-.distribution` <- function(x, i, ..., value) {
+  if (!missing(i) && is_distribution(i)) abort_index()
   if (!is_distribution(value)) value <- vctrs::vec_cast(value, new_dist(), x_arg = "value")
   vars <- variates(x)
   out <- NextMethod()
@@ -309,6 +311,17 @@ dimnames.distribution <- function(x){
 #' @method [[ distribution
 #' @export
 `[[.distribution` <- function(x, i, ...) x[i, ...]
+
+#' @method [[<- distribution
+#' @export
+`[[<-.distribution` <- function(x, i, ..., value) {
+  if (is_distribution(i)) abort_index()
+  NextMethod()
+}
+
+abort_index <- function() {
+  abort("Can't index with a distribution. The index must be positions, names or logical values.", call = NULL)
+}
 
 # vecvec's base type is numeric, so base R's `is.numeric()` would report a
 # `distribution` as numeric, and testthat's (2e) `expect_equal()` would compare

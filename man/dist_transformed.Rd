@@ -221,6 +221,11 @@ cdf(dist, 4) # pchisq(4, 1, ncp = 1)
 quantile(dist, 0.1) # qchisq(0.1, 1, ncp = 1)
 support(dist)
 
+# Limit the values to at least 0, which has a point mass at 0
+dist <- dist_transformed(dist_normal(1, 1), function(x) pmax(x, 0))
+cdf(dist, 0) # pnorm(0, 1)
+mean(dist)
+
 }
 \seealso{
 \code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[stats:integrate]{stats::integrate()}}
