@@ -94,7 +94,7 @@ format.hilo <- function(x, justify = "right", ...) {
     format(upr, justify = justify, ...),
     sep = ", "
   )
-  paste0("[", limit, "]", field(x, "level"))
+  paste0("[", limit, "]", round(field(x, "level"), 4))
 }
 
 #' @export

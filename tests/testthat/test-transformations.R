@@ -704,18 +704,18 @@ test_that("hdr() of transformed distributions", {
   }
   a <- stats::uniroot(function(a) diff(pgamma(log(ends(a)), 2)) - 0.95, c(1e-6, f(exp(0.5)) - 1e-6), tol = 1e-14)$root
   x <- hdr(exp(dist_gamma(2, 1)), n = 1e4)
-  expect_equal(c(vctrs::field(x, "lower")[[1]], vctrs::field(x, "upper")[[1]]), ends(a), tolerance = 0.01)
+  expect_equal(c(hilo(x)[[1]]$lower, hilo(x)[[1]]$upper), ends(a), tolerance = 0.01)
 
   # A transformed discrete distribution has the HDR of the base, transformed
   x <- hdr(2 * dist_poisson(3))
   y <- hdr(dist_poisson(3))
-  expect_equal(vctrs::field(x, "lower")[[1]], vctrs::field(y, "lower")[[1]] * 2)
-  expect_equal(vctrs::field(x, "upper")[[1]], vctrs::field(y, "upper")[[1]] * 2)
+  expect_equal(hilo(x)[[1]]$lower, hilo(y)[[1]]$lower * 2)
+  expect_equal(hilo(x)[[1]]$upper, hilo(y)[[1]]$upper * 2)
 
   # Vectors of transformed and other distributions
   x <- hdr(c(2 * dist_poisson(3), exp(dist_gamma(2, 1)), dist_normal()))
   expect_length(x, 3)
-  expect_equal(vctrs::field(x, "upper")[[3]], qnorm(0.975))
+  expect_equal(hilo(x)[[3]]$upper, qnorm(0.975))
 })
 
 test_that("support() of transformed discrete distributions", {

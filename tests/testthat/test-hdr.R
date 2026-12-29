@@ -1,8 +1,6 @@
 hdr_ends <- function(x) {
-  list(
-    lower = vctrs::field(x, "lower")[[1]],
-    upper = vctrs::field(x, "upper")[[1]]
-  )
+  int <- hilo(x)[[1]]
+  list(lower = int$lower, upper = int$upper)
 }
 
 # The smallest set of the points `k` (with masses `p`) with probability at
@@ -49,12 +47,9 @@ test_that("hdr() of discrete distributions is the smallest set of points", {
 
   # Vectors of discrete and continuous distributions
   x <- hdr(c(dist_poisson(3), dist_poisson(10), dist_normal()))
-  expect_equal(vctrs::field(x, "upper")[[1]], 6)
-  expect_equal(
-    c(vctrs::field(x, "lower")[[2]], vctrs::field(x, "upper")[[2]]),
-    range(hdr_set(0:100, dpois(0:100, 10), 95))
-  )
-  expect_equal(vctrs::field(x, "upper")[[3]], qnorm(0.975))
+  expect_equal(hdr_ends(x[1])$upper, 6)
+  expect_equal(unlist(hdr_ends(x[2]), use.names = FALSE), range(hdr_set(0:100, dpois(0:100, 10), 95)))
+  expect_equal(hdr_ends(x[3])$upper, qnorm(0.975))
 })
 
 test_that("hdr() of multimodal discrete distributions has gaps", {
@@ -92,17 +87,71 @@ test_that("hdr() of transformed discrete distributions enumerates their points",
   expect_equal(hdr_ends(hdr(abs(dist_binomial(10, 0.5) - 5), 70)), list(lower = 0, upper = 2))
 })
 
-test_that("hdr() of multivariate distributions has a region for each variate (#179)", {
+test_that("hdr() of multivariate distributions is their joint region", {
+  sigma <- matrix(c(4, 1, 1, 1), 2)
+  mvn <- dist_multivariate_normal(c(x = 1, y = 2), sigma)
+  mvt <- dist_multivariate_t(3, c(1, 2), sigma)
+  expect_covers <- function(d, size) {
+    h <- hdr(d, size)
+    expect_s3_class(h, "hdr")
+    expect_length(h, 1L)
+    y <- density(d, generate(d, 5000)[[1]], log = TRUE)[[1]]
+    expect_equal(mean(y >= h$log_threshold - 1e-10), size / 100, tolerance = 0.03)
+  }
+  set.seed(1)
+  for (d in list(mvn, mvt, dist_dirichlet(c(1, 2, 3)))) {
+    expect_covers(d, 80)
+  }
+
+  # The exact thresholds are the log density at the radius of the region
+  root <- t(chol(sigma))
+  at <- function(r) t(c(1, 2) + root %*% c(r, 0))
+  expect_equal(hdr(mvn, 80)$log_threshold, density(mvn, at(sqrt(qchisq(0.8, 2))), log = TRUE))
+  expect_equal(hdr(mvt, 80)$log_threshold, density(mvt, at(sqrt(2 * qf(0.8, 2, 3))), log = TRUE))
+  expect_equal(
+    hdr(dist_multivariate_t(Inf, c(1, 2), sigma), 80)$log_threshold,
+    hdr(mvn, 80)$log_threshold
+  )
+
+  # The threshold doesn't underflow with many variates
+  h <- hdr(dist_multivariate_normal(numeric(1000), diag(1000)))
+  expect_true(is.finite(h$log_threshold))
+  expect_equal(exp(h$log_threshold), 0)
+
+  # Variate names, several distributions, and several sizes
+  d <- dist_multivariate_normal(rbind(c(x = 1, y = 2), c(3, 4)), sigma)
+  h <- hdr(d, c(50, 80))
+  expect_length(h, 2L)
+  expect_equal(h[[2]]$level, c(50, 80))
+  expect_equal(variates(h[[2]]$dist), c("x", "y"))
+  expect_equal(h[[2]]$dist, d[c(2, 2)])
+  expect_equal(h[[1]]$log_threshold, h[[2]]$log_threshold)
+
+  # The regions of several sizes share their draws, so are always nested
+  d <- dist_dirichlet(c(1, 2, 3))
+  h <- hdr(d, c(80, 80, 81), times = 100)[[1]]$log_threshold
+  expect_equal(h[1], h[2])
+  expect_lte(h[3], h[1])
+
+  # Points of equal mass are included
+  d <- dist_multinomial(1, c(0.5, 0.5))
+  expect_equal(hdr(d, 50)$log_threshold, log(0.5))
+  expect_equal(hdr(dist_degenerate(list(c(1, 2))))$log_threshold, 0)
+
+  # No density
+  expect_warning(
+    h <- hdr(dist_multivariate_normal(c(0, 0), matrix(1, 2, 2))),
+    "not positive definite"
+  )
+  expect_true(is.na(h))
+  expect_error(hdr(dist_sample(list(matrix(1:6, 3)))), "not yet implemented")
+})
+
+test_that("dist_marginals_of() gives the distribution of each variate", {
   sigma <- matrix(c(4, 1, 1, 1), 2)
   expect_margins <- function(d, ...) {
-    margins <- list(...)
-    h <- hdr(d, 80)
-    expect_s3_class(h, "data.frame")
-    expect_equal(dim(h), c(1L, length(margins)))
-    for (j in seq_along(margins)) {
-      expect_equal(h[[j]], hdr(margins[[j]], 80))
-      expect_equal(hdr(d, 80, kind = "marginal")[[j]], h[[j]])
-    }
+    m <- dist_marginals_of(dist_elem(d, 1L), seq_len(...length()))
+    expect_equal(hilo(m, 80), hilo(c(...), 80))
   }
   expect_margins(dist_multivariate_normal(c(1, 2), sigma), dist_normal(1, 2), dist_normal(2, 1))
   expect_margins(
@@ -118,33 +167,20 @@ test_that("hdr() of multivariate distributions has a region for each variate (#1
   expect_margins(
     dist_sample(list(draws)), dist_sample(list(draws[, 1])), dist_sample(list(draws[, 2]))
   )
-
-  # Variate names, several distributions, and several sizes
-  d <- dist_multivariate_normal(rbind(c(x = 1, y = 2), c(3, 4)), sigma)
-  h <- hdr(d)
-  expect_named(h, c("x", "y"))
-  expect_equal(h$y, hdr(dist_normal(c(2, 4), 1)))
-  expect_equal(hdr(d, c(50, 80))[[2]]$x, hdr(dist_normal(3, 2), c(50, 80))[[1]])
-
-  # Families without marginal distributions
-  mvn <- dist_multivariate_normal(c(1, 2), sigma)
-  for (d in list(
-    dist_mixture(mvn, mvn, weights = c(0.5, 0.5)),
-    dist_truncated(mvn, lower = 0),
-    dist_transformed(mvn, exp, log)
-  )) {
-    expect_error(hdr(d), "not\\s+yet\\s+supported")
-  }
-  expect_error(hdr(mvn, kind = "equicoordinate"), "only supports")
 })
 
 test_that("hilo() and hdr() of distributions with different numbers of variates", {
   mvn <- dist_multivariate_normal(c(1, 2), diag(2))
   d <- c(dist_normal(), mvn, dist_multivariate_normal(1:3, diag(3)))
-  for (f in list(hilo, hdr)) {
-    expect_equal(f(d), list(f(dist_normal()), f(mvn), f(d[3])))
-    expect_equal(f(d, c(50, 80))[[1]], f(dist_normal(), c(50, 80))[[1]])
-  }
+  expect_equal(hilo(d), list(hilo(dist_normal()), hilo(mvn), hilo(d[3])))
+  expect_equal(hilo(d, c(50, 80))[[1]], hilo(dist_normal(), c(50, 80))[[1]])
+
+  # Regions are always a vector
+  h <- hdr(d)
+  expect_s3_class(h, "hdr")
+  expect_equal(h$log_threshold, c(hdr(d[1])$log_threshold, hdr(d[2])$log_threshold, hdr(d[3])$log_threshold))
+  expect_equal(format(h), c("[-1.959964, 1.959964]95", "{MVN[2]}95", "{MVN[3]}95"))
+  expect_equal(hdr(d, c(50, 80))[[2]]$log_threshold, hdr(mvn, c(50, 80))[[1]]$log_threshold)
 })
 
 test_that("quantile() uses the `kind` of multivariate distributions", {
@@ -174,48 +210,47 @@ test_that("quantile() uses the `kind` of multivariate distributions", {
 
 test_that("hdr() of a multivariate family with one variate is supported", {
   d <- dist_multivariate_normal(mu = list(1), sigma = list(matrix(4)))
-  expect_equal(
-    unlist(vctrs::vec_data(hdr(d))),
-    unlist(vctrs::vec_data(hdr(dist_normal(1, 2)))),
-    tolerance = 0.01
-  )
+  expect_equal(hdr(d)$log_threshold, hdr(dist_normal(1, 2))$log_threshold)
+  expect_equal(hdr_ends(hdr(d)), hdr_ends(hdr(dist_normal(1, 2))))
 })
 
 test_that("hdr() of point masses is the point", {
   # Their skewness is undefined, so `has_symmetry()` is missing
-  expect_equal(hdr(dist_degenerate(2)), new_hdr(list(2), list(2), 95))
-  expect_equal(hdr(dist_degenerate(2), size = 80), new_hdr(list(2), list(2), 80))
-  expect_equal(hdr(dist_degenerate(c(2, 5))), new_hdr(list(2, 5), list(2, 5), 95))
-  expect_equal(hdr(dist_sample(list(c(3, 3, 3)))), new_hdr(list(3), list(3), 95))
+  expect_equal(hdr_ends(hdr(dist_degenerate(2))), list(lower = 2, upper = 2))
+  expect_equal(hdr_ends(hdr(dist_degenerate(2), size = 80)), list(lower = 2, upper = 2))
+  expect_equal(hilo(hdr(dist_degenerate(c(2, 5))))[[2]], new_hilo(5, 5, 95))
+  expect_equal(hdr_ends(hdr(dist_sample(list(c(3, 3, 3))))), list(lower = 3, upper = 3))
 
   # Regions are numeric
   expect_error(hdr(dist_degenerate("a")), "<character>")
   expect_error(hdr(dist_degenerate(as.Date("2020-01-01"))), "<Date>")
+  expect_warning(h <- hdr(floor(dist_normal())), "only point masses")
+  expect_true(is.na(h))
 })
 
 test_that("hdr() of missing distributions is missing", {
-  na <- list(NA_real_)
-  expect_equal(hdr(dist_missing(1)), new_hdr(na, na, 95))
-  expect_equal(hdr(dist_missing(2)), new_hdr(c(na, na), c(na, na), 95))
-  expect_equal(
-    hdr(dist_missing(1), size = c(50, 80)),
-    list(new_hdr(c(na, na), c(na, na), c(50, 80)))
-  )
+  expect_na <- function(h, size = 95) {
+    expect_true(all(is.na(h)))
+    expect_equal(h$level, size)
+    expect_equal(hilo(h)[[1]], new_hilo(NA_real_, NA_real_, size[1]))
+  }
+  expect_na(hdr(dist_missing(1)))
+  expect_na(hdr(dist_missing(2)), c(95, 95))
+  expect_na(hdr(dist_missing(1), size = c(50, 80))[[1]], c(50, 80))
   # Including missing values and parameters
-  expect_equal(hdr(dist_degenerate(NA)), new_hdr(na, na, 95))
-  expect_equal(hdr(dist_gamma(NA, 1)), new_hdr(na, na, 95))
+  expect_na(hdr(dist_degenerate(NA)))
+  expect_na(hdr(dist_gamma(NA, 1)))
+  expect_na(suppressWarnings(hdr(dist_multivariate_normal(list(c(NA, 1)), list(diag(2))))))
 
-  expect_equal(
-    hdr(c(dist_normal(0, 1), dist_degenerate(2), dist_missing(1))),
-    c(hdr(dist_normal(0, 1)), hdr(dist_degenerate(2)), hdr(dist_missing(1)))
-  )
+  h <- hdr(c(dist_normal(0, 1), dist_degenerate(2), dist_missing(1)))
+  expect_equal(is.na(h), c(FALSE, FALSE, TRUE))
+  expect_equal(format(h), format(c(hdr(dist_normal(0, 1)), hdr(dist_degenerate(2)), hdr(dist_missing(1)))))
 })
 
 test_that("hdr() of distributions with undefined skewness", {
   # The density is decreasing, so the region starts from the lower limit of 0
   h <- hdr(dist_f(2, 4), n = 4096)
-  expect_equal(field(h, "lower")[[1]], 0, tolerance = 1e-3)
-  expect_equal(field(h, "upper")[[1]], qf(0.95, 2, 4), tolerance = 1e-2)
+  expect_equal(hdr_ends(h), list(lower = 0, upper = qf(0.95, 2, 4)), tolerance = 1e-3)
 })
 
 test_that("hdr() with several sizes", {
@@ -230,15 +265,64 @@ test_that("hdr() with several sizes", {
 
 test_that("hdr() of symmetric distributions which are least dense in the centre", {
   bounds <- function(x, size) {
-    h <- hdr(x, size)
-    cbind(vctrs::field(h, "lower")[[1]], vctrs::field(h, "upper")[[1]])
+    h <- hdr_ends(hdr(x, size))
+    cbind(h$lower, h$upper)
   }
 
   # U-shaped, so the densest half is the outer quarter of each side
   q <- stats::qbeta(c(0.25, 0.75), 0.5, 0.5)
   expect_equal(bounds(dist_beta(0.5, 0.5), 50), rbind(c(0, q[1]), c(q[2], 1)), tolerance = 1e-3)
 
-  # Distributions which are densest (or as dense) in the centre are unchanged
+  # Distributions which are densest in the centre have exact limits
   expect_equal(bounds(dist_beta(2, 2), 50), t(stats::qbeta(c(0.25, 0.75), 2, 2)))
-  expect_equal(bounds(dist_uniform(0, 1), 50), cbind(0.25, 0.75))
+  # All points of a uniform distribution are equally dense
+  expect_equal(bounds(dist_uniform(0, 1), 50), cbind(0, 1))
+})
+
+test_that("hilo() of univariate regions has their size", {
+  mix <- dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.3, 0.7))
+  for (d in list(mix, dist_gamma(2, 1), dist_gumbel(0, 1), dist_beta(2, 5), dist_weibull(1.5, 2))) {
+    for (size in c(50, 95, 99.9)) {
+      h <- hdr_ends(hdr(d, size))
+      p <- sum(unlist(cdf(d, h$upper)) - unlist(cdf(d, h$lower)))
+      expect_equal(p, size / 100, tolerance = 5e-4)
+      # The density is the same at each limit
+      y <- unlist(density(d, c(h$lower, h$upper), log = TRUE))
+      expect_equal(diff(range(y)), 0, tolerance = 1e-6)
+    }
+  }
+
+  # Each of several intervals has its own probability
+  h <- hilo(hdr(mix))
+  expect_type(h, "list")
+  expect_s3_class(h[[1]], "hilo")
+  expect_length(h[[1]], 2L)
+  expect_equal(sum(h[[1]]$level), 95, tolerance = 1e-3)
+  expect_equal(h[[1]]$level, 100 * (cdf(mix, h[[1]]$upper)[[1]] - cdf(mix, h[[1]]$lower)[[1]]))
+  expect_equal(hilo(hdr(dist_gamma(2, 1)))[[1]]$level, 95)
+  h <- hilo(hdr(dist_mixture(dist_poisson(2), dist_poisson(15), weights = c(0.5, 0.5)), 80))[[1]]
+  p <- 0.5 * dpois(0:18, 2) + 0.5 * dpois(0:18, 15)
+  expect_equal(h$level, 100 * c(sum(p[1:5]), sum(p[12:19])))
+
+  # Gaps in the support, and regions of the whole support
+  gap <- dist_mixture(dist_uniform(0, 1), dist_uniform(2, 3), weights = c(0.5, 0.5))
+  expect_equal(hdr_ends(hdr(gap)), list(lower = c(0, 2), upper = c(1, 3)))
+  expect_equal(hdr_ends(hdr(dist_normal(), 100)), list(lower = -Inf, upper = Inf))
+  expect_equal(hdr_ends(hdr(dist_poisson(3), 100)), list(lower = 0, upper = Inf))
+
+  expect_equal(hilo(new_hdr()), hilo(hdr(dist_normal()[0])))
+  mvn <- dist_multivariate_normal(c(1, 2), diag(2))
+  expect_error(hilo(hdr(mvn)), "can't be given as intervals")
+})
+
+test_that("new_hdr()", {
+  h <- new_hdr(dist_normal(), dnorm(1, log = TRUE), 68)
+  expect_equal(hdr_ends(h), list(lower = -1, upper = 1))
+  expect_equal(format(h), "[-1, 1]68")
+  expect_equal(h$dist, dist_normal())
+  expect_length(c(h, h), 2L)
+  expect_error(new_hdr(1, 1, 50), "must be a distribution")
+  expect_error(new_hdr(dist_normal(), 0, 101), "between")
+  expect_error(h + 1, "not supported")
+  expect_error(exp(h), "Cannot compute")
 })

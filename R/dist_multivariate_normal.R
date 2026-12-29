@@ -270,3 +270,26 @@ variance.dist_mvnorm <- function(x, ...){
 dim.dist_mvnorm <- function(x){
   ncol(x[["mu"]])
 }
+
+#' @export
+hdr.dist_mvnorm <- function(x, size = 95, ...){
+  k <- ncol(x[["mu"]])
+  threshold <- -(k * log(2 * pi) + mv_log_det(x[["sigma"]]) + stats::qchisq(size / 100, k)) / 2
+  threshold[!is.finite(rowSums(x[["mu"]]))] <- NA_real_
+  new_hdr(wrap_dist(list(x)), threshold, rep_len(size, nrow(x[["mu"]])))
+}
+
+# The log determinant of each `sigma`, which is `NA` if there is no density
+mv_log_det <- function(sigma) {
+  out <- vapply(seq_len(nrow(sigma)), function(i) {
+    s <- param_slice(sigma, i)
+    if (anyNA(s)) return(NA_real_)
+    R <- tryCatch(chol(s), error = function(e) NULL)
+    if (is.null(R)) NaN else 2 * sum(log(diag(R)))
+  }, numeric(1L))
+  if (any(is.nan(out))) {
+    warn("Cannot compute the highest density region if `sigma` is not positive definite, returning `NA`.")
+  }
+  out[is.nan(out)] <- NA_real_
+  out
+}

@@ -238,15 +238,15 @@ test_that("methods using quantiles of non-monotonic transformations", {
   expect_equal(m, c(qchisq(0.5, 1), exp(qgamma(0.5, 2, 1)), NA, 1))
   expect_equal(hilo(dist_normal()^2), new_hilo(qchisq(0.025, 1), qchisq(0.975, 1), 95))
   # The most dense region of a distribution with a mode at 0
-  h <- hdr(dist_normal()^2)
-  expect_equal(field(h, "upper")[[1]], qchisq(0.95, 1), tolerance = 0.02)
-  expect_lt(field(h, "lower")[[1]], 1e-5)
+  h <- hilo(hdr(dist_normal()^2))[[1]]
+  expect_equal(h$upper, qchisq(0.95, 1), tolerance = 0.02)
+  expect_lt(h$lower, 1e-5)
   # Two modes
   h <- hdr(sin(dist_normal(0, 3)), 50)
-  expect_length(field(h, "upper")[[1]], 2L)
+  expect_length(hilo(h)[[1]], 2L)
   # Only point masses
   expect_warning(h <- hdr(floor(dist_normal())), "point masses")
-  expect_equal(field(h, "upper")[[1]], NA_real_)
+  expect_true(is.na(h))
 
   x <- c(transformed(dist_normal(), function(x) sin(5000 * x)), log(dist_normal()))
   expect_length(testthat::capture_warnings(hilo(x)), 1L)

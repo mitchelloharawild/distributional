@@ -917,38 +917,67 @@ hilo.distribution <- function(x, size = 95, ...){
 #' Highest density regions of probability distributions
 #'
 #' @description
-#' `r lifecycle::badge('maturing')`
+#' `r lifecycle::badge('experimental')`
 #'
-#' This function is highly experimental and will change in the future. In
-#' particular, improved functionality for object classes and visualisation tools
-#' will be added in a future release.
-#'
-#' Computes minimally sized probability intervals highest density regions.
+#' The highest density region is the smallest region with probability coverage of
+#' `size`. It contains all points where the density is at least some threshold,
+#' so it can have several parts if the distribution is multimodal.
 #'
 #' @param x The distribution(s).
-#' @param size The size of the interval (between 0 and 100).
-#' @param n The resolution used to estimate the distribution's density.
+#' @param size The size of the region (between 0 and 100).
+#' @param n The number of quantiles used to find the threshold of univariate
+#'   distributions. More are used for sizes near 100.
+#' @param times The number of random draws used to find the threshold of
+#'   multivariate distributions, if it isn't known exactly.
 #' @param ... Additional arguments used by methods.
+#'
+#' @return A `hdr` vector, where each region is described by:
+#'
+#' * `dist`: the distribution.
+#' * `log_threshold`: the log density at the boundary of the region. It is `NA`
+#'   if the distribution is missing or has no density.
+#' * `level`: the `size` of the region.
+#'
+#' These can be extracted with `$`. A point is in the region if its log density,
+#' `density(dist, at, log = TRUE)`, is at least `log_threshold`. Use
+#' [`hilo()`][hilo.hdr] to get the intervals of univariate regions.
+#'
+#' The region can contain more than `size` if points have equal density. For
+#' example, all points of `dist_uniform()` are equally dense, so its region is
+#' always the whole support.
 #'
 #' @section Multivariate distributions:
 #'
-#' There is a region for each variate, given as the columns of a data frame. This
-#' is the highest density region of the variate's marginal distribution. These are
-#' not the joint highest density region of the variates, which isn't described by
-#' limits for each variate.
+#' There is one region for all of the variates, from their joint density. The
+#' threshold is exact for `dist_multivariate_normal()` and
+#' `dist_multivariate_t()`. It is estimated from `times` random draws for other
+#' distributions, so it changes with the random seed. The standard error of the
+#' region's coverage is `sqrt(size * (100 - size) / times)`, which is 0.2
+#' percentage points for a 95% region with the default `times`.
 #'
-#' @seealso [`hilo.distribution()`]
+#' @seealso [`hilo.hdr()`], [`hilo.distribution()`]
 #'
 #' @examples
 #' hdr(dist_gamma(2, 1), 80)
 #'
+#' # Multimodal distributions can have several intervals
+#' region <- hdr(dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.3, 0.7)))
+#' region
+#' hilo(region)
+#'
+#' # The joint region of a multivariate distribution
 #' dist <- dist_multivariate_normal(c(x = 1, y = 2), matrix(c(4, 2, 2, 3), 2))
-#' hdr(dist, 80)
+#' region <- hdr(dist, c(50, 95))[[1]]
+#' region
+#' region$log_threshold
+#'
+#' # Is a point in each region?
+#' density(dist, cbind(3, 3), log = TRUE) >= region$log_threshold
 #'
 #' @export
-hdr.distribution <- function(x, size = 95, n = 512, ...){
+hdr.distribution <- function(x, size = 95, n = 512, times = 1e4, ...){
   size <- broadcast_arg(size, .ptype = double(), arg = "size")
-  broadcast_dist(x, hdr, size = size, n = n, ..., .ptype = new_hdr())
+  broadcast_dist(x, hdr, size = size, n = n, times = times, ..., .ptype = new_hdr())
 }
 
 #' @export

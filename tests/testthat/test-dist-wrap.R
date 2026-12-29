@@ -86,7 +86,7 @@ test_that("dist_wrap(discrete = TRUE) has a support on the integers", {
   expect_equal(support(d), new_support_region(list(integer()), list(c(1, 6)), list(c(TRUE, TRUE))))
   expect_equal(mean(d), 3.5, tolerance = 1e-2)
   expect_equal(variance(d), 35/12, tolerance = 1e-2)
-  expect_equal(hdr(d), new_hdr(list(1), list(6), 95))
+  expect_equal(hilo(hdr(d))[[1]], new_hilo(1, 6, 95))
 
   # `discrete` is not passed on to the wrapped functions, and is not a parameter
   expect_equal(density(d, 3), 1/6)

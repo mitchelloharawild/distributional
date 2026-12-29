@@ -4,42 +4,74 @@
 \alias{hdr.distribution}
 \title{Highest density regions of probability distributions}
 \usage{
-\method{hdr}{distribution}(x, size = 95, n = 512, ...)
+\method{hdr}{distribution}(x, size = 95, n = 512, times = 10000, ...)
 }
 \arguments{
 \item{x}{The distribution(s).}
 
-\item{size}{The size of the interval (between 0 and 100).}
+\item{size}{The size of the region (between 0 and 100).}
 
-\item{n}{The resolution used to estimate the distribution's density.}
+\item{n}{The number of quantiles used to find the threshold of univariate
+distributions. More are used for sizes near 100.}
+
+\item{times}{The number of random draws used to find the threshold of
+multivariate distributions, if it isn't known exactly.}
 
 \item{...}{Additional arguments used by methods.}
 }
+\value{
+A \code{hdr} vector, where each region is described by:
+\itemize{
+\item \code{dist}: the distribution.
+\item \code{log_threshold}: the log density at the boundary of the region. It is \code{NA}
+if the distribution is missing or has no density.
+\item \code{level}: the \code{size} of the region.
+}
+
+These can be extracted with \code{$}. A point is in the region if its log density,
+\code{density(dist, at, log = TRUE)}, is at least \code{log_threshold}. Use
+\code{\link[=hilo.hdr]{hilo()}} to get the intervals of univariate regions.
+
+The region can contain more than \code{size} if points have equal density. For
+example, all points of \code{dist_uniform()} are equally dense, so its region is
+always the whole support.
+}
 \description{
-\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#maturing}{\figure{lifecycle-maturing.svg}{options: alt='[Maturing]'}}}{\strong{[Maturing]}}
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
-This function is highly experimental and will change in the future. In
-particular, improved functionality for object classes and visualisation tools
-will be added in a future release.
-
-Computes minimally sized probability intervals highest density regions.
+The highest density region is the smallest region with probability coverage of
+\code{size}. It contains all points where the density is at least some threshold,
+so it can have several parts if the distribution is multimodal.
 }
 \section{Multivariate distributions}{
 
 
-There is a region for each variate, given as the columns of a data frame. This
-is the highest density region of the variate's marginal distribution. These are
-not the joint highest density region of the variates, which isn't described by
-limits for each variate.
+There is one region for all of the variates, from their joint density. The
+threshold is exact for \code{dist_multivariate_normal()} and
+\code{dist_multivariate_t()}. It is estimated from \code{times} random draws for other
+distributions, so it changes with the random seed. The standard error of the
+region's coverage is \code{sqrt(size * (100 - size) / times)}, which is 0.2
+percentage points for a 95\% region with the default \code{times}.
 }
 
 \examples{
 hdr(dist_gamma(2, 1), 80)
 
+# Multimodal distributions can have several intervals
+region <- hdr(dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.3, 0.7)))
+region
+hilo(region)
+
+# The joint region of a multivariate distribution
 dist <- dist_multivariate_normal(c(x = 1, y = 2), matrix(c(4, 2, 2, 3), 2))
-hdr(dist, 80)
+region <- hdr(dist, c(50, 95))[[1]]
+region
+region$log_threshold
+
+# Is a point in each region?
+density(dist, cbind(3, 3), log = TRUE) >= region$log_threshold
 
 }
 \seealso{
-\code{\link[=hilo.distribution]{hilo.distribution()}}
+\code{\link[=hilo.hdr]{hilo.hdr()}}, \code{\link[=hilo.distribution]{hilo.distribution()}}
 }

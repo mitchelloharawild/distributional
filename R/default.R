@@ -317,136 +317,111 @@ hilo.dist_default <- function(x, size = 95, ...){
 }
 
 #' @export
-hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
-  if (!identical(kind, "marginal")) {
-    abort('`hdr()` only supports `kind = "marginal"`, the region of each variate.')
+hdr.dist_default <- function(x, size = 95, n = 512, times = 1e4, ...){
+  size <- vctrs::vec_recycle(size, vctrs::vec_size(x))
+  threshold <- numeric(length(size))
+  # Sizes of the same distribution share their draws, so regions are nested
+  for (loc in vctrs::vec_group_loc(x)$loc) {
+    xi <- vctrs::vec_slice(x, loc[1L])
+    threshold[loc] <- if (dist_is_multivariate(xi)) {
+      hdr_threshold_draws(xi, size[loc], times)
+    } else {
+      hdr_threshold(xi, size[loc], n)
+    }
   }
-  # This implementation is inherently scalar (it works on one distribution's
-  # density grid at a time); loop when this default is used by a vectorised
-  # (ported) family with more than one element sharing the call.
-  if (vctrs::vec_size(x) != 1L) {
-    return(per_dist(x, hdr, size, n = n, ..., .combine = bind_c))
-  }
-  # Multivariate distributions have a column of regions for each variate, as for
-  # `hilo()`. The quantiles and densities below are for one variate.
-  if (dist_is_multivariate(x)) {
-    d <- dim(x)
-    margins <- dist_marginals_of(x, seq_len(d))
-    out <- lapply(seq_len(d), function(j) hdr(margins[j], size, n = n))
-    names(out) <- seq_len(d)
-    return(vctrs::new_data_frame(out))
-  }
-  # Distributions on the integers have their HDR found from their point
-  # masses, rather than by interpolating a density
-  if (is_lattice(x)) {
-    out <- hdr_lattice(x, size)
-    if (!is.null(out)) return(out)
-  }
-  # Use exact quantiles for symmetric distributions. `has_symmetry()` is `NA` if
-  # the skewness is undefined (such as for a point mass, or heavy tails).
-  if (isTRUE(has_symmetry(x))) {
-    lower <- quantile(x, (100 - size)/200)
-    # The central interval isn't the most dense if the centre is less dense than
-    # its limits (such as for a U-shaped `dist_beta(0.5, 0.5)`)
-    dens <- tryCatch(
-      c(density(x, lower), density(x, quantile(x, 0.5))),
-      error = function(e) NA_real_
-    )
-    if (!isTRUE(dens[1L] > dens[2L] * (1 + 1e-8))) {
-      return(
-        new_hdr(
-          lower = list(lower),
-          upper = list(quantile(x, (100 + size)/200)),
-          size = size
-        )
-      )
+  new_hdr(wrap_dist(list(x)), threshold, size)
+}
+
+# The threshold of one raw distribution `x`, estimated from random draws
+hdr_threshold_draws <- function(x, size, times) {
+  dx <- wrap_dist(list(x))
+  y <- log_density(dx, generate(dx, times)[[1L]])[[1L]]
+  if (anyNA(y)) return(rep_len(NA_real_, length(size)))
+  hdr_threshold_mass(y, rep_len(1 / length(y), length(y)), size)
+}
+
+# The largest of the log densities `y` with a coverage of at least `size`%
+hdr_threshold_mass <- function(y, mass, size) {
+  ord <- order(y, decreasing = TRUE)
+  total <- cumsum(mass[ord])
+  k <- vapply(size, function(s) which(total >= s / 100 * (1 - 1e-12))[1L], integer(1L))
+  # The total can be short of 1 by rounding error
+  k[is.na(k)] <- length(y)
+  ifelse(size == 100, -Inf, y[ord][k])
+}
+
+# The threshold of one raw univariate distribution `x`, without random draws
+hdr_threshold <- function(x, size, n) {
+  # Distributions on the integers have a threshold from their point masses
+  pts <- if (is_lattice(x)) lattice_points(x)
+  if (length(pts)) {
+    mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
+    if (!anyNA(mass)) {
+      return(hdr_threshold_mass(log(mass[mass > 0]), mass[mass > 0], size))
     }
   }
 
-  # `x` is a single raw distribution, whose methods only take arguments paired
-  # with it by position (size 1). Go through `distribution`, which maps the
-  # vectors of probabilities and points over it (one list element).
+  # Vectors of probabilities and points are mapped over a `distribution`
   dx <- wrap_dist(list(x))
-  dist_x <- quantile(dx, seq(0.5/n, 1 - 0.5/n, length.out = n))[[1L]]
-  # Remove duplicate values of dist_x from less continuous distributions
-  dist_x <- unique(dist_x)
+  # Use more quantiles for sizes near 100, which need the density of the tails
+  n <- max(n, ceiling(10 / (1 - pmin(max(c(size[size < 100], 0), na.rm = TRUE), 99.99) / 100)))
+  tail <- 0.5 / n * 2^-(8:1)
+  p <- c(tail, seq(0.5 / n, 1 - 0.5 / n, length.out = n), rev(1 - tail))
+  dist_x <- quantile(dx, p)[[1L]]
   if (!is.numeric(dist_x) && !is.logical(dist_x)) {
     cli::cli_abort(
       "Highest density regions of {.cls {class(dist_x)[1L]}} values are not supported.",
       call = NULL
     )
   }
-  # The region of a point mass is its point, and it is missing if the quantiles
-  # are. There are no other points to interpolate the density between.
-  if (length(dist_x) == 1L) {
-    pt <- list(as.double(dist_x))
-    return(new_hdr(lower = pt, upper = pt, size = size))
-  }
-  dist_y <- density(dx, dist_x)[[1L]]
-  # There is no density if there are only point masses (such as for
-  # `floor(dist_normal())`)
+  if (anyNA(dist_x)) return(rep_len(NA_real_, length(size)))
+  dist_y <- density(dx, dist_x, log = TRUE)[[1L]]
+  # Only point masses have no density (such as `floor(dist_normal())`)
   if (all(dist_y == Inf, na.rm = TRUE)) {
     rlang::warn("Cannot compute the highest density region of a distribution with only point masses, returning `NA`.")
-    return(new_hdr(lower = list(NA_real_), upper = list(NA_real_), size = size))
+    return(rep_len(NA_real_, length(size)))
   }
-  alpha <- quantile(dist_y, probs = 1-size/100)
+  out <- hdr_threshold_grid(dist_y, p, size)
 
-  crossing_alpha <- function(alpha, x, y){
-    it <- seq_len(length(y) - 1)
-    dd <- y - alpha
-    dd <- dd[it + 1] * dd[it]
-    index <- it[dd <= 0]
-    # unique() removes possible duplicates if sequential dd has same value.
-    # More robust approach is required.
-    out <- unique(
-      vapply(
-        index,
-        function(.x) stats::approx(y[.x + c(0,1)], x[.x + c(0,1)], xout = alpha)$y,
-        numeric(1L)
-      )
-    )
-    # Add boundary values which may exceed the crossing point.
-    c(x[1][y[1]>alpha], out, x[length(x)][y[length(y)]>alpha])
+  # Use exact quantiles if symmetric, unless there are less dense points inside
+  if (isTRUE(has_symmetry(x))) {
+    lower <- quantile(dx, (100 - size) / 200)
+    limit <- density(dx, c(unlist(lower), quantile(dx, 0.5)), log = TRUE)[[1L]][seq_along(size)]
+    exact <- vapply(seq_along(size), function(i) {
+      inner <- abs(p - 0.5) <= size[i] / 200
+      is.finite(limit[i]) && all(dist_y[inner] >= limit[i] - 1e-8) &&
+        all(dist_y[!inner] <= limit[i] + 1e-8)
+    }, logical(1L))
+    out[which(exact)] <- limit[which(exact)]
   }
-
-  # purrr::map(alpha, crossing_alpha, dist_x, dist_y)
-  hdr <- crossing_alpha(alpha, dist_x, dist_y)
-  lower_hdr <- seq_along(hdr)%%2==1
-  new_hdr(lower = list(hdr[lower_hdr]), upper = list(hdr[!lower_hdr]), size = size)
+  ifelse(size == 100, -Inf, out)
 }
 
-# The HDR of a distribution `x` (one raw distribution) on the integers: the
-# smallest set of its points whose masses sum to at least `size`%. Its points
-# (see `lattice_points()`) are sorted by their mass (from `density()`), and
-# the most likely are kept until they reach `size`. Points with the same mass
-# as the last one kept are kept too, so that the region doesn't depend on the
-# order of tied points. The region is given as the ranges of runs of
-# consecutive points (of positive mass) in the set, so a set with gaps gives
-# several intervals. `NULL` is returned when the points can't be enumerated.
-hdr_lattice <- function(x, size, max_points = 1e6) {
-  pts <- lattice_points(x, max_points = max_points)
-  if (is.null(pts) || !length(pts)) return(NULL)
-  mass <- density(vctrs::vec_rep(x, length(pts)), pts)
-  if (anyNA(mass)) return(NULL)
-  keep <- mass > 0
-  pts <- pts[keep]
-  mass <- mass[keep]
-
-  ord <- order(mass, decreasing = TRUE)
-  k <- which(cumsum(mass[ord]) >= size / 100 * (1 - 1e-12))[1L]
-  # An enumeration of a tail-truncated support can miss the total by rounding
-  # error, so keep all of its points
-  if (is.na(k)) k <- length(ord)
-  in_hdr <- mass >= mass[ord[k]] * (1 - 1e-10)
-
-  runs <- rle(in_hdr)
-  ends <- cumsum(runs$lengths)
-  starts <- ends - runs$lengths + 1L
-  new_hdr(
-    lower = list(as.double(pts[starts[runs$values]])),
-    upper = list(as.double(pts[ends[runs$values]])),
-    size = size
-  )
+# The threshold from interpolating log densities `y` at the quantiles of `p`
+hdr_threshold_grid <- function(y, p, size) {
+  y[is.na(y)] <- -Inf
+  n <- length(y)
+  hi <- pmax(y[-1L], y[-n])
+  range <- hi - pmin(y[-1L], y[-n])
+  coverage <- function(t) {
+    above <- pmin((hi - t) / range, 1)
+    above[hi < t] <- 0
+    # Constant or infinite densities
+    flat <- is.na(above) | range == 0
+    above[flat] <- (hi >= t)[flat]
+    sum(above * diff(p)) + (y[1L] >= t) * p[1L] + (y[n] >= t) * (1 - p[n])
+  }
+  finite <- y[is.finite(y)]
+  vapply(size, function(s) {
+    if (is.na(s)) return(NA_real_)
+    lim <- range(finite)
+    if (coverage(lim[2L]) >= s / 100) return(lim[2L])
+    for (i in seq_len(60L)) {
+      mid <- mean(lim)
+      lim[if (coverage(mid) >= s / 100) 1L else 2L] <- mid
+    }
+    lim[1L]
+  }, numeric(1L))
 }
 
 # The sorted points of a distribution `x` (one raw distribution) on the

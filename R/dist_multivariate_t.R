@@ -277,3 +277,18 @@ variance.dist_mvt <- function(x, ...) {
 dim.dist_mvt <- function(x) {
   ncol(x[["mu"]])
 }
+
+#' @export
+hdr.dist_mvt <- function(x, size = 95, ...) {
+  df <- x[["df"]]
+  k <- ncol(x[["mu"]])
+  # The squared radius of the region, which is chi-squared for infinite `df`
+  radius <- k * stats::qf(size / 100, k, df)
+  threshold <- ifelse(
+    is.infinite(df),
+    -(k * log(2 * pi) + radius) / 2,
+    lgamma((df + k) / 2) - lgamma(df / 2) - k / 2 * log(df * pi) - (df + k) / 2 * log1p(radius / df)
+  ) - mv_log_det(x[["sigma"]]) / 2
+  threshold[!is.finite(rowSums(x[["mu"]]))] <- NA_real_
+  new_hdr(wrap_dist(list(x)), threshold, rep_len(size, length(df)))
+}

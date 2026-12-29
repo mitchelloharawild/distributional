@@ -291,7 +291,7 @@ test_that("Moments of truncated discrete distributions with long tails (#175)", 
   x <- dist_truncated(dist_logarithmic(0.95), lower = 100)
   p <- actuar::dlogarithmic(100:5000, 0.95)
   upper <- 99 + which(cumsum(p) >= 0.95 * sum(p))[1]
-  expect_equal(unlist(vctrs::field(hdr(x), "upper")), upper)
+  expect_equal(hilo(hdr(x))[[1]]$upper, upper)
 })
 
 test_that("Distributions truncated to a far tail keep their precision", {

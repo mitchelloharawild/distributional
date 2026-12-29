@@ -2,6 +2,10 @@
 
 ## Improvements
 
+* `hilo()` of a univariate `hdr()` gives a `hilo` vector of the intervals in each
+  region, with the probability in each interval if there are several.
+* The coverage of `hdr()` is more accurate for skewed and multimodal
+  distributions, and for sizes near 100.
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
   `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
   `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
@@ -154,6 +158,15 @@
 
 ## Breaking changes
 
+* `hdr()` now describes a region by its distribution and the log density at the
+  region's boundary, rather than by lower and upper limits. This supports the
+  joint region of multivariate distributions, which `hdr()` now returns. Use
+  `hilo(hdr(x))` for the intervals of univariate regions, instead of the `lower`
+  and `upper` fields. `new_hdr()` now accepts `dist` and `log_threshold` in place
+  of `lower` and `upper`.
+* `hdr()` now includes all points which are as dense as the region's boundary, so
+  the region of `dist_uniform()` is its whole support rather than a central
+  interval.
 * A vector parameter of a multivariate distribution is now one distribution,
   so `dist_dirichlet(c(1, 2, 3))` is one 3-variate distribution rather than
   three 1-variate ones. A matrix is one distribution per row, so
@@ -307,16 +320,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   is now [0, 6], where it was [0, 9.5] (and [0, 11.4] with `n = 1e4`).
   Multimodal distributions give several intervals, and transformations of
   counts (including non-monotonic ones) enumerate the points of their base.
-* `hdr()` of a multivariate distribution now gives the highest density region
-  of each variate, as `hilo()` does for intervals (#179). It silently gave a
-  univariate region found from the quantiles of all of its variates at once
-  (such as `[-0.95, 2.95]` for a bivariate standard normal) or an empty region
-  (such as for `dist_multinomial()`).
 * `quantile()` and `hilo()` of `dist_multinomial()` and multivariate
   `dist_sample()` now support `kind = "equicoordinate"`, and it is an error for
   `dist_dirichlet()`. The `kind` was ignored, giving marginal quantiles.
-* `hilo()` and `hdr()` of distributions with different numbers of variates now
-  give a list, as for other statistics, rather than an error or intervals
+* `hilo()` of distributions with different numbers of variates now
+  gives a list, as for other statistics, rather than an error or intervals
   padded with missing values.
 * `cdf()` of `dist_multinomial()` no longer exceeds 1 by rounding error.
 * `cdf()` of multivariate `dist_sample()` is now the proportion of draws with

@@ -2,30 +2,34 @@
 % Please edit documentation in R/hdr.R
 \name{new_hdr}
 \alias{new_hdr}
-\title{Construct hdr intervals}
+\title{Construct highest density regions}
 \usage{
-new_hdr(
-  lower = list_of(.ptype = double()),
-  upper = list_of(.ptype = double()),
-  size = double()
-)
+new_hdr(dist = new_dist(), log_threshold = double(), size = double())
 }
 \arguments{
-\item{lower, upper}{A list of numeric vectors specifying the region's lower
-and upper bounds.}
+\item{dist}{The distribution(s).}
 
-\item{size}{A numeric vector specifying the coverage size of the region.}
+\item{log_threshold}{The log density at the boundary of each region.}
+
+\item{size}{The coverage of the region between [0, 100].}
 }
 \value{
 A "hdr" vector
 }
 \description{
-Construct hdr intervals
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
+Class constructor function to help with manually creating highest density
+regions. A region is all points where the log density of the distribution is
+at least \code{log_threshold}, which can describe regions of any shape with any
+number of variates.
 }
 \examples{
+new_hdr(dist_normal(), log_threshold = dnorm(1.96, log = TRUE), size = 95)
 
-new_hdr(lower = list(1, c(3,6)), upper = list(10, c(5, 8)), size = c(80, 95))
-
+}
+\seealso{
+\code{\link[=hdr.distribution]{hdr.distribution()}} computes the threshold from the coverage.
 }
 \author{
 Mitchell O'Hara-Wild

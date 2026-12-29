@@ -7,11 +7,11 @@
 hdr(x, ...)
 }
 \arguments{
-\item{x}{Object to create hilo from.}
+\item{x}{Object to create hdr from.}
 
 \item{...}{Additional arguments used by methods.}
 }
 \description{
-Used to extract a specified prediction interval at a particular confidence
-level from a distribution.
+Used to find the region with the highest density which has a particular
+probability of containing a value from a distribution.
 }
