@@ -40,7 +40,8 @@
 #'   \eqn{\phi} is the standard Normal p.d.f., and \eqn{\Phi} is the 
 #'   standard Normal c.d.f.
 #'
-#'   **Variance**: Approximated numerically for all distributions.
+#'   **Variance**: Uses the closed form for a truncated Normal distribution, and
+#'   is approximated numerically for other distributions.
 #'
 #'   **Probability density function (p.d.f)**:
 #'
@@ -291,6 +292,30 @@ mean.dist_truncated <- function(x, ...) {
   }
   if (any(is_other)) {
     out[is_other] <- mean.dist_default(vec_slice(x, is_other), ...)
+  }
+  out
+}
+
+#' @export
+covariance.dist_truncated <- function(x, ...) {
+  is_normal <- family(x[["dist"]]) %in% "normal"
+  out <- numeric(vec_size(x))
+  if (any(is_normal)) {
+    par <- parameters(vec_slice(x[["dist"]], is_normal))
+    a <- (x[["lower"]][is_normal] - par$mu) / par$sigma
+    b <- (x[["upper"]][is_normal] - par$mu) / par$sigma
+    # Use the lower tail, where the probabilities are accurate
+    lwr <- ifelse(a > 0, -b, a)
+    upr <- ifelse(a > 0, -a, b)
+    # z * dnorm(z) is 0 at infinite limits
+    zd <- function(z) ifelse(is.finite(z), z * stats::dnorm(z), 0)
+    p <- stats::pnorm(upr) - stats::pnorm(lwr)
+    out[is_normal] <- par$sigma^2 * (
+      1 + (zd(lwr) - zd(upr)) / p - ((stats::dnorm(lwr) - stats::dnorm(upr)) / p)^2
+    )
+  }
+  if (any(!is_normal)) {
+    out[!is_normal] <- covariance.dist_default(vec_slice(x, !is_normal), ...)
   }
   out
 }

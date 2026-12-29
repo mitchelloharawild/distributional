@@ -48,7 +48,8 @@ where \eqn{\alpha = (a - \mu)/\sigma}, \eqn{\beta = (b - \mu)/\sigma},
 \eqn{\phi} is the standard Normal p.d.f., and \eqn{\Phi} is the
 standard Normal c.d.f.
 
-\strong{Variance}: Approximated numerically for all distributions.
+\strong{Variance}: Uses the closed form for a truncated Normal distribution, and
+is approximated numerically for other distributions.
 
 \strong{Probability density function (p.d.f)}:
 
