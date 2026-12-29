@@ -143,6 +143,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `has_symmetry()` is now `FALSE` for non-central `dist_student_t()`, which gave
+  an incorrect `hdr()`.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
