@@ -143,6 +143,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `sum()` of several distribution vectors now adds all of them, rather than only
+  the first, and `na.rm = TRUE` removes missing distributions.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
