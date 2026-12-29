@@ -96,14 +96,26 @@ combine_transformed <- function(op, e1, e2) {
   dist_transformed(e1[["dist"]], trans)
 }
 
-# Apply `op` to the draws of samples, paired by position
+# Apply `op` to the draws of samples. Each dimension (distributions, draws and
+# variates) is recycled from size 1, and numbers have one draw and variate.
 sample_arith <- function(op, e1, e2) {
-  draws <- lapply(list(e1, e2), function(e) {
-    if (!inherits(e, "dist_sample")) return(vctrs::vec_chop(unname(e)))
-    lapply(seq_len(nrow(e[["x"]])), param_slice, x = e[["x"]])
+  draws <- lapply(list(e1, e2), function(e) if (inherits(e, "dist_sample")) e[["x"]] else as.array(unname(e)))
+  rank <- max(lengths(lapply(draws, dim)))
+  dims <- vapply(draws, function(x) c(dim(x), rep(1L, rank - length(dim(x)))), integer(rank))
+  bad <- which(dims[, 1L] != dims[, 2L] & dims[, 1L] != 1L & dims[, 2L] != 1L)
+  if (length(bad)) {
+    abort(sprintf(
+      "Can't combine samples with %i and %i %s. The sizes must be the same, or 1.",
+      dims[bad[1L], 1L], dims[bad[1L], 2L], c("distributions", "draws", "variates")[bad[1L]]
+    ), call = NULL)
+  }
+  size <- ifelse(dims[, 1L] == 1L, dims[, 2L], dims[, 1L])
+  draws <- lapply(1:2, function(j) {
+    i <- lapply(seq_len(rank), function(k) rep_len(seq_len(dims[k, j]), size[k]))
+    do.call(`[`, c(list(array(draws[[j]], dims[, j])), i, drop = FALSE))
   })
-  draws <- vctrs::vec_recycle_common(!!!draws)
-  wrap_dist(list(sample_from_list(.mapply(match.fun(op), draws, NULL))))
+  x <- match.fun(op)(draws[[1L]], draws[[2L]])
+  wrap_dist(list(vctrs::new_rcrd(list(x = x), class = c("dist_sample", "dist_default"))))
 }
 
 # The value of degenerate distributions as a number

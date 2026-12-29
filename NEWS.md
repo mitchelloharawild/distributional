@@ -2,6 +2,10 @@
 
 ## Improvements
 
+* Arithmetic and maths functions of `dist_sample()` are now much faster for many
+  distributions, as they are computed for all of the draws at once. Only samples
+  with one draw or one variate are recycled, so combining samples with 10 and 5
+  draws is now an error.
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
   `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
   `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
