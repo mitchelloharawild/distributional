@@ -177,3 +177,46 @@ test_that("dist_multivariate_normal() takes empty and missing parameters", {
   expect_error(dist_multivariate_normal(list(c(1, 2), NULL), diag(2)), "NULL")
   expect_equal(parameters(dist)$mu, list(c(1, 2), NULL, c(3, 4)))
 })
+
+test_that("density() evaluates the points of each distribution together", {
+  skip_if_not_installed("mvtnorm")
+  mu <- list(c(0, 0), c(1, 2))
+  sigma <- list(diag(2), matrix(c(4, 2, 2, 3), 2))
+  dists <- list(
+    list(
+      dist = dist_multivariate_normal(mu, sigma),
+      f = function(at, i, log) mvtnorm::dmvnorm(at, mu[[i]], sigma[[i]], log = log)
+    ),
+    list(
+      dist = dist_multivariate_t(c(3, 5), mu, sigma),
+      f = function(at, i, log) mvtnorm::dmvt(at, mu[[i]], sigma[[i]], c(3, 5)[i], log = log)
+    )
+  )
+  at <- cbind(c(0, 1, -2, NA, 50), c(0, 2, 3, 1, -50))
+  for (d in dists) {
+    for (log in c(FALSE, TRUE)) {
+      expected <- lapply(1:2, function(i) d$f(at, i, log))
+      expect_equal(density(d$dist, at, log = log), expected)
+      # Repeated and missing distributions, each with their own point
+      x <- c(d$dist, NA)[c(1, 2, 3, 1, 2)]
+      expect_equal(
+        density(x, list(at), log = log)[[1]],
+        c(expected[[1]][1], expected[[2]][2], NA, expected[[1]][4], expected[[2]][5])
+      )
+      expect_equal(
+        density(x, at[2, , drop = FALSE], log = log),
+        c(expected[[1]][2], expected[[2]][2], NA, expected[[1]][2], expected[[2]][2])
+      )
+    }
+  }
+
+  # The points of a distribution are evaluated in one call
+  calls <- 0L
+  mu <- rbind(c(0, 0), c(1, 1), c(0, 0))
+  out <- mv_density(at[1:3, ], list(mu), function(at, i) {
+    calls <<- calls + 1L
+    at[, 1] + mu[i, 1]
+  })
+  expect_equal(calls, 2L)
+  expect_equal(out, c(0, 2, -2))
+})

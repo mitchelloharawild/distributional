@@ -18,6 +18,9 @@
 * `density(log = TRUE)` of `dist_mixture()` is now computed from the log densities
   of its components, so it is no longer `-Inf` far into the tails where the
   density underflows to 0 (@robjhyndman, #165).
+* Improved the performance of `density()` for `dist_multivariate_normal()` and
+  `dist_multivariate_t()` (and mixtures of them) at many points, by evaluating
+  all points of a distribution at once (@robjhyndman, #165).
 * `dist_wrap()` now detects discrete distributions whose `r` function returns
   whole numbers as doubles (such as `extraDistr::rdunif()`), rather than only
   integers. Their `mean()` and `variance()` were 0. The new `discrete` argument

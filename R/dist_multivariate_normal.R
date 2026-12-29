@@ -119,6 +119,25 @@ mv_arg_rows <- function(arg, n){
   lapply(if (nrow(arg) == 1L) rep_len(1L, n) else seq_len(n), function(i) arg[i, ])
 }
 
+# The density at one point for each of `n` distributions, whose parameters are
+# arrays with `n` rows. `.f(at, i)` gives the density of the `i`-th distribution
+# at the rows of `at`, and is called once for the points of each distinct
+# distribution (which are repeated to evaluate them at many points).
+mv_density <- function(at, params, .f){
+  n <- nrow(params[[1L]])
+  at <- as.matrix(at)
+  loc <- list(1L)
+  if (n != 1L) {
+    loc <- vctrs::vec_group_loc(do.call(cbind, lapply(params, matrix, nrow = n)))$loc
+  }
+  out <- numeric(n)
+  for (i in loc) {
+    rows <- if (nrow(at) == 1L) rep_len(1L, length(i)) else i
+    out[i] <- .f(at[rows, , drop = FALSE], i[1L])
+  }
+  out
+}
+
 mv_support <- function(mu){
   n <- nrow(mu)
   k <- ncol(mu)
@@ -134,10 +153,9 @@ density.dist_mvnorm <- function(x, at, ..., na.rm = FALSE){
   require_package("mvtnorm")
   mu <- x[["mu"]]
   sigma <- x[["sigma"]]
-  at <- mv_arg_rows(at, nrow(mu))
-  vapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::dmvnorm(at[[i]], mu[i, ], param_slice(sigma, i))
-  }, numeric(1L))
+  mv_density(at, list(mu, sigma), function(at, i) {
+    mvtnorm::dmvnorm(at, mu[i, ], param_slice(sigma, i))
+  })
 }
 
 #' @export
@@ -145,10 +163,9 @@ log_density.dist_mvnorm <- function(x, at, ..., na.rm = FALSE){
   require_package("mvtnorm")
   mu <- x[["mu"]]
   sigma <- x[["sigma"]]
-  at <- mv_arg_rows(at, nrow(mu))
-  vapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::dmvnorm(at[[i]], mu[i, ], param_slice(sigma, i), log = TRUE)
-  }, numeric(1L))
+  mv_density(at, list(mu, sigma), function(at, i) {
+    mvtnorm::dmvnorm(at, mu[i, ], param_slice(sigma, i), log = TRUE)
+  })
 }
 
 #' @export

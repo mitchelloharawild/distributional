@@ -147,10 +147,9 @@ density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
   mu <- x[["mu"]]
   sigma <- x[["sigma"]]
   df <- x[["df"]]
-  at <- mv_arg_rows(at, nrow(mu))
-  vapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::dmvt(at[[i]], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = FALSE, ...)
-  }, numeric(1L))
+  mv_density(at, list(mu, sigma, df), function(at, i) {
+    mvtnorm::dmvt(at, delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = FALSE, ...)
+  })
 }
 
 #' @export
@@ -159,10 +158,9 @@ log_density.dist_mvt <- function(x, at, ..., na.rm = FALSE) {
   mu <- x[["mu"]]
   sigma <- x[["sigma"]]
   df <- x[["df"]]
-  at <- mv_arg_rows(at, nrow(mu))
-  vapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::dmvt(at[[i]], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = TRUE, ...)
-  }, numeric(1L))
+  mv_density(at, list(mu, sigma, df), function(at, i) {
+    mvtnorm::dmvt(at, delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], log = TRUE, ...)
+  })
 }
 
 # `density()` and `generate()` have location `mu`, which is `type = "shifted"` for
