@@ -143,6 +143,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `mean()` and `variance()` of transformed distributions now integrate over the
+  base distribution, rather than using a Taylor series approximation.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

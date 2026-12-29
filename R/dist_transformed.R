@@ -8,8 +8,9 @@
 #' log-normal (exponential transformation of normal), or other custom 
 #' transformations of base distributions.
 #'
-#' The [`density()`], [`mean()`], and [`variance()`] methods are approximate as
-#' they are based on numerical derivatives.
+#' The [`density()`] method is approximate as it is based on numerical
+#' derivatives, and the [`mean()`] and [`variance()`] methods use numerical
+#' integration.
 #'
 #' @param dist A univariate distribution vector.
 #' @param transform A function used to transform the distribution. This
@@ -59,29 +60,21 @@
 #'   `-dist_poisson(3)`), and is otherwise reported as an interval of the
 #'   real numbers (such as `0.1 * dist_poisson(3)`).
 #'
-#'   **Mean**: Approximated numerically using a second-order Taylor expansion:
+#'   **Mean** and **variance**: Computed from the base distribution, without
+#'   using the inverse:
 #'
 #'   \deqn{
-#'     E(Y) \approx g(\mu_X) + \frac{1}{2}g''(\mu_X)\sigma_X^2
+#'     E(Y) = \int g(x) f_X(x) dx, \qquad
+#'     \mathrm{Var}(Y) = \int (g(x) - E(Y))^2 f_X(x) dx
 #'   }{
-#'     E(Y) ~= g(mu_X) + (1/2) g''(mu_X) sigma_X^2
+#'     E(Y) = integral g(x) f_X(x) dx, Var(Y) = integral (g(x) - E(Y))^2 f_X(x) dx
 #'   }
 #'
-#'   where \eqn{\mu_X} and \eqn{\sigma_X^2} are the mean and variance of the 
-#'   base distribution \eqn{X}, and \eqn{g''} is the second derivative of the 
-#'   transformation. The derivative is computed numerically using 
-#'   [`numDeriv::hessian()`].
-#'
-#'   **Variance**: Approximated numerically using the delta method:
-#'
-#'   \deqn{
-#'     \mathrm{Var}(Y) \approx [g'(\mu_X)]^2\sigma_X^2 + \frac{1}{2}[g''(\mu_X)\sigma_X^2]^2
-#'   }{
-#'     Var(Y) ~= [g'(mu_X)]^2 sigma_X^2 + (1/2) [g''(mu_X) sigma_X^2]^2
-#'   }
-#'
-#'   where \eqn{g'} is the first derivative (Jacobian) computed numerically 
-#'   using [`numDeriv::jacobian()`].
+#'   by numerical integration over 1601 quantiles, or by summation for a
+#'   distribution on the integers. They are exact when \eqn{g} is linear over
+#'   the region of mass. Undefined values of \eqn{g(X)} are ignored (such as for
+#'   `sqrt(dist_normal(1, 1))`), and the result is `NA` if the integral appears
+#'   to be infinite.
 #'
 #'   **Probability density function (p.d.f)**: Using the change of variables 
 #'   formula:
@@ -138,7 +131,7 @@
 #'
 #'   where \eqn{Q_X} is the quantile function of the base distribution.
 #'
-#' @seealso [numDeriv::jacobian()], [numDeriv::hessian()]
+#' @seealso [numDeriv::jacobian()]
 #'
 #' @examples
 #' # Create a log normal distribution
@@ -548,35 +541,53 @@ generate.dist_transformed <- function(x, times, ...){
   res
 }
 
+# The mean (or variance) of `tf(X)` for each distribution `X` in `dist`. This is
+# a sum over the support of discrete distributions, and otherwise uses
+# E[g(X)] = int g(Q(pnorm(z))) dnorm(z) dz with the trapezoidal rule.
+transformed_moment <- function(dist, tf, variance = FALSE) {
+  if (any(slot_dims(dist) > 1L)) {
+    abort("Moments of transformed multivariate distributions are not yet supported.")
+  }
+  g <- function(x) suppressWarnings(tf(x))
+
+  # Linear transformations (over the region of mass) have exact moments
+  out <- mapply(function(x, mu, sigma2) {
+    y <- g(x) - g(x[1L])
+    x0 <- x - x[1L]
+    slope <- y[11L] / x0[11L]
+    if (!isTRUE(all(abs(y - slope * x0) <= 1e-10 * abs(y[11L])))) return(NA_real_)
+    if (variance) slope^2 * sigma2 else g(x[1L]) + slope * (mu - x[1L])
+  }, quantile(dist, stats::pnorm(-5:5)), mean(dist), variance(dist))
+
+  i <- which(is.na(out))
+  if (length(i) == 0L) return(out)
+  z <- seq(-8, 8, by = 0.01)
+  out[i] <- mapply(function(d, x, lattice) {
+    pts <- if (lattice) lattice_points(d)
+    w <- if (is.null(pts)) stats::dnorm(z) else density(d, pts)
+    y <- g(pts %||% x)
+    # Undefined values are dropped
+    ok <- !is.na(y)
+    out <- stats::weighted.mean(y[ok], w[ok])
+    if (variance) {
+      y <- (y - out)^2
+      out <- stats::weighted.mean(y[ok], w[ok])
+    }
+    # The integral diverges if the integrand isn't negligible in the tails
+    tails <- if (is.null(pts)) abs(w * y)[c(1L, length(y))]
+    if (is.finite(out) && !any(tails > 1e-4 * sum(abs(w * y)[ok]), na.rm = TRUE)) out else NA_real_
+  }, lapply(i, function(i) dist_elem(dist, i)), quantile(dist[i], stats::pnorm(z)), is_lattice(dist[i]))
+  out
+}
+
 #' @export
 mean.dist_transformed <- function(x, ...){
-  transformed_by_group(x, function(dist, tf, inv, idx) {
-    mu <- mean(dist)
-    sigma2 <- variance(dist)
-    vapply(seq_along(mu), function(i) {
-      if (is.na(sigma2[i])) {
-        # warning("Could not compute the transformed distribution's mean as the base distribution's variance is unknown. The transformed distribution's median has been returned instead.")
-        return(tf(mu[i]))
-      }
-      drop(
-        tf(mu[i]) + numDeriv::hessian(tf, mu[i], method.args=list(d = 0.01))/2*sigma2[i]
-      )
-    }, numeric(1L))
-  })
+  transformed_by_group(x, function(dist, tf, inv, idx) transformed_moment(dist, tf))
 }
 
 #' @export
 covariance.dist_transformed <- function(x, ...){
-  transformed_by_group(x, function(dist, tf, inv, idx) {
-    mu <- mean(dist)
-    sigma2 <- variance(dist)
-    vapply(seq_along(mu), function(i) {
-      if (is.na(sigma2[i])) return(NA_real_)
-      drop(
-        numDeriv::jacobian(tf, mu[i])^2*sigma2[i] + (numDeriv::hessian(tf, mu[i], method.args=list(d = 0.01))*sigma2[i])^2/2
-      )
-    }, numeric(1L))
-  })
+  transformed_by_group(x, function(dist, tf, inv, idx) transformed_moment(dist, tf, variance = TRUE))
 }
 
 #' @export

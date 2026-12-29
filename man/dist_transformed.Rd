@@ -23,8 +23,9 @@ distribution. This is useful for creating derived distributions such as
 log-normal (exponential transformation of normal), or other custom
 transformations of base distributions.
 
-The \code{\link[=density]{density()}}, \code{\link[=mean]{mean()}}, and \code{\link[=variance]{variance()}} methods are approximate as
-they are based on numerical derivatives.
+The \code{\link[=density]{density()}} method is approximate as it is based on numerical
+derivatives, and the \code{\link[=mean]{mean()}} and \code{\link[=variance]{variance()}} methods use numerical
+integration.
 }
 \details{
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_transformed.html}{pkgdown} which renders math nicely.
@@ -68,29 +69,21 @@ maps the integers of its support to integers (such as
 \code{-dist_poisson(3)}), and is otherwise reported as an interval of the
 real numbers (such as \code{0.1 * dist_poisson(3)}).
 
-\strong{Mean}: Approximated numerically using a second-order Taylor expansion:
+\strong{Mean} and \strong{variance}: Computed from the base distribution, without
+using the inverse:
 
 \deqn{
-    E(Y) \approx g(\mu_X) + \frac{1}{2}g''(\mu_X)\sigma_X^2
+    E(Y) = \int g(x) f_X(x) dx, \qquad
+    \mathrm{Var}(Y) = \int (g(x) - E(Y))^2 f_X(x) dx
   }{
-    E(Y) ~= g(mu_X) + (1/2) g''(mu_X) sigma_X^2
+    E(Y) = integral g(x) f_X(x) dx, Var(Y) = integral (g(x) - E(Y))^2 f_X(x) dx
   }
 
-where \eqn{\mu_X} and \eqn{\sigma_X^2} are the mean and variance of the
-base distribution \eqn{X}, and \eqn{g''} is the second derivative of the
-transformation. The derivative is computed numerically using
-\code{\link[numDeriv:hessian]{numDeriv::hessian()}}.
-
-\strong{Variance}: Approximated numerically using the delta method:
-
-\deqn{
-    \mathrm{Var}(Y) \approx [g'(\mu_X)]^2\sigma_X^2 + \frac{1}{2}[g''(\mu_X)\sigma_X^2]^2
-  }{
-    Var(Y) ~= [g'(mu_X)]^2 sigma_X^2 + (1/2) [g''(mu_X) sigma_X^2]^2
-  }
-
-where \eqn{g'} is the first derivative (Jacobian) computed numerically
-using \code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}.
+by numerical integration over 1601 quantiles, or by summation for a
+distribution on the integers. They are exact when \eqn{g} is linear over
+the region of mass. Undefined values of \eqn{g(X)} are ignored (such as for
+\code{sqrt(dist_normal(1, 1))}), and the result is \code{NA} if the integral appears
+to be infinite.
 
 \strong{Probability density function (p.d.f)}: Using the change of variables
 formula:
@@ -157,5 +150,5 @@ generate(dist, 10) # rlnorm(10, 0, 0.5)
 
 }
 \seealso{
-\code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[numDeriv:hessian]{numDeriv::hessian()}}
+\code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}
 }

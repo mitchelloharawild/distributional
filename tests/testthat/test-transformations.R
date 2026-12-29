@@ -535,3 +535,46 @@ test_that("odd roots of a normal use R's x^(1/3) forward transform", {
   expect_equal(cdf(y, 1.7), pnorm(1.7^3, 5, 1))
   expect_equal(density(y, 1.7), dnorm(1.7^3, 5, 1) * 3 * 1.7^2, tolerance = 1e-5)
 })
+
+test_that("moments of transformed distributions are accurate (#73, #180)", {
+  z <- abs(dist_normal(0, 1))
+  expect_equal(mean(z), sqrt(2 / pi), tolerance = 1e-4)
+  expect_equal(variance(z), 1 - 2 / pi, tolerance = 1e-4)
+
+  # Smooth transformations with a large variance
+  x <- dist_transformed(dist_normal(1, 2), exp, log)
+  expect_equal(mean(x), mean(dist_lognormal(1, 2)))
+  expect_equal(variance(x), variance(dist_lognormal(1, 2)), tolerance = 1e-4)
+
+  # The mass is found when it is narrow and far from zero
+  x <- abs(dist_normal(1000, 0.1) - 1000)
+  expect_equal(mean(x), 0.1 * sqrt(2 / pi), tolerance = 1e-4)
+
+  # Discrete distributions are summed
+  x <- abs(dist_poisson(3) - 3)
+  expect_equal(mean(x), sum(abs(0:100 - 3) * dpois(0:100, 3)))
+  x <- abs(dist_bernoulli(0.3) - 0.3)
+  expect_equal(c(mean(x), variance(x)), c(0.42, 0.0336))
+
+  # Linear transformations are exact, whatever the base distribution
+  x <- c(dist_gamma(2, 3), dist_inflated(dist_normal(2, 1), 0.3), dist_uniform(0, 1) + dist_exponential(1))
+  y <- dist_transformed(x, function(x) 2 * x + 1, function(x) (x - 1) / 2)
+  expect_equal(mean(y), 2 * mean(x) + 1)
+  expect_equal(variance(y), 4 * variance(x))
+
+  # Point masses
+  x <- abs(dist_inflated(dist_normal(0, 1), 0.3))
+  expect_equal(mean(x), 0.7 * sqrt(2 / pi), tolerance = 1e-2)
+
+  # Undefined with small and negligible probabilities
+  expect_equal(mean(log(dist_normal(10, 1))), 2.2975, tolerance = 1e-4)
+  expect_equal(mean(sqrt(dist_normal(3, 1))), 1.7, tolerance = 1e-2)
+
+  # Moments which are infinite, or don't exist
+  expect_identical(mean(exp(dist_student_t(5))), NA_real_)
+  expect_identical(variance(abs(dist_student_t(2))), NA_real_)
+  expect_identical(mean(dist_transformed(dist_normal(NA, 1), exp, log)), NA_real_)
+  expect_identical(mean(dist_transformed(dist_categorical(list(c(0.3, 0.7))), exp, log)), NA_real_)
+  mvn <- dist_multivariate_normal(list(1:2), list(diag(2)))
+  expect_error(mean(dist_transformed(mvn, identity, identity)), "multivariate")
+})
