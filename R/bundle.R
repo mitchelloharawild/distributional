@@ -189,16 +189,15 @@ covariance.bundle <- function(x, ...) {
 support.bundle <- function(x, ...) {
   parts <- bundle_parts(x)
   sup <- support(parts$flat)
-  lim <- by_bundle(field(sup, "lim"), parts)
-  closed <- by_bundle(field(sup, "closed"), parts)
+  # A column for each variate, which components can have the same limits for
+  by_variate <- function(values) {
+    values <- .mapply(function(v, w) matrix(if (is.null(v)) NA else v, 2L, w), list(values, parts$w), NULL)
+    lapply(by_bundle(values, parts), function(v) do.call(cbind, v))
+  }
   new_support_region(
     lapply(n_variates.bundle(x), function(k) matrix(numeric(), nrow = 0L, ncol = k)),
-    lapply(lim, function(l) do.call(cbind, lapply(l, matrix, nrow = 2L))),
-    # The region is closed at a limit if it is for every variate
-    lapply(closed, function(cl) {
-      cl <- matrix(unlist(cl), nrow = 2L)
-      c(all(cl[1L, ]), all(cl[2L, ]))
-    })
+    by_variate(field(sup, "lim")),
+    by_variate(field(sup, "closed"))
   )
 }
 

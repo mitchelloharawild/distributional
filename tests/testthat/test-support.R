@@ -135,3 +135,20 @@ test_that("missing distributions have a missing support", {
   expect_equal(format(s), c("R", NA, NA))
   expect_equal(format(support(dist_missing())), NA_character_)
 })
+
+test_that("supports are shown for each variate if these differ", {
+  b <- bundle(dist_exponential(1), dist_normal(), dist_multivariate_normal(list(1:2), list(diag(2))))
+  expect_equal(format(support(b)), "[0,Inf) x R x R x R")
+  expect_equal(format(support(b), width = 10), "R^4")
+  expect_equal(format(support(bundle(dist_exponential(1), dist_gamma(2, 1)))), "[0,Inf) x (0,Inf)")
+  expect_equal(format(support(bundle(dist_uniform(0, 1), dist_uniform(0, 1)))), "[0,1]^2")
+  mn <- dist_multinomial(4, list(c(0.2, 0.3, 0.5)))
+  expect_equal(format(support(mn)), "{0,1,...,4}^3")
+  expect_equal(dim(field(support(bundle(mn, dist_normal())), "lim")[[1]]), c(2L, 4L))
+  expect_equal(format(support(dist_dirichlet(list(c(1, 2))))), "[0,1]^2")
+})
+
+test_that("only limits of pi are shown as pi", {
+  s <- support(dist_uniform(c(-pi, 3.14, 0, -3.14), c(pi, 13.14, 3.14159, 1)))
+  expect_equal(format(s), c("[-pi,pi]", "[3.14,13.1]", "[0,3.14]", "[-3.14,1]"))
+})

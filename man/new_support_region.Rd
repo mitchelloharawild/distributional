@@ -11,7 +11,9 @@ new_support_region(x = list(), limits = list(), closed = list())
 
 \item{limits}{A list of value limits for the distribution.}
 
-\item{closed}{A list of logical(2L) indicating whether the limits are closed.}
+\item{closed}{A list of logical(2L) indicating whether the limits are closed. For
+multivariate distributions, \code{limits} and \code{closed} can also be matrices with a
+column for each variate.}
 }
 \description{
 Construct support regions

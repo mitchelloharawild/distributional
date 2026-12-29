@@ -482,7 +482,7 @@ support.dist_mixture <- function(x, ...) {
     at_bound <- function(j, bound) {
       vapply(seq_along(l), function(k) {
         z <- if (is.matrix(l[[k]])) l[[k]][j, ] else l[[k]][j]
-        isTRUE(cl[[k]][j]) && all(z == bound, na.rm = TRUE)
+        isTRUE(all(matrix(cl[[k]], 2L)[j, ])) && all(z == bound, na.rm = TRUE)
       }, logical(1L))
     }
     ul <- union_lim[[i]]
