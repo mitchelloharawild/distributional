@@ -275,6 +275,9 @@ hilo.dist_default <- function(x, size = 95, ...){
 
 #' @export
 hdr.dist_default <- function(x, size = 95, n = 4096, ...){
+  if (dist_is_multivariate(x)) {
+    abort("`hdr()` is not yet supported for multivariate distributions.")
+  }
   # This implementation is inherently scalar (it works on one distribution's
   # density grid at a time); loop when this default is used by a vectorised
   # (ported) family with more than one element sharing the call. See
