@@ -135,3 +135,13 @@ test_that("dist_dirichlet() takes a vector, matrix or list", {
   expect_length(dist_dirichlet(list()), 0L)
   expect_identical(is.na(dist_dirichlet(list(c(1, 2), NA))), c(FALSE, TRUE))
 })
+
+test_that("generate() of Dirichlet distributions draws in the same order as a loop", {
+  skip_if_not_installed("LaplacesDemon")
+  alpha <- rbind(c(1, 2, 3), c(5, 5, 5), c(0.5, 1, 10))
+  times <- c(3L, 0L, 1L)
+  set.seed(1)
+  g <- generate(dist_dirichlet(alpha), list(times))
+  set.seed(1)
+  expect_equal(g, lapply(1:3, function(i) LaplacesDemon::rdirichlet(times[i], alpha[i, ])))
+})

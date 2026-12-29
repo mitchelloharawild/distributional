@@ -108,11 +108,18 @@ log_density.dist_dirichlet <- function(x, at, ..., na.rm = FALSE) {
 
 #' @export
 generate.dist_dirichlet <- function(x, times, ..., na.rm = FALSE) {
-  require_package("LaplacesDemon")
   alpha <- x[["alpha"]]
-  lapply(seq_len(nrow(alpha)), function(i) {
-    LaplacesDemon::rdirichlet(times[i], alpha[i, ])
-  })
+  n <- nrow(alpha)
+  k <- ncol(alpha)
+  # Normalised gamma draws, made for each category of a distribution in turn
+  size <- rep(times, each = k)
+  g <- stats::rgamma(sum(size), rep(as.vector(t(alpha)), size))
+  first <- cumsum(times) - times + 1L
+  row <- sequence(size, from = rep(first, each = k))
+  col <- rep(rep(seq_len(k), n), size)
+  draws <- matrix(0, sum(times), k)
+  draws[cbind(row, col)] <- g
+  vctrs::vec_chop(draws / rowSums(draws), sizes = times)
 }
 
 #' @export

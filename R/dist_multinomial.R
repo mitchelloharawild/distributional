@@ -147,9 +147,14 @@ log_density.dist_multinomial <- function(x, at, ...){
 
 #' @export
 generate.dist_multinomial <- function(x, times, ...){
-  lapply(seq_along(x[["s"]]), function(i) {
-    t(stats::rmultinom(times[i], x[["s"]][i], x[["p"]][i, ]))
+  size <- x[["s"]]
+  prob <- x[["p"]]
+  # `rmultinom()` isn't vectorised over its parameters
+  draws <- lapply(seq_along(size), function(i) {
+    stats::rmultinom(times[i], size[i], prob[i, ])
   })
+  draws <- matrix(as.integer(unlist(draws, use.names = FALSE)), ncol = ncol(prob), byrow = TRUE)
+  vctrs::vec_chop(draws, sizes = times)
 }
 
 #' @export

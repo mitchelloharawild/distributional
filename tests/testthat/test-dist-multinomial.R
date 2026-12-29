@@ -115,3 +115,13 @@ test_that("dist_multinomial() takes a vector, matrix or list of probabilities", 
   expect_equal(unname(quantile(dist, 0.5)), rbind(c(1, 3), c(1, 1)))
   expect_identical(is.na(dist_multinomial(4, list(c(.5, .5), NA))), c(FALSE, TRUE))
 })
+
+test_that("generate() of multinomial distributions draws in the same order as a loop", {
+  size <- c(4, 100, 9)
+  prob <- rbind(c(0.2, 0.3, 0.5), c(0.6, 0.2, 0.2), c(0.1, 0, 0.9))
+  times <- c(3L, 0L, 1L)
+  set.seed(1)
+  g <- generate(dist_multinomial(size, prob), list(times))
+  set.seed(1)
+  expect_identical(g, lapply(1:3, function(i) t(rmultinom(times[i], size[i], prob[i, ]))))
+})

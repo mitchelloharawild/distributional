@@ -134,7 +134,10 @@ log_cdf.dist_normal <- function(x, q, ..., tail = "lower"){
 
 #' @export
 generate.dist_normal <- function(x, times, ...){
-  Map(function(mu, sigma, times) stats::rnorm(times, mu, sigma), x[["mu"]], x[["sigma"]], times)
+  vctrs::vec_chop(
+    stats::rnorm(sum(times), rep(x[["mu"]], times), rep(x[["sigma"]], times)),
+    sizes = times
+  )
 }
 
 #' @export

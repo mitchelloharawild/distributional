@@ -215,14 +215,39 @@ cdf.dist_categorical <- function(x, q, ..., tail = "lower"){
 
 #' @export
 generate.dist_categorical <- function(x, times, ...){
-  .mapply(
-    function(p, o, times) {
-      z <- sample.int(length(p), size = times, prob = p, replace = TRUE)
-      if(is.null(o)) z else o[z]
-    },
-    list(categorical_p(x), categorical_x(x) %||% vector("list", vctrs::vec_size(x)), times),
-    NULL
-  )
+  z <- categorical_draw(categorical_p(x), times)
+  outcomes <- categorical_x(x)
+  if (is.null(outcomes)) return(vctrs::vec_chop(z, sizes = times))
+  # Outcomes are often the same for all distributions
+  if (vctrs::vec_unique_count(outcomes) == 1L) {
+    return(vctrs::vec_chop(outcomes[[1L]][z], sizes = times))
+  }
+  .mapply(function(o, z) o[z], list(outcomes, vctrs::vec_chop(z, sizes = times)), NULL)
+}
+
+# Draw `times[i]` positions from the probabilities `prob[[i]]`, for all `i` at
+# once. Offsetting the cumulative probabilities and the uniform draws by the
+# distribution number finds all of the positions together. The most likely
+# positions are first, as in `sample.int()`, which gives the same draws for a
+# given seed (except for ties, or with 200 or more categories).
+categorical_draw <- function(prob, times) {
+  n <- length(prob)
+  k <- lengths(prob)
+  p <- unlist(prob, use.names = FALSE)
+  if (anyNA(p) || any(p < 0) || any(k == 0L)) {
+    abort("The probabilities of a categorical distribution must be non-negative and not missing.")
+  }
+  id <- rep(seq_len(n), k)
+  pos <- sequence(k)
+  ord <- order(id, -p)
+  # Impossible positions are never drawn
+  ord <- ord[p[ord] > 0]
+  id <- id[ord]
+  cp <- unlist(lapply(vctrs::vec_chop(p[ord], sizes = tabulate(id, n)), cumsum), use.names = FALSE)
+  # Avoid rounding error in the total probability
+  cp[!duplicated(id, fromLast = TRUE)] <- 1
+  e <- rep(seq_len(n), times) - 1
+  pos[ord][.bincode(stats::runif(length(e)) + e, c(0, cp + (id - 1)), TRUE, TRUE)]
 }
 
 #' @export

@@ -198,14 +198,48 @@ cdf.dist_mvnorm <- function(x, q, ..., na.rm = FALSE, tail = "lower"){
 }
 
 #' @export
-generate.dist_mvnorm <- function(x, times, ..., na.rm = FALSE){
-  require_package("mvtnorm")
+generate.dist_mvnorm <- function(x, times, ..., method = c("eigen", "svd", "chol"), na.rm = FALSE){
   mu <- x[["mu"]]
-  sigma <- x[["sigma"]]
-  times <- rep_len(times, nrow(mu))
-  lapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::rmvnorm(times[i], mu[i, ], param_slice(sigma, i), ...)
-  })
+  times <- vctrs::vec_recycle(times, nrow(mu))
+  z <- matrix(stats::rnorm(sum(times) * ncol(mu)), ncol = ncol(mu), byrow = TRUE)
+  id <- rep(seq_len(nrow(mu)), times)
+  draws <- mv_correlate(z, x[["sigma"]], id, match.arg(method)) + mu[id, , drop = FALSE]
+  vctrs::vec_chop(draws, sizes = times)
+}
+
+# Give the rows of independent standard normal draws `z` the covariance matrix
+# `sigma[id, , ]`. Each distinct matrix is factorised once, as in
+# `mvtnorm::rmvnorm()`.
+mv_correlate <- function(z, sigma, id, method) {
+  k <- ncol(z)
+  flat <- matrix(sigma, nrow(sigma), k * k)
+  asym <- rowSums(abs(flat - flat[, t(matrix(seq_len(k * k), k)), drop = FALSE]))
+  if (any(asym > sqrt(.Machine$double.eps) * rowSums(abs(flat)), na.rm = TRUE)) {
+    abort("`sigma` must be a symmetric matrix.")
+  }
+  loc <- vctrs::vec_group_loc(vctrs::vec_group_id(flat)[id])$loc
+  for (i in loc) {
+    s <- matrix(flat[id[i[1L]], ], k, k)
+    z[i, ] <- z[i, , drop = FALSE] %*% mv_factor(s, method)
+  }
+  z
+}
+
+# A matrix `R` where `crossprod(R)` is `sigma`
+mv_factor <- function(sigma, method) {
+  if (method == "chol") {
+    R <- chol(sigma, pivot = TRUE)
+    return(R[, order(attr(R, "pivot")), drop = FALSE])
+  }
+  if (method == "svd") {
+    s <- svd(sigma)
+    return(t(s$v %*% (t(s$u) * sqrt(pmax(s$d, 0)))))
+  }
+  ev <- eigen(sigma, symmetric = TRUE)
+  if (!all(ev$values >= -sqrt(.Machine$double.eps) * abs(ev$values[1L]))) {
+    warn("`sigma` is numerically not positive semidefinite.")
+  }
+  t(ev$vectors %*% (t(ev$vectors) * sqrt(pmax(ev$values, 0))))
 }
 
 #' @export

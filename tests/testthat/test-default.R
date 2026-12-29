@@ -98,3 +98,25 @@ test_that("Default moments of continuous distributions", {
   expect_equal(mean(x), 1, tolerance = 1e-6)
   expect_equal(variance(x), 1, tolerance = 1e-6)
 })
+
+test_that("generate.dist_default() finds the quantiles of all draws at once", {
+  calls <- 0
+  x <- new_test_dist("dist_test_quantile_only", list(
+    quantile = function(x, p, ...) {
+      calls <<- calls + 1
+      stats::qexp(p)
+    }
+  ))
+  set.seed(1)
+  g <- generate(rep(x, 3), list(c(2, 0, 3)))
+  set.seed(1)
+  expect_equal(unlist(g), stats::qexp(stats::runif(5)))
+  expect_equal(lengths(g), c(2L, 0L, 3L))
+  expect_equal(calls, 1)
+  expect_equal(generate(x, 0), list(double()))
+
+  mv <- new_test_dist("dist_test_quantile_mv", list(
+    quantile = function(x, p, ...) cbind(p, p)
+  ))
+  expect_error(generate(mv, 2), "needs a `generate\\(\\)` method")
+})

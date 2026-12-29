@@ -177,3 +177,26 @@ test_that("dist_multivariate_normal() takes empty and missing parameters", {
   expect_error(dist_multivariate_normal(list(c(1, 2), NULL), diag(2)), "NULL")
   expect_equal(parameters(dist)$mu, list(c(1, 2), NULL, c(3, 4)))
 })
+
+test_that("generate() of multivariate normals draws in the same order as mvtnorm", {
+  skip_if_not_installed("mvtnorm")
+  s <- matrix(c(4, 2, 2, 3), 2)
+  # The first and last share a covariance matrix
+  mu <- list(c(1, 2), c(0, 0), c(5, 5), c(-1, 1))
+  sigma <- list(s, diag(2), s * 2, s)
+  dist <- dist_multivariate_normal(mu, sigma)
+  for (method in c("eigen", "svd", "chol")) {
+    set.seed(1)
+    g <- generate(dist, list(c(3, 2, 1, 4)), method = method)
+    set.seed(1)
+    expect_equal(g, lapply(1:4, function(i) {
+      mvtnorm::rmvnorm(c(3, 2, 1, 4)[i], mu[[i]], sigma[[i]], method = method)
+    }))
+  }
+
+  # No draws from some of the distributions
+  expect_equal(lapply(generate(dist, list(c(0, 2, 0, 1))), dim), list(c(0L, 2L), c(2L, 2L), c(0L, 2L), c(1L, 2L)))
+
+  asymmetric <- dist_multivariate_normal(sigma = list(matrix(c(1, 0.2, 0.3, 1), 2)))
+  expect_error(generate(asymmetric, 1), "must be a symmetric matrix")
+})

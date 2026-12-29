@@ -158,3 +158,17 @@ test_that("cdf() of multivariate samples is of all variates", {
   expect_equal(cdf(d, cbind(3, 4), tail = "upper"), 4 / 5)
   expect_equal(cdf(d, quantile(d, 0.5, type = 1, kind = "equicoordinate")), 3 / 5)
 })
+
+test_that("generate() of samples with the same size draws in the same order as a loop", {
+  times <- c(3L, 0L, 1L)
+  set.seed(1)
+  x <- matrix(rnorm(30), 3)
+  xs <- array(rnorm(60), c(3, 10, 2))
+
+  set.seed(2)
+  g <- generate(dist_sample(x), list(times))
+  g_mv <- generate(dist_sample(xs), list(times))
+  set.seed(2)
+  expect_equal(g, lapply(1:3, function(i) x[i, sample.int(10, times[i], replace = TRUE)]))
+  expect_equal(g_mv, lapply(1:3, function(i) xs[i, , ][sample.int(10, times[i], replace = TRUE), , drop = FALSE]))
+})

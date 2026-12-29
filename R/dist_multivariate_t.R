@@ -205,15 +205,27 @@ cdf.dist_mvt <- function(x, q, ..., na.rm = FALSE, tail = "lower") {
 }
 
 #' @export
-generate.dist_mvt <- function(x, times, ..., na.rm = FALSE) {
-  require_package("mvtnorm")
+generate.dist_mvt <- function(x, times, ..., method = c("eigen", "svd", "chol"), na.rm = FALSE) {
   mu <- x[["mu"]]
-  sigma <- x[["sigma"]]
   df <- x[["df"]]
-  times <- rep_len(times, nrow(mu))
-  lapply(seq_len(nrow(mu)), function(i) {
-    mvtnorm::rmvt(times[i], delta = mu[i, ], sigma = param_slice(sigma, i), df = df[i], ...)
-  })
+  k <- ncol(mu)
+  times <- vctrs::vec_recycle(times, nrow(mu))
+  # The normal and chi-squared draws of each distribution are made in turn, for
+  # the same draws as `mvtnorm::rmvt()` with a given seed. An infinite `df` is
+  # the multivariate normal.
+  w <- rep(1, sum(times))
+  last <- cumsum(times)
+  z <- vector("list", nrow(mu))
+  for (i in which(times > 0L)) {
+    z[[i]] <- stats::rnorm(times[i] * k)
+    if (!is.infinite(df[i])) {
+      w[seq.int(to = last[i], length.out = times[i])] <- stats::rchisq(times[i], df[i]) / df[i]
+    }
+  }
+  z <- matrix(as.double(unlist(z)), ncol = k, byrow = TRUE)
+  id <- rep(seq_len(nrow(mu)), times)
+  draws <- mv_correlate(z, x[["sigma"]], id, match.arg(method)) / sqrt(w) + mu[id, , drop = FALSE]
+  vctrs::vec_chop(draws, sizes = times)
 }
 
 #' @export

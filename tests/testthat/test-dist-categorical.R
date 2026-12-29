@@ -86,3 +86,29 @@ test_that("Categorical distribution with outcomes", {
   )
   expect_equal(cdf(dist, "a"), c(0.2, NA))
 })
+
+test_that("generate() of categorical distributions draws in the same order as a loop", {
+  prob <- list(c(0.2, 0, 0.8), 1, c(0.1, 0.5, 0.15, 0.25))
+  times <- c(30L, 0L, 20L)
+  set.seed(1)
+  g <- generate(dist_categorical(prob), list(times))
+  set.seed(1)
+  z <- lapply(1:3, function(i) sample.int(length(prob[[i]]), times[i], replace = TRUE, prob = prob[[i]]))
+  expect_identical(g, z)
+
+  # Outcomes keep their type, whether or not they are shared
+  o <- list(factor(c("a", "b", "c")), factor("d"), factor(c("e", "f", "g", "h")))
+  set.seed(1)
+  expect_identical(generate(dist_categorical(prob, o), list(times)), Map(function(o, z) o[z], o, z))
+  shared <- factor(c("a", "b", "c"))
+  g <- generate(dist_categorical(list(c(0, 0, 1), c(1, 0, 0)), list(shared)), 2)
+  expect_identical(g, list(shared[c(3, 3)], shared[c(1, 1)]))
+
+  # Frequencies, including of ties
+  set.seed(1)
+  g <- generate(dist_categorical(list(rep(0.25, 4), c(0.1, 0.6, 0.3))), 1e5)
+  expect_equal(tabulate(g[[1]], 4) / 1e5, rep(0.25, 4), tolerance = 0.02)
+  expect_equal(tabulate(g[[2]], 3) / 1e5, c(0.1, 0.6, 0.3), tolerance = 0.02)
+
+  expect_error(generate(dist_categorical(list(c(NA, 1))), 1), "must be non-negative and not missing")
+})

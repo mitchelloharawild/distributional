@@ -94,9 +94,18 @@ log_cdf.dist_default <- function(x, q, ...){
 #' @export
 generate.dist_default <- function(x, times, ...){
   times <- vctrs::vec_recycle(times, vctrs::vec_size(x))
-  lapply(vctrs::vec_seq_along(x), function(i) {
-    vapply(stats::runif(times[[i]], 0, 1), quantile, numeric(1L), x = vctrs::vec_slice(x, i), ...)
-  })
+  # Inverse transform sampling, with each distribution repeated `times` times
+  p <- stats::runif(sum(times))
+  if (!length(p)) return(rep_len(list(double()), length(times)))
+  x_rep <- vctrs::vec_slice(x, rep(vctrs::vec_seq_along(x), times))
+  draws <- quantile(x_rep, p, ...)
+  if (!is.numeric(draws) || length(draws) != length(p)) {
+    abort(sprintf(
+      "The distribution class `%s` needs a `generate()` method, as its `quantile()` doesn't give one number for each distribution.",
+      class(x)[1]
+    ))
+  }
+  vctrs::vec_chop(draws, sizes = times)
 }
 
 # Split each sample into its draws, for distributions with `d` variates. These

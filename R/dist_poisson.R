@@ -131,7 +131,10 @@ cdf.dist_poisson <- function(x, q, ..., tail = "lower"){
 
 #' @export
 generate.dist_poisson <- function(x, times, ...){
-  Map(function(l, times) as.integer(stats::rpois(times, l)), x[["l"]], times)
+  vctrs::vec_chop(
+    as.integer(stats::rpois(sum(times), rep(x[["l"]], times))),
+    sizes = times
+  )
 }
 
 #' @export

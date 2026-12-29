@@ -255,3 +255,19 @@ test_that("quantile() and hilo() of the multivariate t are marginal by default",
   expect_equal(h[[1]], hilo(dist_student_t(5, 1, 2), 80))
   expect_equal(h[[2]], hilo(dist_student_t(5, 2, 1), 80))
 })
+
+test_that("generate() of multivariate t draws in the same order as mvtnorm", {
+  skip_if_not_installed("mvtnorm")
+  s <- matrix(c(4, 2, 2, 3), 2)
+  mu <- list(c(1, 2), c(0, 0), c(5, 5))
+  sigma <- list(s, s * 2, s)
+  df <- c(3, Inf, 8)
+  times <- c(3, 2, 1)
+  dist <- dist_multivariate_t(df, mu, sigma)
+  set.seed(1)
+  g <- generate(dist, list(times))
+  set.seed(1)
+  expect_equal(g, lapply(1:3, function(i) mvtnorm::rmvt(times[i], sigma[[i]], df[i], mu[[i]])))
+
+  expect_equal(lapply(generate(dist, list(c(0, 2, 0))), dim), list(c(0L, 2L), c(2L, 2L), c(0L, 2L)))
+})

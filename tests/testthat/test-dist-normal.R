@@ -62,3 +62,13 @@ test_that("Normal distribution", {
     }
   )
 })
+
+test_that("generate() of normal distributions draws in the same order as a loop", {
+  mu <- c(0, 10, -5)
+  sigma <- c(1, 2, 0)
+  times <- c(3L, 0L, 1L)
+  set.seed(1)
+  g <- generate(dist_normal(mu, sigma), list(times))
+  set.seed(1)
+  expect_equal(g, lapply(1:3, function(i) rnorm(times[i], mu[i], sigma[i])))
+})

@@ -201,13 +201,21 @@ cdf.dist_sample <- function(x, q, ..., na.rm = TRUE, tail = "lower"){
 #' @export
 generate.dist_sample <- function(x, times, ...){
   xs <- x[["x"]]
-  times <- vctrs::vec_recycle(times, nrow(xs))
-  mv <- sample_is_mv(x)
-  lapply(seq_along(times), function(i) {
-    xi <- param_slice(xs, i)
-    j <- sample.int(vctrs::vec_size(xi), size = times[i], replace = TRUE)
-    if (mv) xi[j, , drop = FALSE] else xi[j]
-  })
+  d <- dim(xs)
+  times <- vctrs::vec_recycle(times, d[1L])
+  # All samples of the family have the same size, so choose the draws of every
+  # distribution at once
+  i <- rep(seq_len(d[1L]), times)
+  j <- sample.int(d[2L], size = length(i), replace = TRUE)
+  draws <- if (sample_is_mv(x)) {
+    # The position of each draw in the first variate, then in all of them
+    at <- i + as.double(d[1L]) * (j - 1)
+    at <- rep(at, d[3L]) + rep(prod(d[1:2]) * (seq_len(d[3L]) - 1), each = length(i))
+    matrix(xs[at], length(i), d[3L])
+  } else {
+    xs[cbind(i, j)]
+  }
+  vctrs::vec_chop(draws, sizes = times)
 }
 
 #' @export
