@@ -175,3 +175,52 @@ test_that("dist_multivariate_normal() takes empty and missing parameters", {
   expect_error(dist_multivariate_normal(list(c(1, 2), NULL), diag(2)), "NULL")
   expect_equal(parameters(dist)$mu, list(c(1, 2), NULL, c(3, 4)))
 })
+
+test_that("dist_multivariate_normal() recycles a single mu to the dimension of sigma (#181)", {
+  s <- list(diag(2), 2 * diag(2))
+  expect_identical(
+    dist_multivariate_normal(sigma = diag(2)),
+    dist_multivariate_normal(mu = c(0, 0), sigma = diag(2))
+  )
+  expect_identical(
+    dist_multivariate_normal(sigma = s),
+    dist_multivariate_normal(mu = rbind(c(0, 0), c(0, 0)), sigma = s)
+  )
+  expect_identical(
+    dist_multivariate_normal(sigma = aperm(simplify2array(s), c(3, 1, 2))),
+    dist_multivariate_normal(sigma = s)
+  )
+  expect_identical(dist_multivariate_normal(5, diag(2)), dist_multivariate_normal(c(5, 5), diag(2)))
+  # One value for each distribution
+  expect_identical(dist_multivariate_normal(list(1, 2), diag(2)), dist_multivariate_normal(rbind(c(1, 1), c(2, 2)), diag(2)))
+  expect_identical(
+    dist_multivariate_normal(list(1, c(1, 2, 3)), list(diag(2), diag(3))),
+    dist_multivariate_normal(list(c(1, 1), c(1, 2, 3)), list(diag(2), diag(3)))
+  )
+  # A variate name belongs to one variate
+  expect_error(dist_multivariate_normal(list(c(a = 1)), diag(2)), "same number of variates")
+  # Different dimensions, and missing distributions
+  dist <- dist_multivariate_normal(sigma = list(diag(2), NA, diag(3)))
+  expect_identical(is.na(dist), c(FALSE, TRUE, FALSE))
+  expect_identical(
+    dist[c(1, 3)],
+    dist_multivariate_normal(mu = list(c(0, 0), c(0, 0, 0)), sigma = list(diag(2), diag(3)))
+  )
+  expect_length(dist_multivariate_normal(sigma = list()), 0L)
+
+  skip_if_not_installed("mvtnorm")
+  expect_equal(
+    density(dist_multivariate_normal(sigma = list(diag(2))), cbind(0, 0)),
+    1 / (2 * pi)
+  )
+})
+
+test_that("dist_multivariate_normal() recycles one sigma to every distribution", {
+  s <- matrix(c(2, 1, 1, 2), 2)
+  mu <- list(c(0, 0), c(1, 2), c(3, 1))
+  dist <- dist_multivariate_normal(mu, list(s, s, s))
+  expect_identical(dist_multivariate_normal(mu, s), dist)
+  expect_identical(dist_multivariate_normal(mu, list(s)), dist)
+  expect_identical(dist_multivariate_normal(do.call(rbind, mu), array(s, c(1, 2, 2))), dist)
+  expect_error(dist_multivariate_normal(mu, list(s, s)), "recycle")
+})

@@ -92,6 +92,7 @@ dist_multivariate_normal <- function(mu = 0, sigma = diag(1)){
   if (is.list(mu) || is.list(sigma)) {
     return(dist_by_shape(dist_multivariate_normal, mu = mu, sigma = sigma))
   }
+  mu <- recycle_variates(mu, ncol(sigma))
   args <- vec_recycle_common(mu = mu, sigma = sigma)
   vars <- inject(param_variates(!!!args))
   new_dist(!!!lapply(args, unname), dimnames = vars, class = "dist_mvnorm")

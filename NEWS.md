@@ -143,6 +143,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* A single value of `mu` in `dist_multivariate_normal()` and
+  `dist_multivariate_t()` is now recycled to the dimension of `sigma`, so the
+  default `mu = 0` works in any dimension (#181).
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.

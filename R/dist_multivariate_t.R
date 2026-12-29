@@ -126,6 +126,7 @@ dist_multivariate_t <- function(df = 1, mu = 0, sigma = diag(1)) {
   if (is.list(mu) || is.list(sigma)) {
     return(dist_by_shape(dist_multivariate_t, df = df, mu = mu, sigma = sigma))
   }
+  mu <- recycle_variates(mu, ncol(sigma))
   args <- vec_recycle_common(df = df, mu = mu, sigma = sigma)
   vars <- inject(param_variates(!!!args[-1L]))
   new_dist(!!!lapply(args, unname), dimnames = vars, class = "dist_mvt")
