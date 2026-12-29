@@ -70,3 +70,31 @@ test_that("Default moments of heavy tailed discrete distributions", {
   expect_equal(m$mean, (pi^2 / 6) / 1.2020569, tolerance = 1e-7)
   expect_identical(m$variance, Inf)
 })
+
+test_that("Default moments of continuous distributions", {
+  # A narrow peak far from 0
+  x <- c(
+    dist_wrap("norm", mean = 1e4, sd = 1), dist_wrap("gamma", shape = 1e4, rate = 100)
+  )
+  expect_equal(mean(x), c(1e4, 100))
+  expect_equal(variance(x), c(1, 1))
+
+  # Infinite and undefined
+  x <- c(dist_wrap("t", df = 1.5), dist_wrap("cauchy"))
+  expect_equal(mean(x), c(0, NA))
+  expect_equal(variance(x), c(Inf, NA))
+
+  # The density is used without a quantile() method
+  x <- new_test_dist("dist_test_density_only", list(
+    density = function(x, at, ...) stats::dexp(at),
+    generate = function(x, times, ...) lapply(times, stats::rexp),
+    support = function(x, ...) {
+      n <- vctrs::vec_size(x)
+      new_support_region(
+        rep(list(numeric()), n), rep(list(c(0, Inf)), n), rep(list(c(TRUE, FALSE)), n)
+      )
+    }
+  ))
+  expect_equal(mean(x), 1, tolerance = 1e-6)
+  expect_equal(variance(x), 1, tolerance = 1e-6)
+})

@@ -364,11 +364,51 @@ expect_moment <- function(dist, g, stat) {
   out
 }
 
+# The mean or variance (`stat`) of a single distribution without its own method,
+# from its quantiles. Unlike integrating over the density, this can't miss the
+# region of mass (such as a narrow peak far from 0), and includes point masses.
+quantile_moment <- function(dist, stat) {
+  out <- expect_score_grid(dist, list(identity))[[stat]]
+  if (!is.na(out)) return(out)
+  failed <- FALSE
+  out <- withCallingHandlers(
+    expect_moment(dist, identity, stat),
+    distributional_expectation = function(w) {
+      failed <<- TRUE
+      tryInvokeRestart("muffleWarning")
+    }
+  )
+  expect_warn(stat, is.na(out), failed, 0, what = "distribution")
+  out
+}
+
+# Does the family of each distribution (and of any distributions it wraps) have a
+# `quantile()` method? The default is a slow and approximate search of the c.d.f.
+has_quantile_method <- function(dist) {
+  fam <- lapply(family(dist, recursive = TRUE), unlist, use.names = FALSE)
+  known <- unique(unlist(fam))
+  known <- known[vapply(paste0("dist_", known), function(cls) {
+    !is.null(utils::getS3method("quantile", cls, optional = TRUE))
+  }, logical(1L))]
+  vapply(fam, function(f) all(f %in% known), logical(1L))
+}
+
+# Can a single distribution be integrated from its quantiles? This also needs them
+# to be computed in the tails, which some methods fail to do.
+has_quantile <- function(dist) {
+  if (!has_quantile_method(dist)) return(FALSE)
+  q <- tryCatch(
+    suppressWarnings(dist_quantiles(dist, c(1e-12, 0.5, 1 - 1e-12))),
+    error = function(e) NA_real_
+  )
+  !anyNA(q)
+}
+
 # One warning for a vector of distributions, for those with a missing value (`na`)
 # since the expectation couldn't be computed (`failed`) or g(X) is `undefined`
 # with this probability, and those for which this was ignored. Probabilities up to
 # 1e-8 are ignored silently, as this is the accuracy of the integration.
-expect_warn <- function(stat, na, failed, undefined) {
+expect_warn <- function(stat, na, failed, undefined, what = "transformed distribution") {
   n <- length(na)
   is_undefined <- na & undefined > 1e-12
   failed <- failed & na & !is_undefined
@@ -381,8 +421,8 @@ expect_warn <- function(stat, na, failed, undefined) {
   hint <- "Use `dist_truncated()` to limit the distribution to values with a defined transformation, before transforming it."
   msg <- c(
     if (any(failed)) sprintf(
-      "Could not accurately compute the %s of the transformed distribution%s, returning `NA`.",
-      stat, of(failed)
+      "Could not accurately compute the %s of the %s%s, returning `NA`.",
+      stat, what, of(failed)
     ),
     if (any(is_undefined)) sprintf(
       "The %s is `NA`%s, as the transformation is undefined with probability %s.",
@@ -628,10 +668,10 @@ expect_quantile <- function(dist, g, p_tail = 1e-8) {
 # integrands that are only computed approximately, such as numerically inverted
 # quantiles). Returns `NA` if f is undefined ("undefined" error), `Inf` if f is
 # infinite somewhere (overflows), and `NULL` if the integral did not converge.
-try_integrate <- function(f, lower, upper, rel.tol = c(1e-8, 1e-4)) {
-  for(tol in rel.tol) {
+try_integrate <- function(f, lower, upper, rel.tol = c(1e-8, 1e-4), subdivisions = c(100L, 100L)) {
+  for(i in seq_along(rel.tol)) {
     res <- tryCatch(
-      stats::integrate(f, lower, upper, rel.tol = tol)$value,
+      stats::integrate(f, lower, upper, rel.tol = rel.tol[i], subdivisions = subdivisions[i])$value,
       error = function(e) {
         msg <- conditionMessage(e)
         if(msg == "undefined") NA_real_
@@ -699,7 +739,14 @@ expect_tail <- function(dist, g, edge, scale, max_blocks = 64L) {
     # Zero density points do not contribute, even if g is undefined there.
     v[d == 0] <- 0
     if(anyNA(v)) stop("undefined", call. = FALSE)
+    if(any(v < 0)) negative <<- TRUE
     v * d
+  }
+  negative <- FALSE
+  # Densities found by root finding (such as `dist_gh()`) aren't smooth enough to
+  # reach a small tolerance, so give up on it early
+  integrate_block <- function(f, block) {
+    try_integrate(f, block[1], block[2], rel.tol = c(1e-7, 1e-4), subdivisions = c(8L, 100L))
   }
 
   A <- S <- numeric()
@@ -707,7 +754,7 @@ expect_tail <- function(dist, g, edge, scale, max_blocks = 64L) {
   for(j in seq_len(max_blocks)) {
     block <- sort(c(edge(j - 1), edge(j)))
     if(block[1] == block[2]) break
-    a <- tryCatch(try_integrate(function(x) abs(f(x)), block[1], block[2]),
+    a <- tryCatch(integrate_block(function(x) abs(f(x)), block),
                   error = function(e) NULL)
     if(is.null(a)) {
       # Near a finite limit `x` can't be resolved, which only matters if the
@@ -723,7 +770,9 @@ expect_tail <- function(dist, g, edge, scale, max_blocks = 64L) {
       if(isTRUE(s == 0) && length(S)) s <- sign(S[length(S)])
       return(tail_total(A, S, overflow = s))
     }
-    s <- tryCatch(try_integrate(f, block[1], block[2]), error = function(e) NULL)
+    s <- if(!negative) a else {
+      tryCatch(integrate_block(f, block), error = function(e) NULL)
+    }
     if(!isTRUE(is.finite(s))) return(NaN)
     A <- c(A, a)
     S <- c(S, s)

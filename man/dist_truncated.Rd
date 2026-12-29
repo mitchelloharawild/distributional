@@ -15,7 +15,7 @@ dist_truncated(dist, lower = -Inf, upper = Inf)
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
 
 Note that the samples are generated using inverse transform sampling, and the
-means and variances are estimated from samples.
+means and variances of most distributions are computed by numerical integration.
 }
 \details{
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_truncated.html}{pkgdown} which renders math nicely.
@@ -49,7 +49,9 @@ where \eqn{\alpha = (a - \mu)/\sigma}, \eqn{\beta = (b - \mu)/\sigma},
 standard Normal c.d.f.
 
 \strong{Variance}: Uses the closed form for a truncated Normal distribution, and
-is approximated numerically for other distributions.
+is approximated numerically for other distributions. Numerical integration is
+also used for the moments of a Normal distribution truncated to a narrow
+interval or a far tail, where the closed forms are inaccurate.
 
 \strong{Probability density function (p.d.f)}:
 

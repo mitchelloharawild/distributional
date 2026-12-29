@@ -235,6 +235,18 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   `dist_normal(NA)`.
 * `variance()` of truncated normal distributions now uses the closed form, as
   numerical integration could give negative values (#193).
+* `mean()` and `variance()` of other truncated distributions, and of families
+  without their own methods (such as `dist_wrap()` and `dist_gh()`), are now
+  integrated over the quantiles rather than the density. This could miss where the
+  distribution has mass, such as a mean of 0 for
+  `dist_truncated(dist_student_t(10, 100, 1), lower = 0)`, and ignored the point
+  masses of truncated inflated distributions and mixtures (#193). Infinite moments
+  are now `Inf`, rather than missing.
+* `mean()` and `variance()` of normal distributions truncated to a narrow interval
+  or far into a tail, such as `dist_truncated(dist_normal(), lower = 40)`, are now
+  accurate.
+* `variance()` of truncated `dist_sample()` distributions is now the variance of
+  the draws within the bounds.
 * `quantile(tail = "upper")` of `dist_gh()` and `dist_gk()` no longer loses the
   precision of small probabilities, which gave infinite quantiles below 1e-16.
 * Arithmetic with `dist_sample()` as the left operand and a distribution of

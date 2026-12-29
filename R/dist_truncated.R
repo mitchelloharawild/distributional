@@ -4,7 +4,7 @@
 #' `r lifecycle::badge('stable')`
 #'
 #' Note that the samples are generated using inverse transform sampling, and the
-#' means and variances are estimated from samples.
+#' means and variances of most distributions are computed by numerical integration.
 #'
 #' @param dist The distribution(s) to truncate.
 #' @param lower,upper The range of values to keep from a distribution.
@@ -41,7 +41,9 @@
 #'   standard Normal c.d.f.
 #'
 #'   **Variance**: Uses the closed form for a truncated Normal distribution, and
-#'   is approximated numerically for other distributions.
+#'   is approximated numerically for other distributions. Numerical integration is
+#'   also used for the moments of a Normal distribution truncated to a narrow
+#'   interval or a far tail, where the closed forms are inaccurate.
 #'
 #'   **Probability density function (p.d.f)**:
 #'
@@ -174,6 +176,8 @@ cdf_truncated_lower <- function(x, lattice, ..., tail = "lower") {
 # its precision (or be 0). The other tail is used for these (`flip`).
 truncated_probs <- function(x, lattice, tail = "lower") {
   at_bounds <- function(x, lattice, tail) {
+    known <- paste(c("lwr", "upr"), tail, sep = "_")
+    if (all(known %in% fields(x))) return(list(lwr = x[[known[1L]]], upr = x[[known[2L]]]))
     list(
       lwr = cdf_truncated_lower(x, lattice, tail = tail),
       upr = dist_paired(cdf, x[["dist"]], q = x[["upper"]], tail = tail)
@@ -189,6 +193,23 @@ truncated_probs <- function(x, lattice, tail = "lower") {
   }
   out$mass <- abs(out$upr - out$lwr)
   out
+}
+
+# Store what `quantile()`, `density()` and `cdf()` need to know about the base
+# distributions, which is slow to repeat for each of the many points used to
+# integrate some families.
+truncated_store_probs <- function(x) {
+  lattice <- is_lattice(x[["dist"]])
+  args <- list(dist = x[["dist"]], lower = x[["lower"]], upper = x[["upper"]], lattice = lattice)
+  for (tail in c("lower", "upper")) {
+    args[[paste0("lwr_", tail)]] <- cdf_truncated_lower(x, lattice, tail = tail)
+    args[[paste0("upr_", tail)]] <- dist_paired(cdf, x[["dist"]], q = x[["upper"]], tail = tail)
+  }
+  dist_record(new_dist(!!!args, class = "dist_truncated"))
+}
+
+truncated_is_lattice <- function(x) {
+  if ("lattice" %in% fields(x)) x[["lattice"]] else is_lattice(x[["dist"]])
 }
 
 #' @export
@@ -228,7 +249,7 @@ dim.dist_truncated <- function(x) n_variates(x[["dist"]], "x")
 #' @export
 density.dist_truncated <- function(x, at, ...){
   in_lim <- at >= x[["lower"]] & at <= x[["upper"]]
-  mass <- truncated_probs(x, is_lattice(x[["dist"]]))$mass
+  mass <- truncated_probs(x, truncated_is_lattice(x))$mass
   ifelse(in_lim, dist_paired(density, x[["dist"]], at = at, ...)/mass, 0)
 }
 
@@ -239,7 +260,7 @@ density.dist_truncated <- function(x, at, ...){
 # bound is inside it.
 #' @export
 point_mass.dist_truncated <- function(x, at, ...){
-  lattice <- is_lattice(x[["dist"]])
+  lattice <- truncated_is_lattice(x)
   at <- vec_recycle(at, vec_size(x))
   int <- lattice_integer(at, lattice)
   at[int] <- round(at[int])
@@ -250,7 +271,7 @@ point_mass.dist_truncated <- function(x, at, ...){
 
 #' @export
 quantile.dist_truncated <- function(x, p, ..., tail = "lower"){
-  lattice <- is_lattice(x[["dist"]])
+  lattice <- truncated_is_lattice(x)
   p <- vec_recycle(p, vec_size(x))
   probs <- truncated_probs(x, lattice, tail)
   # Interpolate from the bound at `p = 0` to the bound at `p = 1`
@@ -270,7 +291,7 @@ quantile.dist_truncated <- function(x, p, ..., tail = "lower"){
 cdf.dist_truncated <- function(x, q, ..., tail = "lower"){
   q_lwr <- q < x[["lower"]]
   q_upr <- q > x[["upper"]]
-  lattice <- is_lattice(x[["dist"]])
+  lattice <- truncated_is_lattice(x)
   q <- vec_recycle(q, vec_size(x))
   probs <- truncated_probs(x, lattice, tail)
   cdf_q <- truncated_paired(cdf, x, q = q, ..., tail = tail, flip = probs$flip)
@@ -307,10 +328,18 @@ generate.dist_truncated <- function(x, times, ...){
 }
 
 #' @export
-mean.dist_truncated <- function(x, ...) {
+mean.dist_truncated <- function(x, ...) truncated_moments(x, "mean", ...)
+
+#' @export
+covariance.dist_truncated <- function(x, ...) truncated_moments(x, "variance", ...)
+
+# The default `variance()` computes one distribution at a time
+#' @export
+variance.dist_truncated <- covariance.dist_truncated
+
+# The mean or variance (`stat`) of truncated distributions
+truncated_moments <- function(x, stat, ...) {
   dist <- x[["dist"]]
-  lower <- x[["lower"]]
-  upper <- x[["upper"]]
   fam <- family(dist)
   is_sample <- fam %in% "sample"
   is_normal <- fam %in% "normal"
@@ -319,64 +348,128 @@ mean.dist_truncated <- function(x, ...) {
 
   out <- numeric(vec_size(x))
   if (any(is_sample)) {
+    # The moments of the draws within the bounds
+    .f <- if (stat == "mean") mean else stats::var
     out[is_sample] <- unlist(.mapply(
-      function(y, lwr, upr) mean(y[y >= lwr & y <= upr]),
-      list(parameters(vec_slice(dist, is_sample))$x, lower[is_sample], upper[is_sample]),
+      function(y, lwr, upr) .f(y[y >= lwr & y <= upr]),
+      list(parameters(vec_slice(dist, is_sample))$x, x[["lower"]][is_sample], x[["upper"]][is_sample]),
       NULL
     ))
   }
   if (any(is_normal)) {
-    par <- parameters(vec_slice(dist, is_normal))
-    mass <- truncated_probs(vec_slice(x, is_normal), rep_len(FALSE, sum(is_normal)))$mass
-    a <- (lower[is_normal] - par$mu) / par$sigma
-    b <- (upper[is_normal] - par$mu) / par$sigma
-    out[is_normal] <- par$mu + (stats::dnorm(a) - stats::dnorm(b))/mass*par$sigma
+    out[is_normal] <- truncated_normal_moments(vec_slice(x, is_normal))[[stat]]
   }
   if (any(is_discrete)) {
-    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$mean
-    # Use the default when the points can't be enumerated
-    is_other <- is_other | is.nan(out)
+    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))[[stat]]
+    # Use the other methods when the points can't be enumerated
+    is_other <- is_other | (is_discrete & is.nan(out))
   }
+  is_mixed <- is_other & fam %in% c("mixture", "inflated")
+  for (i in which(is_mixed)) {
+    out[i] <- truncated_mixture_moment(vec_slice(x, i), stat)
+  }
+  is_other <- is_other & !is_mixed
   if (any(is_other)) {
-    out[is_other] <- mean.dist_default(vec_slice(x, is_other), ...)
+    y <- truncated_store_probs(vec_slice(x, is_other))
+    # Most can be integrated together, and the others one at a time
+    res <- rep(NA_real_, vec_size(y))
+    grid <- has_quantile_method(y[["dist"]])
+    if (any(grid)) {
+      res[grid] <- expect_score_grid(
+        class_distribution(list(vec_slice(y, grid))), rep(list(identity), sum(grid))
+      )[[stat]]
+    }
+    todo <- is.na(res)
+    if (any(todo)) {
+      .f <- if (stat == "mean") mean.dist_default else covariance.dist_default
+      res[todo] <- .f(vec_slice(y, todo), ...)
+    }
+    out[is_other] <- res
   }
   out
 }
 
-#' @export
-covariance.dist_truncated <- function(x, ...) {
-  out <- rep(NaN, vec_size(x))
-  fam <- family(x[["dist"]])
-  is_normal <- fam %in% "normal"
-  is_discrete <- !(fam %in% "sample") & is_lattice(x[["dist"]])
-  if (any(is_normal)) {
-    par <- parameters(vec_slice(x[["dist"]], is_normal))
-    a <- (x[["lower"]][is_normal] - par$mu) / par$sigma
-    b <- (x[["upper"]][is_normal] - par$mu) / par$sigma
-    # Use the lower tail, where the probabilities are accurate
-    lwr <- ifelse(a > 0, -b, a)
-    upr <- ifelse(a > 0, -a, b)
-    # z * dnorm(z) is 0 at infinite limits
-    zd <- function(z) ifelse(is.finite(z), z * stats::dnorm(z), 0)
-    p <- stats::pnorm(upr) - stats::pnorm(lwr)
-    out[is_normal] <- par$sigma^2 * (
-      1 + (zd(lwr) - zd(upr)) / p - ((stats::dnorm(lwr) - stats::dnorm(upr)) / p)^2
-    )
+# The mean or variance of a single truncated mixture or inflated distribution.
+# This is a mixture of its truncated components, weighted by their probabilities
+# within the bounds.
+truncated_mixture_moment <- function(x, stat) {
+  lower <- x[["lower"]]
+  upper <- x[["upper"]]
+  rec <- dist_elem(x[["dist"]], 1L)
+  if (inherits(rec, "dist_inflated")) {
+    comps <- rec[["dist"]]
+    w <- 1 - rec[["p"]]
+    point <- rec[["x"]]
+    w_point <- rec[["p"]] * (point >= lower & point <= upper)
+  } else {
+    comps <- field(rec, "dist")[[1L]]
+    w <- field(rec, "w")[[1L]]
+    point <- w_point <- numeric()
   }
-  if (any(is_discrete)) {
-    out[is_discrete] <- truncated_lattice_moments(vec_slice(x, is_discrete))$variance
-  }
-  # Use the default when the points can't be enumerated
-  is_other <- is.nan(out) & !is_normal
-  if (any(is_other)) {
-    out[is_other] <- covariance.dist_default(vec_slice(x, is_other), ...)
-  }
-  out
+  comps <- dist_truncated(comps, lower, upper)
+  w <- w * truncated_probs(dist_record(comps), is_lattice(field(dist_record(comps), "dist")))$mass
+  if (anyNA(c(w, w_point))) return(NA_real_)
+  # Components outside of the bounds have no moments
+  comps <- comps[w > 0]
+  w <- c(w[w > 0], w_point)
+  w <- w / sum(w)
+
+  m <- c(mean(comps), point)
+  mu <- sum(w * m)
+  # Components which diverge in opposite directions are undefined
+  if (stat == "mean") return(if (is.nan(mu)) NA_real_ else mu)
+  if (!is.finite(mu)) return(NA_real_)
+  sum(w * (c(variance(comps), 0 * point) + (m - mu)^2))
 }
 
-# The default `variance()` computes one distribution at a time
-#' @export
-variance.dist_truncated <- covariance.dist_truncated
+# The mean and variance of truncated normal distributions.
+#
+# The closed forms lose their precision for bounds which are close together or
+# far into a tail, as they are the difference of much larger terms. The moments
+# of these are integrated from the bound nearest to the mean of the normal
+# distribution, without needing the probability within the bounds (which can
+# underflow to 0).
+truncated_normal_moments <- function(x) {
+  par <- parameters(x[["dist"]])
+  a <- (x[["lower"]] - par$mu) / par$sigma
+  b <- (x[["upper"]] - par$mu) / par$sigma
+  # Reflect bounds in the upper tail to the lower tail, where the probabilities
+  # are accurate
+  flip <- a > 0
+  lwr <- ifelse(flip, -b, a)
+  upr <- ifelse(flip, -a, b)
+  # z * dnorm(z) is 0 at infinite limits
+  zd <- function(z) ifelse(is.finite(z), z * stats::dnorm(z), 0)
+  p <- stats::pnorm(upr) - stats::pnorm(lwr)
+  m <- (stats::dnorm(lwr) - stats::dnorm(upr)) / p
+  v <- 1 + (zd(lwr) - zd(upr)) / p - m^2
+
+  width <- (x[["upper"]] - x[["lower"]]) / par$sigma
+  for (i in which(is.finite(width + upr) & width < 1 | is.finite(upr) & upr < -4)) {
+    z <- truncated_normal_integrate(-upr[i], width[i])
+    m[i] <- upr[i] - z$mean
+    v[i] <- z$variance
+  }
+  list(
+    mean = par$mu + ifelse(flip, -m, m) * par$sigma,
+    variance = par$sigma^2 * v
+  )
+}
+
+# The mean and variance of the distance from a bound `at` of a standard normal
+# distribution, which is truncated to `at` and `at + width`. The density of the
+# distance `t` is proportional to exp(-at * t - t^2 / 2), and is negligible
+# (less than exp(-50) of its value at the bound) beyond `end`.
+truncated_normal_integrate <- function(at, width) {
+  end <- min(width, 100 / (sqrt(max(at, 0)^2 + 100) + max(at, 0)))
+  m <- vapply(0:2, function(k) {
+    stats::integrate(
+      function(s) s^k * exp(-at * end * s - (end * s)^2 / 2), 0, 1, rel.tol = 1e-10
+    )$value
+  }, numeric(1L))
+  mu <- m[2L] / m[1L]
+  list(mean = end * mu, variance = end^2 * (m[3L] / m[1L] - mu^2))
+}
 
 # `lattice_moments()` of truncated distributions on the integers. The masses of
 # the base distribution are summed within the bounds, so that the c.d.f. at the

@@ -343,3 +343,122 @@ test_that("Variance of truncated Normal distributions", {
   upper <- m[3] / m[1] - (m[2] / m[1])^2
   expect_equal(variance(dist), c(1, 1 - 2 / pi, both, upper))
 })
+
+test_that("Moments of Normal distributions with narrow or far bounds", {
+  # The moments of a uniform distribution, with the slope of the density at 1
+  dist <- dist_truncated(dist_normal(), 1, 1 + c(1e-4, 1e-9))
+  expect_equal(mean(dist) - 1, c(1e-4, 1e-9) / 2, tolerance = 1e-4)
+  expect_equal(variance(dist) / c(1e-8, 1e-18), rep(1 / 12, 2), tolerance = 1e-6)
+
+  # The probability above 40 underflows. The moments are from the asymptotic
+  # series of the Mills ratio.
+  a <- 40
+  mills <- (1 - 1 / a^2 + 3 / a^4 - 15 / a^6 + 105 / a^8 - 945 / a^10) / a
+  dist <- dist_truncated(dist_normal(c(0, 0, 5), c(1, 1, 2)), c(a, -Inf, 85), c(Inf, -a, Inf))
+  expect_equal(mean(dist), c(1, -1, 2) / mills + c(0, 0, 5), tolerance = 1e-12)
+  expect_equal(variance(dist), c(1, 1, 4) * (1 + a / mills - 1 / mills^2), tolerance = 1e-6)
+
+  # The closed form and integration agree where the method changes
+  at <- 4 + c(-1e-6, 1e-6)
+  dist <- dist_truncated(dist_normal(), at)
+  expect_equal(diff(mean(dist)), 0, tolerance = 1e-5)
+  expect_equal(diff(variance(dist)), 0, tolerance = 1e-5)
+  dist <- dist_truncated(dist_normal(), -0.3, 0.7 + c(-1e-9, 1e-9))
+  expect_equal(diff(mean(dist)), 0, tolerance = 1e-8)
+  expect_equal(diff(variance(dist)), 0, tolerance = 1e-8)
+
+  expect_equal(mean(dist_truncated(dist_normal(NA), 0)), NA_real_)
+  expect_equal(variance(dist_truncated(dist_normal(NA), 0)), NA_real_)
+})
+
+test_that("Moments of truncated distributions with a narrow peak (#193)", {
+  dist <- dist_truncated(
+    c(dist_student_t(10, 100, 1), dist_logistic(100, 1), dist_gamma(1e4, 100),
+      dist_truncated(dist_logistic(100, 1), 0), dist_wrap("norm", mean = 100, sd = 1)),
+    lower = 0
+  )
+  # The probabilities below 0 are negligible, except for the t distribution
+  expect_equal(mean(dist), rep(100, 5), tolerance = 1e-7)
+  expect_equal(variance(dist), c(1.25, pi^2 / 3, 1, pi^2 / 3, 1), tolerance = 1e-6)
+})
+
+test_that("Moments of truncated continuous distributions", {
+  # Exponential distributions are memoryless
+  dist <- dist_truncated(dist_exponential(2), c(0, 3, 50))
+  expect_equal(mean(dist), c(0, 3, 50) + 0.5)
+  expect_equal(variance(dist), rep(0.25, 3))
+
+  # Compared to the density
+  moments <- function(d, lower, upper) {
+    int <- function(f) integrate(f, lower, upper, rel.tol = 1e-10)$value
+    p <- int(d)
+    m <- int(function(x) x * d(x)) / p
+    c(m, int(function(x) (x - m)^2 * d(x)) / p)
+  }
+  dist <- dist_truncated(
+    c(dist_gamma(2, 1), dist_beta(0.5, 3), dist_cauchy(0, 1), dist_student_t(2, 0, 1)),
+    c(1, 0.1, -10, -1), c(4, 0.5, 30, 5)
+  )
+  expect_equal(
+    unname(rbind(mean(dist), variance(dist))),
+    cbind(
+      moments(function(x) dgamma(x, 2, 1), 1, 4),
+      moments(function(x) dbeta(x, 0.5, 3), 0.1, 0.5),
+      moments(dcauchy, -10, 30),
+      moments(function(x) dt(x, 2), -1, 5)
+    ),
+    tolerance = 1e-8
+  )
+
+  # The values of a sample within the bounds
+  dist <- dist_truncated(dist_sample(list(c(1, 4, 5, 9, 20))), 2, 10)
+  expect_equal(mean(dist), 6)
+  expect_equal(variance(dist), var(c(4, 5, 9)))
+})
+
+test_that("Infinite and undefined moments of truncated distributions", {
+  # The t distribution has infinite variance with 2 degrees of freedom, and
+  # P(X > x) = x^-1.5 for the Pareto distribution
+  dist <- dist_truncated(
+    c(dist_cauchy(0, 1), dist_cauchy(0, 1), dist_student_t(2, 0, 1), dist_pareto(1.5, 1)),
+    c(0, -Inf, 0, 2)
+  )
+  expect_equal(mean(dist), c(Inf, NA, sqrt(2), 6 + 2))
+  expect_equal(variance(dist), c(NA, NA, Inf, Inf))
+  # Finite with bounds on both sides
+  dist <- dist_truncated(dist_cauchy(0, 1), 0, 100)
+  expect_equal(mean(dist), log(1 + 100^2) / 2 / atan(100))
+  expect_equal(variance(dist), 100 / atan(100) - 1 - mean(dist)^2)
+})
+
+test_that("Moments of truncated distributions with point masses", {
+  # The mean and variance from the weights, means and variances of components
+  mix <- function(w, m, v) {
+    w <- w / sum(w)
+    mu <- sum(w * m)
+    c(mu, sum(w * (v + (m - mu)^2)))
+  }
+  moments <- function(x) c(mean(x), variance(x))
+
+  x <- dist_truncated(dist_inflated(dist_normal(100, 1), 0.2, 0), lower = 0)
+  expect_equal(moments(x), mix(c(0.2, 0.8), c(0, 100), c(0, 1)))
+  # The point is at, inside and outside of the bounds
+  for (at in c(0, 1, -1)) {
+    x <- dist_truncated(dist_inflated(dist_normal(), 0.2, at), lower = 0)
+    expect_equal(
+      moments(x),
+      mix(c(0.2 * (at >= 0), 0.4), c(at, 2 * dnorm(0)), c(0, 1 - 2 / pi))
+    )
+  }
+
+  m <- dist_mixture(dist_exponential(1), dist_poisson(3), weights = c(0.5, 0.5))
+  p <- dpois(2:60, 3)
+  pois <- mix(p, 2:60, 0)
+  expect_equal(
+    moments(dist_truncated(m, lower = 2)),
+    mix(c(exp(-2), sum(p)), c(3, pois[1]), c(1, pois[2]))
+  )
+  # Components outside of the bounds
+  m <- dist_mixture(dist_uniform(0, 1), dist_uniform(5, 6), weights = c(0.5, 0.5))
+  expect_equal(moments(dist_truncated(m, lower = 5)), c(5.5, 1 / 12))
+})

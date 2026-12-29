@@ -239,6 +239,7 @@ mean.dist_default <- function(x, ...){
   dist_type <- field(x_sup, "x")[[1]]
   if (!is.numeric(dist_type)) return(NA_real_)
   if (is.double(dist_type)) {
+    if (has_quantile(dx)) return(quantile_moment(dx, "mean"))
     limits <- field(x_sup, "lim")[[1]]
     tryCatch(
       stats::integrate(function(at) density(dx, at)[[1L]] * at, limits[1], limits[2])$value,
@@ -271,11 +272,14 @@ covariance.dist_default <- function(x, ...){
   if (!is.numeric(dist_type)) return(NA_real_)
   else if (is.matrix(dist_type)) stats::cov(generate(x, times = 1000)[[1L]])
   else if (is.double(dist_type)) {
+    if (has_quantile(dx)) return(quantile_moment(dx, "variance"))
     limits <- field(x_sup, "lim")[[1]]
+    mu <- mean(x)
+    if (!is.finite(mu)) return(NA_real_)
     tryCatch(
-      stats::integrate(function(at) density(dx, at)[[1L]] * at^2, limits[1], limits[2])$value,
+      stats::integrate(function(at) density(dx, at)[[1L]] * (at - mu)^2, limits[1], limits[2])$value,
       error = function(e) NA_real_
-    ) - mean(x)^2
+    )
   } else {
     out <- lattice_moments(x, x_sup)$variance
     if (!is.nan(out)) return(out)
