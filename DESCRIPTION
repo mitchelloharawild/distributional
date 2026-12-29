@@ -40,7 +40,7 @@ Description: Vectorised distribution objects with tools for manipulating,
     variances, intervals, and highest density regions.
 License: GPL-3
 Depends:
-    R (>= 4.0.0)
+    R (>= 4.1.0)
 Imports:
     vctrs (>= 0.3.0),
     rlang (>= 1.0.0),

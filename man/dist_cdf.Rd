@@ -64,8 +64,13 @@ interpolated c.d.f, which is constant between the given values:
 
 for \eqn{x_i \le t < x_{i+1}}, and zero beyond the given values. It is
 infinite at repeated values of \eqn{x} with different probabilities, which
-are point masses. The density follows any noise in the given values, so
-consider \code{\link[=dist_sample]{dist_sample()}} or a kernel density estimate with
+are point masses.
+
+The accuracy of the density depends on the number of values given. For exact
+quantiles or probabilities more values are better, and 100 to 200 are
+usually enough. For those estimated from a sample of size \eqn{n}, about
+\eqn{2 n^{1/3}}{2 n^(1/3)} values are suitable, as more values add noise to
+the density. Consider \code{\link[=dist_sample]{dist_sample()}} or a kernel density estimate with
 \code{\link[=dist_density]{dist_density()}} for a smooth density from a sample.
 
 \strong{Cumulative distribution function (c.d.f)}: Defined by linear

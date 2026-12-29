@@ -53,8 +53,13 @@
 #'
 #'   for \eqn{x_i \le t < x_{i+1}}, and zero beyond the given values. It is
 #'   infinite at repeated values of \eqn{x} with different probabilities, which
-#'   are point masses. The density follows any noise in the given values, so
-#'   consider [dist_sample()] or a kernel density estimate with
+#'   are point masses.
+#'
+#'   The accuracy of the density depends on the number of values given. For exact
+#'   quantiles or probabilities more values are better, and 100 to 200 are
+#'   usually enough. For those estimated from a sample of size \eqn{n}, about
+#'   \eqn{2 n^{1/3}}{2 n^(1/3)} values are suitable, as more values add noise to
+#'   the density. Consider [dist_sample()] or a kernel density estimate with
 #'   [dist_density()] for a smooth density from a sample.
 #'
 #'   **Cumulative distribution function (c.d.f)**: Defined by linear
@@ -113,6 +118,7 @@ format.dist_quantile <- function(x, ...){
 
 #' @export
 density.dist_quantile <- function(x, at, ...){
+  deprecate_kde_args(...)
   interp_density(x[["x"]], x[["quantile"]], at)
 }
 
@@ -241,6 +247,21 @@ interp_points <- function(x, y) {
 # describe a distribution by the values `x` at the cumulative probabilities `p`.
 # Linear interpolation between the given points is its own inverse, so the same
 # computations describe both parameterisations.
+
+# The density was a kernel density estimate, with `...` passed to
+# `stats::density()`. Other arguments aren't checked, as they may be for another
+# distribution (such as the `n` of `dist_convolved()` in a mixture).
+deprecate_kde_args <- function(...) {
+  if (any(...names() %in% c("bw", "adjust", "kernel", "window", "width", "weights"))) {
+    lifecycle::deprecate_warn(
+      when = "1.0.0",
+      what = I("Using kernel density arguments (such as `bw`) in `density()` of `dist_cdf()` and `dist_quantile()`"),
+      details = "They are ignored, as the density is now exact. Use `dist_sample()` or `dist_density()` for a smooth density.",
+      # The arguments come from the user, through the `density()` generic
+      user_env = rlang::global_env()
+    )
+  }
+}
 
 # The densities at `at` (of size `n` or 1) paired with each distribution, where
 # `x` and `p` are lists with the grids of each distribution. This is the slope of

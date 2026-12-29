@@ -132,7 +132,8 @@
   estimate from 1000 random draws, which changed with each call. The density is
   now constant between the given values, integrates to the probability that they
   cover, and doesn't use random numbers. Arguments for the kernel density
-  estimate (such as `bw`) are ignored.
+  estimate (such as `bw`) are deprecated and ignored.
+* distributional now requires R >= 4.1.0.
 * `c()` of many distributions is faster, and distributions from the same family
   are stored together even when they are not adjacent.
 * `cdf()` and `quantile()` gain a `tail` argument (`"lower"` or `"upper"`).
