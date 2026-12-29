@@ -229,14 +229,29 @@ support.dist_default <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_default <- function(x, ...){
-  # Crude test that works in *most* cases.
-  # Should be replaced with a more robust check using moments.
-  tryCatch(
-    unname(skewness(x) == 0),
-    error = function(e) rep_len(FALSE, vctrs::vec_size(x))
-  )
+is_dist_symmetric.dist_default <- function(x, ...){
+  if (vctrs::vec_size(x) != 1L) return(per_dist(x, is_dist_symmetric, ...))
+  if (dist_is_multivariate(x)) return(NA)
+  tryCatch(suppressWarnings({
+    pts <- if (is_lattice(x)) lattice_points(x)
+    if (length(pts)) {
+      # The points and their masses are the same when reversed
+      mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
+      pts <- as.double(pts[mass > 0])
+      mass <- mass[mass > 0]
+      return(all(abs(mass - rev(mass)) < 1e-10) && diff(range(pts + rev(pts))) < 1e-8)
+    }
+    # Quantiles in each tail are the same distance from the centre
+    p <- c(0.001, 0.01, seq(0.0301, 0.4901, by = 0.02))
+    q <- quantile(wrap_dist(list(x)), c(p, 1 - p))[[1L]]
+    if (!is.numeric(q)) return(NA)
+    q <- matrix(q, ncol = 2L)
+    diff(range(rowSums(q))) <= 1e-5 * (q[2L, 2L] - q[2L, 1L])
+  }), error = function(e) NA)
 }
+
+#' @export
+is_dist_unimodal.dist_default <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
 
 #' @export
 mean.dist_default <- function(x, ...){
@@ -353,7 +368,7 @@ hdr_threshold_mass <- function(y, mass, size) {
 # The threshold of one raw univariate distribution `x`, without random draws
 hdr_threshold <- function(x, size, n) {
   x <- hdr_unwrap(x)
-  if (is_unimodal(x)) {
+  if (isTRUE(is_dist_unimodal(x)) && !is_lattice(x)) {
     dx <- wrap_dist(list(x))
     out <- vapply(size, function(s) {
       if (s %in% 100) return(-Inf)

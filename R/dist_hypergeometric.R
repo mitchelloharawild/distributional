@@ -191,3 +191,6 @@ kurtosis.dist_hypergeometric <- function(x, ...) {
   out[which(d == 0)] <- NaN
   out
 }
+
+#' @export
+is_dist_unimodal.dist_hypergeometric <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

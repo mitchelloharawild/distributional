@@ -198,3 +198,6 @@ kurtosis.dist_weibull <- function(x, ...) {
   r <- mu / sigma
   (x[["scale"]]/sigma)^4 * gamma(1 + 4/x[["shape"]]) - 4*gamma*r -6*r^2 - r^4 - 3
 }
+
+#' @export
+is_dist_unimodal.dist_weibull <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

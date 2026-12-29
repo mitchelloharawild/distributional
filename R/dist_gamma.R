@@ -157,6 +157,9 @@ skewness.dist_gamma <- function(x, ...) 2 / sqrt(x[["shape"]])
 #' @export
 kurtosis.dist_gamma <- function(x, ...) 6 / x[["shape"]]
 
+#' @export
+is_dist_unimodal.dist_gamma <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
 S7::method(`+`, list(class_dist_gamma, class_dist_gamma)) <- function(e1, e2) {
   same <- near(e1$rate, e2$rate, 1e-12) %|% FALSE
   out <- dist_gamma(e1$shape[same] + e2$shape[same], e1$rate[same])

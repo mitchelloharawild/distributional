@@ -806,6 +806,12 @@ covariance.dist_transformed <- function(x, ...){
 }
 
 #' @export
+is_dist_unimodal.dist_transformed <- function(x, ...) {
+  # Other transformations can add or remove modes
+  ifelse(vapply(x[["transform"]], is_identity, logical(1L)), is_dist_unimodal(x[["dist"]]), NA)
+}
+
+#' @export
 variance.dist_transformed <- covariance.dist_transformed
 
 #' @method Math dist_transformed

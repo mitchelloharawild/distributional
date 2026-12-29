@@ -138,4 +138,7 @@ skewness.dist_logistic <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 kurtosis.dist_logistic <- function(x, ...) rep_len(6 / 5, vctrs::vec_size(x))
 
 #' @export
-has_symmetry.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+is_dist_unimodal.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

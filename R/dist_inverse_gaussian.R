@@ -155,3 +155,6 @@ mean.dist_inverse_gaussian <- function(x, ...){
 covariance.dist_inverse_gaussian <- function(x, ...){
   x[["m"]]^3/x[["s"]]
 }
+
+#' @export
+is_dist_unimodal.dist_inverse_gaussian <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

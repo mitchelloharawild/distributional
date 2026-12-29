@@ -277,3 +277,9 @@ kurtosis.dist_f <- function(x, ...) {
   b <- df1 * (df2 - 6) * (df2 - 8) * (df1 + df2 - 2)
   ifelse(!is.na(df2) & df2 > 8, 12 * a / b, NA_real_)
 }
+
+#' @export
+is_dist_unimodal.dist_f <- function(x, ...) {
+  # Noncentral distributions can have a second mode at 0
+  rep_len(if (is.null(x[["ncp"]])) TRUE else NA, vctrs::vec_size(x))
+}

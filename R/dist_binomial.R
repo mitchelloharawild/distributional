@@ -192,7 +192,10 @@ kurtosis.dist_binomial <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_binomial <- function(x, ...) x[["p"]] == 0.5
+is_dist_unimodal.dist_binomial <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_binomial <- function(x, ...) x[["p"]] == 0.5
 
 S7::method(`+`, list(class_dist_binomial, class_dist_binomial)) <- function(e1, e2) {
   same <- near(e1$p, e2$p, 1e-12) %|% FALSE

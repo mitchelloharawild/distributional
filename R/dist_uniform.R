@@ -147,4 +147,7 @@ skewness.dist_uniform <- function(x, ...) rep_len(0, vec_size(x))
 kurtosis.dist_uniform <- function(x, ...) rep_len(-6/5, vec_size(x))
 
 #' @export
-has_symmetry.dist_uniform <- function(x, ...) TRUE
+is_dist_unimodal.dist_uniform <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_uniform <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

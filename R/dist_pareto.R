@@ -152,3 +152,6 @@ mean.dist_pareto <- function(x, ...){
 covariance.dist_pareto <- function(x, ...){
   actuar::mpareto(2, x[["shape"]], x[["scale"]]) - actuar::mpareto(1, x[["shape"]], x[["scale"]])^2
 }
+
+#' @export
+is_dist_unimodal.dist_pareto <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

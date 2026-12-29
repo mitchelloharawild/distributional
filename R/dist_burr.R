@@ -153,3 +153,6 @@ covariance.dist_burr <- function(x, ...){
   m2 <- actuar::mburr(2, x[["s1"]], x[["s2"]], x[["r"]])
   -m1^2 + m2
 }
+
+#' @export
+is_dist_unimodal.dist_burr <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

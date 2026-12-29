@@ -167,7 +167,13 @@ kurtosis.dist_beta <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_beta <- function(x, ...) {
+is_dist_unimodal.dist_beta <- function(x, ...) {
+  # The density is U-shaped if both shapes are below 1
+  pmax(x[["shape1"]], x[["shape2"]]) >= 1
+}
+
+#' @export
+is_dist_symmetric.dist_beta <- function(x, ...) {
   a <- x[["shape1"]]
   b <- x[["shape2"]]
   a == b

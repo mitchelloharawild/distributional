@@ -164,6 +164,9 @@ kurtosis.dist_laplace <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_laplace <- function(x, ...) {
+is_dist_unimodal.dist_laplace <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_laplace <- function(x, ...) {
   rep_len(TRUE, vctrs::vec_size(x))
 }

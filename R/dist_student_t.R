@@ -265,4 +265,7 @@ covariance.dist_student_t <- function(x, ...){
 }
 
 #' @export
-has_symmetry.dist_student_t <- function(x, ...) TRUE
+is_dist_unimodal.dist_student_t <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_student_t <- function(x, ...) x[["ncp"]] %in% c(NA, 0)

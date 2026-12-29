@@ -215,6 +215,12 @@ kurtosis.dist_chisq <- function(x, ...) {
   12 / d * ((df + 4 * ncp) / d)
 }
 
+#' @export
+is_dist_unimodal.dist_chisq <- function(x, ...) {
+  # Noncentral distributions can have a second mode at 0
+  ifelse(x[["ncp"]] == 0, TRUE, NA)
+}
+
 S7::method(`+`, list(class_dist_chisq, class_dist_chisq)) <- function(e1, e2) {
   dist_chisq(e1$df + e2$df, e1$ncp + e2$ncp)
 }

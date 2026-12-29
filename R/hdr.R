@@ -172,7 +172,7 @@ hilo.hdr <- function(x, n = 512, ...){
 hdr_intervals <- function(dist, threshold, level, n) {
   raw <- hdr_unwrap(dist_elem(dist, 1L))
   dist <- wrap_dist(list(raw))
-  if (is_unimodal(raw)) {
+  if (isTRUE(is_dist_unimodal(raw)) && !is_lattice(raw)) {
     if (threshold == -Inf) {
       lim <- as.double(quantile(dist, c(0, 1))[[1L]])
       if (!anyNA(lim)) return(new_hilo(lim[1L], lim[2L], level))
@@ -382,23 +382,6 @@ hdr_unwrap <- function(x) {
     x <- dist_elem(x[["dist"]], 1L)
   }
   x
-}
-
-# Whether a raw distribution is from a continuous family known to have one mode
-is_unimodal <- function(x) {
-  isTRUE(switch(class(x)[1L],
-    dist_normal = , dist_student_t = , dist_cauchy = , dist_logistic = ,
-    dist_laplace = , dist_uniform = , dist_exponential = , dist_gamma = ,
-    dist_inverse_gamma = , dist_inverse_exponential = , dist_inverse_gaussian = ,
-    dist_lognormal = , dist_weibull = , dist_pareto = , dist_burr = ,
-    dist_gumbel = , dist_gev = TRUE,
-    dist_beta = pmax(x[["shape1"]], x[["shape2"]]) >= 1,
-    dist_chisq = x[["ncp"]] == 0,
-    dist_f = is.null(x[["ncp"]]),
-    dist_gpd = x[["shape"]] > -1,
-    dist_truncated = is_unimodal(dist_elem(x[["dist"]], 1L)),
-    FALSE
-  ))
 }
 
 # The shortest interval with probability `p` of a unimodal `dist`, which has equal

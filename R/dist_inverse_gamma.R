@@ -153,3 +153,6 @@ covariance.dist_inverse_gamma <- function(x, ...){
   s <- x[["s"]]
   ifelse(!is.na(s) & s > 2, 1/(x[["r"]]^2*(s-1)^2*(s-2)), NA_real_)
 }
+
+#' @export
+is_dist_unimodal.dist_inverse_gamma <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

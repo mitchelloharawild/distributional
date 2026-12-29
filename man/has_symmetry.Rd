@@ -12,20 +12,11 @@ has_symmetry(x, ...)
 \item{...}{Additional arguments used by methods.}
 }
 \value{
-A logical value indicating whether the distribution is symmetric.
+A logical vector.
 }
 \description{
-\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
 
-Determines whether a probability distribution is symmetric around its center.
+Use \code{\link[=is_dist_symmetric]{is_dist_symmetric()}} instead.
 }
-\examples{
-# Normal distribution is symmetric
-has_symmetry(dist_normal(mu = 0, sigma = 1))
-has_symmetry(dist_normal(mu = 5, sigma = 2))
-
-# Beta distribution symmetry depends on parameters
-has_symmetry(dist_beta(shape1 = 2, shape2 = 2))  # symmetric
-has_symmetry(dist_beta(shape1 = 2, shape2 = 5))  # not symmetric
-
-}
+\keyword{internal}

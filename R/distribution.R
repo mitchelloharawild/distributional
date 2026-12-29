@@ -1117,35 +1117,83 @@ is_distribution <- function(x) {
 }
 
 
-#' Check if a distribution is symmetric
+#' Check properties of distributions
 #'
 #' @description
 #' `r lifecycle::badge('experimental')`
 #'
-#' Determines whether a probability distribution is symmetric around its center.
+#' Checks if each distribution has a property. Unlike [`is_distribution()`], these
+#' give a result for each distribution in a vector.
+#'
+#' * `is_dist_symmetric()`: whether the distribution is symmetric around its centre.
+#' * `is_dist_unimodal()`: whether the density (or probability mass) never increases
+#'   after it has decreased. This includes flat and monotonic densities, such as
+#'   `dist_uniform()` and `dist_exponential()`.
 #'
 #' @param x The distribution(s).
 #' @param ... Additional arguments used by methods.
 #'
-#' @return A logical value indicating whether the distribution is symmetric.
+#' @return A logical vector with a value for each distribution, which is `NA` if it
+#'   isn't known. This includes missing and multivariate distributions.
+#'
+#' @details
+#' Symmetry is checked numerically from quantiles (or probability masses) if it
+#' isn't known for the family of the distribution.
+#'
+#' Whether a distribution is unimodal is only known for some families, and is `NA`
+#' for others such as `dist_mixture()`. [`hdr()`] is faster and more accurate for
+#' unimodal distributions. Packages can provide an `is_dist_unimodal()` method for
+#' their distributions, which should only be `TRUE` if this is certain.
 #'
 #' @examples
-#' # Normal distribution is symmetric
-#' has_symmetry(dist_normal(mu = 0, sigma = 1))
-#' has_symmetry(dist_normal(mu = 5, sigma = 2))
+#' is_dist_symmetric(dist_normal(mu = 5, sigma = 2))
 #'
-#' # Beta distribution symmetry depends on parameters
-#' has_symmetry(dist_beta(shape1 = 2, shape2 = 2))  # symmetric
-#' has_symmetry(dist_beta(shape1 = 2, shape2 = 5))  # not symmetric
+#' # These can depend on the parameters
+#' dist <- dist_beta(shape1 = c(2, 2, 0.5), shape2 = c(2, 5, 0.5))
+#' is_dist_symmetric(dist)
+#' is_dist_unimodal(dist)
 #'
+#' @name is_dist
+NULL
+
+#' @rdname is_dist
 #' @export
-has_symmetry <- function(x, ...) {
-  UseMethod("has_symmetry")
+is_dist_symmetric <- function(x, ...) {
+  UseMethod("is_dist_symmetric")
 }
 
 #' @export
-has_symmetry.distribution <- function(x, ...) {
-  apply_dist(x, has_symmetry, ..., .ptype = logical())
+is_dist_symmetric.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_symmetric, ..., .ptype = logical())
+}
+
+#' @rdname is_dist
+#' @export
+is_dist_unimodal <- function(x, ...) {
+  UseMethod("is_dist_unimodal")
+}
+
+#' @export
+is_dist_unimodal.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_unimodal, ..., .ptype = logical())
+}
+
+#' Check if a distribution is symmetric
+#'
+#' @description
+#' `r lifecycle::badge('deprecated')`
+#'
+#' Use [`is_dist_symmetric()`] instead.
+#'
+#' @inheritParams is_dist_symmetric
+#'
+#' @return A logical vector.
+#'
+#' @keywords internal
+#' @export
+has_symmetry <- function(x, ...) {
+  lifecycle::deprecate_soft("0.10.0", "has_symmetry()", "is_dist_symmetric()")
+  is_dist_symmetric(x, ...)
 }
 
 # One distribution per element, which is also used by lapply() and vapply()

@@ -333,6 +333,12 @@ mean.dist_truncated <- function(x, ...) truncated_moments(x, "mean", ...)
 #' @export
 covariance.dist_truncated <- function(x, ...) truncated_moments(x, "variance", ...)
 
+#' @export
+is_dist_unimodal.dist_truncated <- function(x, ...) {
+  # Truncation can also remove modes
+  ifelse(is_dist_unimodal(x[["dist"]]), TRUE, NA)
+}
+
 # The default `variance()` computes one distribution at a time
 #' @export
 variance.dist_truncated <- covariance.dist_truncated

@@ -181,3 +181,6 @@ covariance.dist_logarithmic <- function(x, ...){
   p <- x[["p"]]
   -(p^2 + p*log(1-p))/((1-p)*log(1-p))^2
 }
+
+#' @export
+is_dist_unimodal.dist_logarithmic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

@@ -215,7 +215,7 @@ test_that("hdr() of a multivariate family with one variate is supported", {
 })
 
 test_that("hdr() of point masses is the point", {
-  # Their skewness is undefined, so `has_symmetry()` is missing
+  # Their skewness is undefined, so symmetry can't be found from it
   expect_equal(hdr_ends(hdr(dist_degenerate(2))), list(lower = 2, upper = 2))
   expect_equal(hdr_ends(hdr(dist_degenerate(2), size = 80)), list(lower = 2, upper = 2))
   expect_equal(hilo(hdr(dist_degenerate(c(2, 5))))[[2]], new_hilo(5, 5, 95))

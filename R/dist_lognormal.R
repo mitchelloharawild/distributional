@@ -160,6 +160,9 @@ kurtosis.dist_lognormal <- function(x, ...) {
   exp(4*s2) + 2*exp(3*s2) + 3*exp(2*s2) - 6
 }
 
+#' @export
+is_dist_unimodal.dist_lognormal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
 # make a normal distribution from a lognormal distribution using the
 # specified base
 normal_dist_with_base <- function(x, base = exp(1)) {

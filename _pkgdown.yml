@@ -52,7 +52,7 @@ reference:
     - parameters.distribution
     - support.distribution
     - is_distribution
-    - has_symmetry
+    - is_dist
     - variates
 - subtitle: Intervals and regions
   contents:

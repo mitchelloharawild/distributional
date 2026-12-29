@@ -134,6 +134,12 @@ skewness.dist_na <- function(x, ...) rep_len(NA_real_, vctrs::vec_size(x))
 kurtosis.dist_na <- function(x, ...) rep_len(NA_real_, vctrs::vec_size(x))
 
 #' @export
+is_dist_symmetric.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
+is_dist_unimodal.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
 hdr.dist_na <- function(x, size = 95, ...) {
   n <- vctrs::vec_size(x)
   new_hdr(wrap_dist(list(x)), rep_len(NA_real_, n), rep_len(size, n))

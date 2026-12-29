@@ -303,3 +303,6 @@ covariance.dist_gev <- function(x, ...) {
     ifelse(finite, x[["scale"]]^2 * (g2 - g1^2) / sh^2, Inf)
   )
 }
+
+#' @export
+is_dist_unimodal.dist_gev <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

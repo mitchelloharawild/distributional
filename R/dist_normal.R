@@ -170,7 +170,10 @@ skewness.dist_normal <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 kurtosis.dist_normal <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 
 #' @export
-has_symmetry.dist_normal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+is_dist_unimodal.dist_normal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_normal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 S7::method(`+`, list(class_dist_normal, class_dist_normal)) <- function(e1, e2) {
   dist_normal(e1$mu + e2$mu, sqrt(e1$sigma^2 + e2$sigma^2))

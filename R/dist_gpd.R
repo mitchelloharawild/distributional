@@ -255,6 +255,9 @@ covariance.dist_gpd <- function(x, ...) {
 }
 
 #' @export
+is_dist_unimodal.dist_gpd <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
 support.dist_gpd <- function(x, ...) {
   shape <- x[["shape"]]
   location <- x[["location"]]

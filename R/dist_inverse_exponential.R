@@ -138,3 +138,6 @@ mean.dist_inverse_exponential <- function(x, ...){
 covariance.dist_inverse_exponential <- function(x, ...){
   rep_len(NA_real_, vctrs::vec_size(x))
 }
+
+#' @export
+is_dist_unimodal.dist_inverse_exponential <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

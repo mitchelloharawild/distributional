@@ -180,3 +180,6 @@ kurtosis.dist_bernoulli <- function(x, ...) {
   q <- 1 - x[["p"]]
   (1 - (6 * p * q)) / (p * q)
 }
+
+#' @export
+is_dist_unimodal.dist_bernoulli <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

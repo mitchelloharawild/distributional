@@ -143,7 +143,10 @@ kurtosis.dist_cauchy <- function(x, ...){
 }
 
 #' @export
-has_symmetry.dist_cauchy <- function(x, ...) TRUE
+is_dist_unimodal.dist_cauchy <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_cauchy <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 S7::method(`+`, list(class_dist_cauchy, class_dist_cauchy)) <- function(e1, e2) {
   dist_cauchy(e1$location + e2$location, e1$scale + e2$scale)

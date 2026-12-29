@@ -150,3 +150,6 @@ mean.dist_poisson_inverse_gaussian <- function(x, ...){
 covariance.dist_poisson_inverse_gaussian <- function(x, ...){
   x[["m"]]/x[["s"]] * (x[["m"]]^2 + x[["s"]])
 }
+
+#' @export
+is_dist_unimodal.dist_poisson_inverse_gaussian <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

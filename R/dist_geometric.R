@@ -153,3 +153,6 @@ skewness.dist_geometric <- function(x, ...) (2 - x[["p"]]) / sqrt(1 - x[["p"]])
 
 #' @export
 kurtosis.dist_geometric <- function(x, ...) 6 + (x[["p"]]^2 / (1 - x[["p"]]))
+
+#' @export
+is_dist_unimodal.dist_geometric <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

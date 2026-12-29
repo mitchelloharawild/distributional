@@ -234,7 +234,7 @@ test_that("empty and missing distributions give results of the usual type", {
     expect_identical(cdf(d, 1), rep(NA_real_, n))
     expect_identical(quantile(d, 0.5), rep(NA_real_, n))
     expect_identical(mean(d), rep(NA_real_, n))
-    expect_identical(has_symmetry(d), rep(NA, n))
+    expect_identical(is_dist_symmetric(d), rep(NA, n))
     expect_identical(format(d), rep(NA_character_, n))
     expect_identical(likelihood(d, list(1)), rep(NA_real_, n))
     expect_identical(generate(d, 1), vector("list", n))
@@ -367,4 +367,62 @@ test_that("c() keeps the names of distributions", {
   expect_named(c(x, dist_normal(3)), c("a", "b", ""))
   expect_named(c(x[1], x[2]), c("a", "b"))
   expect_named(c(u = dist_normal(1), v = dist_normal(2)), c("u", "v"))
+})
+
+test_that("is_dist_symmetric()", {
+  norm <- dist_normal(c(0, -3), 1)
+  symmetric <- c(
+    norm, dist_student_t(4), dist_uniform(0, 1), dist_beta(2, 2), dist_binomial(5, 0.5),
+    2 * dist_logistic(1, 2) + 1, dist_transformed(norm[1], identity, identity),
+    dist_truncated(norm[1], -1, 1), dist_sample(list(c(1, 2, 3))),
+    dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.5, 0.5)),
+    dist_mixture(dist_uniform(0, 1), dist_uniform(2, 3), weights = c(0.5, 0.5))
+  )
+  expect_identical(is_dist_symmetric(symmetric), rep(TRUE, length(symmetric)))
+
+  asymmetric <- c(
+    dist_student_t(4, ncp = 2), dist_gamma(2, 1), dist_beta(2, 5), dist_poisson(3), dist_poisson(100),
+    dist_bernoulli(0.499), dist_truncated(norm[1], -1, 2), exp(norm[1]),
+    # This has a skewness of 0
+    dist_weibull(3.6023494257197, 1),
+    dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.3, 0.7))
+  )
+  expect_identical(is_dist_symmetric(asymmetric), rep(FALSE, length(asymmetric)))
+
+  unknown <- c(dist_multivariate_normal(list(c(0, 0)), list(diag(2))), dist_categorical(list(c(0.5, 0.5)), list(c("a", "b"))))
+  expect_identical(is_dist_symmetric(unknown[1]), NA)
+  expect_identical(is_dist_symmetric(unknown[2]), NA)
+  lifecycle::expect_deprecated(expect_true(has_symmetry(norm[1])))
+})
+
+test_that("is_dist_unimodal()", {
+  expect_identical(is_dist_unimodal(dist_beta(c(2, 0.5, 0.5), c(5, 0.5, 3))), c(TRUE, FALSE, TRUE))
+  expect_identical(is_dist_unimodal(dist_chisq(3, c(0, 2))), c(TRUE, NA))
+  expect_identical(is_dist_unimodal(c(dist_f(2, 4), dist_f(2, 4, 1))), c(TRUE, NA))
+  mix <- dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.5, 0.5))
+  expect_identical(is_dist_unimodal(c(mix, dist_truncated(mix, 0, 1), dist_missing(1))), c(NA, NA, NA))
+  expect_identical(
+    is_dist_unimodal(c(dist_truncated(dist_normal(), 0, 1), dist_transformed(dist_normal(), identity, identity), exp(dist_gamma(2, 1)))),
+    c(TRUE, TRUE, NA)
+  )
+
+  # The density or mass of these never increases after it has decreased
+  p <- stats::ppoints(500)
+  for (d in list(
+    dist_normal(), dist_student_t(4, ncp = 2), dist_cauchy(0, 1), dist_logistic(0, 1), dist_laplace(0, 1),
+    dist_uniform(0, 1), dist_exponential(1), dist_gamma(0.5, 1), dist_gamma(5, 1), dist_inverse_gamma(3, 2),
+    dist_inverse_exponential(2), dist_inverse_gaussian(2, 3), dist_lognormal(0, 2), dist_weibull(0.7, 2),
+    dist_weibull(20, 1), dist_pareto(3, 2), dist_burr(2, 3, 1), dist_burr(0.5, 0.5, 1), dist_gumbel(0, 1),
+    dist_gev(0, 1, c(-1.5, 0.3)), dist_gpd(0, 1, c(-1.5, -1, 0.2)), dist_beta(0.5, 3), dist_chisq(1),
+    dist_f(5, 9), dist_poisson(3.5), dist_binomial(10, 0.3), dist_geometric(0.2), dist_negative_binomial(3, 0.4),
+    dist_hypergeometric(10, 20, 8), dist_logarithmic(0.7), dist_bernoulli(0.3), dist_poisson_inverse_gaussian(3, 0.5)
+  )) {
+    expect_identical(is_dist_unimodal(d), rep(TRUE, length(d)))
+    for (i in seq_along(d)) {
+      x <- unique(as.double(quantile(d[i], p)[[1]]))
+      y <- diff(density(d[i], x, log = TRUE)[[1]])
+      y <- sign(y[abs(y) > 1e-9])
+      expect_true(all(diff(y) <= 0), label = format(d[i]))
+    }
+  }
 })

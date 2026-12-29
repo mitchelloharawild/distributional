@@ -2,6 +2,11 @@
 
 ## Improvements
 
+* Added `is_dist_unimodal()` and `is_dist_symmetric()` to check properties of each
+  distribution, which are `NA` if not known. `is_dist_symmetric()` replaces
+  `has_symmetry()`, which is deprecated. It is now correct for noncentral
+  `dist_student_t()`, and for more truncated, transformed and mixture
+  distributions.
 * `hdr()` of unimodal distributions is faster and more accurate, as the shortest
   interval is found directly rather than from a grid of quantiles.
 * `density()` of transformed distributions is faster for many values, as the
