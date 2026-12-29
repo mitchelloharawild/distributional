@@ -261,22 +261,44 @@ pdf_quantile <- function(x, f, p) {
   j <- pmin(pmax(findInterval(p, d$cdf), 1L), n - 1L)
   target <- p - d$cdf[j]
 
-  # Solve target = f[j]*h + slope[j]*h^2/2 for h, in the form which is stable
-  # as the slope approaches zero (where the solution is target/f[j]).
-  denom <- d$f[j] + sqrt(pmax(d$f[j]^2 + 2 * d$slope[j] * target, 0))
-  h <- ifelse(denom > 0, 2 * target / denom, 0)
-
-  z[valid] <- pmin(d$x[j] + h, d$x[n])
+  z[valid] <- pmin(d$x[j] + pdf_width(target, d$f[j], d$slope[j]), d$x[n])
   out[ok] <- z
   out
 }
 
+# The width `h` from the start of an interval which has probability `target`,
+# given the density `f` at its start and its slope. This solves
+# target = f*h + slope*h^2/2 for h, in the form which is stable as the slope
+# approaches zero (where the solution is target/f).
+pdf_width <- function(target, f, slope) {
+  denom <- f + sqrt(pmax(f^2 + 2 * slope * target, 0))
+  ifelse(denom > 0, 2 * target / denom, 0)
+}
+
 #' @export
 generate.dist_pdf <- function(x, times, ...){
-  grid_generate(
-    vctrs::field(x, "x"), vctrs::field(x, "density"), times,
-    function(x, f, times) pdf_quantile(x, f, stats::runif(times))
-  )
+  at <- vctrs::field(x, "x")
+  size <- lengths(at)
+  times <- vctrs::vec_recycle(times, length(size))
+  id <- rep(seq_along(size), times)
+  u <- stats::runif(length(id))
+
+  # The intervals of all distributions, as in `density_intervals()`. Those from
+  # the last value of a distribution are to the next one, and aren't used.
+  at <- as.double(unlist(at, use.names = FALSE))
+  f <- as.double(unlist(vctrs::field(x, "density"), use.names = FALSE))
+  w <- diff(at)
+  last <- cumsum(size)
+  prob <- c(0, w * (f[-1L] + f[-length(f)]) / 2)[seq_along(at)]
+  prob[last - size + 1L] <- 0
+  cdf <- lapply(vctrs::vec_chop(prob, sizes = size), cumsum)
+
+  # Inverse transform sampling, as in `pdf_quantile()`
+  j <- grid_interval(cdf, vctrs::vec_chop(u, sizes = times))
+  target <- u - as.double(unlist(cdf, use.names = FALSE))[j]
+  slope <- (f[j + 1L] - f[j]) / w[j]
+  draws <- pmin(at[j] + pdf_width(target, f[j], slope), at[last[id]])
+  vctrs::vec_chop(draws, sizes = times)
 }
 
 # The mean and central moments E((X-mean)^2), ..., E((X-mean)^order) of a

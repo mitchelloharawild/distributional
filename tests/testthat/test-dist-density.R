@@ -204,3 +204,17 @@ test_that("density distributions with grids of different lengths", {
   expect_equal(lengths(g), c(3, 2, 4))
   expect_true(all(g[[3]] >= 0 & g[[3]] <= 2))
 })
+
+test_that("generate() of density distributions gives the quantiles of uniform draws", {
+  # Different lengths, and intervals without any probability
+  dist <- dist_density(
+    list(c(0, 1), c(0, 1, 2, 3, 4), c(-5, 0, 10), c(1, 2, 3)),
+    list(c(1, 1), c(0, 0.5, 0, 0, 1), c(0, 2 / 15, 0), c(0, 1, 0))
+  )
+  times <- c(5L, 50L, 1L, 20L)
+  set.seed(1)
+  g <- generate(dist, list(times))
+  set.seed(1)
+  expect_equal(g, lapply(1:4, function(i) quantile(dist[i], runif(times[i]))[[1]]))
+  expect_equal(lengths(generate(dist, list(c(2, 0, 0, 1)))), c(2L, 0L, 0L, 1L))
+})

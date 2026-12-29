@@ -116,7 +116,7 @@ cdf.dist_cdf <- function(x, q, ..., tail = "lower"){
 
 #' @export
 generate.dist_cdf <- function(x, times, ...){
-  grid_generate(x[["x"]], x[["cdf"]], times, interp_generate)
+  interp_generate(x[["x"]], x[["cdf"]], times)
 }
 
 #' @export

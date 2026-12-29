@@ -118,8 +118,9 @@
   `?Ops.distribution`.
 * `generate()` is much faster for many distributions from the same family, as the
   values of `dist_normal()`, `dist_poisson()`, `dist_sample()`,
-  `dist_categorical()`, `dist_multivariate_normal()`, `dist_multivariate_t()` and
-  `dist_dirichlet()` are now drawn together. The draws for a given seed are
+  `dist_categorical()`, `dist_multivariate_normal()`, `dist_multivariate_t()`,
+  `dist_dirichlet()`, `dist_cdf()`, `dist_quantile()` and `dist_density()` are now
+  drawn together. The draws for a given seed are
   unchanged, except for `dist_categorical()` with equal probabilities or with 200
   or more categories. `generate()` of multivariate normal and t distributions can
   now also have `times` of 0.

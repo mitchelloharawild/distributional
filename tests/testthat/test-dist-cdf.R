@@ -57,3 +57,35 @@ test_that("CDF distributions with grids of different lengths", {
     vctrs::field(support(dist), "lim"), list(c(-3, 3), c(0, 2))
   )
 })
+
+test_that("generate() of grid distributions gives the same draws as approx()", {
+  # Different lengths, unsorted, tied and missing points, part of [0, 1], and
+  # infinite values
+  x <- list(c(1, 2, 4), c(5, -1, 2, 3), c(0, 1, 2, 3), c(0, 1, NA, 3), c(-Inf, 0, 1, Inf))
+  p <- list(c(0, 0.3, 1), c(1, 0, 0.2, 0.7), c(0.1, 0.5, 0.5, 0.8), c(0, 0.4, 0.6, 1), c(0, 0.4, 0.6, 1))
+  times <- c(20L, 10L, 0L, 5L, 10L)
+  loop <- function(i) approx(p[[i]], x[[i]], runif(times[i], min(p[[i]]), max(p[[i]])), ties = mean)$y
+  for (dist in list(dist_cdf(x, p), dist_quantile(x, p))) {
+    set.seed(1)
+    g <- generate(dist, list(times))
+    set.seed(1)
+    expect_equal(g, lapply(1:5, loop))
+  }
+  times[] <- 50L
+  set.seed(1)
+  g <- generate(dist_cdf(x, p), 50)
+  set.seed(1)
+  expect_equal(g, lapply(1:5, loop))
+
+  # Draws beyond the points which aren't missing
+  x <- c(0, 1, NA)
+  p <- c(0, 0.5, 1)
+  set.seed(1)
+  g <- generate(dist_cdf(list(x), list(p)), 20)[[1]]
+  set.seed(1)
+  expect_equal(g, approx(p, x, runif(20))$y)
+  expect_true(anyNA(g))
+
+  expect_error(generate(dist_cdf(list(1), list(0.5)), 1), "At least two values")
+  expect_error(generate(dist_cdf(list(1:3), list(c(0, 1))), 1), "same length")
+})

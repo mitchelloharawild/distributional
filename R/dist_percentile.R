@@ -118,7 +118,7 @@ cdf.dist_quantile <- function(x, q, ..., tail = "lower"){
 
 #' @export
 generate.dist_quantile <- function(x, times, ...){
-  grid_generate(x[["x"]], x[["quantile"]], times, interp_generate)
+  interp_generate(x[["x"]], x[["quantile"]], times)
 }
 
 #' @export
@@ -143,11 +143,19 @@ grid_map <- function(x, y, at, f, ...) {
   )
 }
 
-# Generate `times[i]` draws from the grids of the `i`th distribution, with
-# `f(grid_x, grid_y, times)` returning the draws.
-grid_generate <- function(x, y, times, f) {
-  times <- vctrs::vec_recycle(times, length(x))
-  lapply(seq_along(x), function(i) f(x[[i]], y[[i]], times[i]))
+# The interval of the `i`th sorted grid `at[[i]]` containing each of the values
+# `v[[i]]`, as the position of its start in all of the grids together. This is
+# the last one of any tied values. The search is all that needs to be done for
+# each grid in turn, and `.bincode()` is quick for a single value.
+grid_interval <- function(at, v) {
+  size <- lengths(at)
+  j <- .mapply(function(at, v) .bincode(v, at, FALSE, TRUE), list(at, v), NULL)
+  j <- as.integer(unlist(j, use.names = FALSE))
+  # Values can be beyond the last point due to rounding error
+  id <- rep(seq_along(at), lengths(v))
+  beyond <- which(is.na(j))
+  j[beyond] <- size[id[beyond]] - 1L
+  j + (cumsum(size) - size)[id]
 }
 
 # Core computations shared by dist_quantile() and dist_cdf(), which both
@@ -157,7 +165,7 @@ grid_generate <- function(x, y, times, f) {
 
 interp_density <- function(x, p, at, ...) {
   d <- density(
-    interp_generate(x, p, 1000), from = min(at, x), to = max(at, x), ..., na.rm = TRUE
+    interp_generate(list(x), list(p), 1000)[[1L]], from = min(at, x), to = max(at, x), ..., na.rm = TRUE
   )
   stats::approx(d$x, d$y, xout = at)$y
 }
@@ -172,8 +180,66 @@ interp_cdf <- function(x, p, q) {
   stats::approx(x = x, y = p, xout = q)$y
 }
 
+# Generate `times[i]` draws from the `i`th distribution, where `x` and `p` are
+# lists with the grids of each distribution. This gives the same values as
+# `approx(p[[i]], x[[i]], runif(times[i], min(p[[i]]), max(p[[i]])))`.
 interp_generate <- function(x, p, times) {
-  stats::approx(p, x, xout = stats::runif(times, min(p), max(p)))$y
+  n <- length(x)
+  times <- vctrs::vec_recycle(times, n)
+  size <- lengths(p)
+  if (any(lengths(x) != size)) {
+    abort("The values and probabilities of a distribution must be the same length.")
+  }
+  id <- rep(seq_len(n), times)
+  lo <- vapply(p, min, numeric(1L))
+  hi <- vapply(p, max, numeric(1L))
+  u <- stats::runif(length(id), lo[id], hi[id])
+
+  x <- as.list(x)
+  p <- as.list(p)
+  missing <- FALSE
+  for (i in seq_len(n)) {
+    has_na <- anyNA(x[[i]]) || anyNA(p[[i]])
+    missing <- missing || has_na
+    if (has_na || is.unsorted(p[[i]], strictly = TRUE)) {
+      points <- interp_points(x[[i]], p[[i]])
+      x[[i]] <- points$x
+      p[[i]] <- points$p
+    }
+  }
+  if (any(lengths(p) < 2L)) {
+    abort("At least two values with different probabilities are needed to interpolate a distribution.")
+  }
+
+  j <- grid_interval(p, vctrs::vec_chop(u, sizes = times))
+  x <- as.double(unlist(x, use.names = FALSE))
+  p <- as.double(unlist(p, use.names = FALSE))
+  x0 <- x[j]
+  x1 <- x[j + 1L]
+  p0 <- p[j]
+  p1 <- p[j + 1L]
+  out <- x0 + (x1 - x0) * ((u - p0) / (p1 - p0))
+  # Draws at a point next to an infinite value
+  if (anyNA(out)) {
+    i <- which(is.nan(out) & u == p0)
+    out[i] <- x0[i]
+    i <- which(is.nan(out) & u == p1)
+    out[i] <- x1[i]
+  }
+  # There are no values beyond the points, if those at the ends were missing
+  if (missing) out[which(u < p0 | u > p1)] <- NA_real_
+  vctrs::vec_chop(out, sizes = times)
+}
+
+# The points of a distribution as they are used by `approx()`: without missing
+# values, sorted by probability, and with the mean value of tied probabilities
+interp_points <- function(x, p) {
+  ok <- !is.na(x) & !is.na(p)
+  i <- order(p[ok])
+  x <- x[ok][i]
+  p <- p[ok][i]
+  point <- match(p, unique(p))
+  list(x = as.double(rowsum(x, point)) / tabulate(point), p = unique(p))
 }
 
 interp_mean <- function(x, p) {
