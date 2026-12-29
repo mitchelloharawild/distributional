@@ -319,7 +319,7 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
   # `hilo()`. The quantiles and densities below are for one variate.
   if (dist_is_multivariate(x)) {
     d <- n_variates(x)
-    margins <- record_marginals(x, seq_len(d))
+    margins <- record_marginals(x, seq_len(d), simulate = TRUE)
     out <- lapply(seq_len(d), function(j) hdr(margins[j], size, n = n))
     names(out) <- seq_len(d)
     return(vctrs::new_data_frame(out))

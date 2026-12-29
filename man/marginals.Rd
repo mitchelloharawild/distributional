@@ -33,7 +33,8 @@ Marginal distributions are supported for the multivariate normal (giving
 \code{\link[=dist_normal]{dist_normal()}}), multivariate t (\code{\link[=dist_student_t]{dist_student_t()}}), multinomial
 (\code{\link[=dist_binomial]{dist_binomial()}}), Dirichlet (\code{\link[=dist_beta]{dist_beta()}}), degenerate, sample
 (\code{\link[=dist_sample]{dist_sample()}}), mixture (the mixture of the marginal distributions of its
-components) and bundle families.
+components) and bundle families. It is also supported for \code{\link[=dist_chain]{dist_chain()}} with
+known \code{marginal} distributions.
 }
 \examples{
 d <- c(

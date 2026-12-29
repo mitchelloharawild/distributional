@@ -53,10 +53,9 @@
   the next step and the change of state. Steps can be univariate or multivariate.
   Each chain is one multivariate distribution, and `subvec::unfurl_longer()`
   gives a vector with a position for each step, where `generate()` draws whole
-  paths. The steps of linear chains of normal distributions have exact
-  statistics, and are shown as their marginal distributions with an arrow, such as
-  `→N(10, 2)`. For other chains, known marginal distributions can be given with
-  the `marginal` function (#140).
+  paths. The marginal distributions of the steps can be given with the `marginal`
+  function, for exact statistics and `marginals()`. The steps are then shown
+  as these distributions with an arrow, such as `→N(10, 2)` (#140).
 
 ## Improvements
 

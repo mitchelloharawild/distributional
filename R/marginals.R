@@ -48,7 +48,7 @@ record_marginals.dist_sample <- function(x, j, ...) {
 #' @export
 record_marginals.dist_mixture <- function(x, j, ...) {
   comps <- field(x, "dist")[[1L]]
-  marg <- lapply(seq_along(comps), function(k) record_marginals(dist_elem(comps, k), j))
+  marg <- lapply(seq_along(comps), function(k) record_marginals(dist_elem(comps, k), j, ...))
   do.call(dist_mixture, c(marg, list(weights = field(x, "w")[[1L]])))
 }
 
@@ -101,6 +101,6 @@ joint_marginal.dist_sample <- function(x, j, ...) {
 #' @export
 joint_marginal.dist_mixture <- function(x, j, ...) {
   comps <- field(x, "dist")[[1L]]
-  marg <- lapply(seq_along(comps), function(k) joint_marginal(dist_elem(comps, k), j))
+  marg <- lapply(seq_along(comps), function(k) joint_marginal(dist_elem(comps, k), j, ...))
   do.call(dist_mixture, c(marg, list(weights = field(x, "w")[[1L]])))
 }

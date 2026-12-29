@@ -110,7 +110,7 @@ test_that("linear operations agree with matrix algebra", {
   Sigma[6, 6] <- S[[3]]
   mu <- c(1, 2, 3, 0, 0, 5)
   v <- unfurl_longer(c(
-    dist_multivariate_normal(list(1:3), S[1]), dist_chain(function(y, i) dist_normal(y, 2), 0, steps = 2), dist_normal(5, sqrt(2))
+    dist_multivariate_normal(list(1:3), S[1]), dist_multivariate_normal(list(c(0, 0)), S[2]), dist_normal(5, sqrt(2))
   ))
   for (k in 1:30) {
     i <- sample(6, 5, replace = TRUE)

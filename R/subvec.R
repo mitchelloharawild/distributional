@@ -188,7 +188,7 @@ S7::method(sv_dimnames, class_distribution) <- function(x, ...) {
 # each position `(i, j)` (none missing), as a distribution vector of
 # univariate distributions. Univariate distributions are their own marginal
 # distribution.
-variate_marginals <- function(x, i, j) {
+variate_marginals <- function(x, i, j, ...) {
   if (!length(i)) return(x[0L])
   w <- variate_widths(x)
   multi <- w[i] > 1L & !is.na(x)[i]
@@ -196,7 +196,7 @@ variate_marginals <- function(x, i, j) {
   out[is.na(out)] <- NA
   for (k in unique(i[multi])) {
     pos <- which(i == k)
-    out[pos] <- record_marginals(dist_elem(x, k), j[pos])
+    out[pos] <- record_marginals(dist_elem(x, k), j[pos], ...)
   }
   variates(out) <- NULL
   out
@@ -222,7 +222,8 @@ variate_marginals <- function(x, i, j) {
 #' [dist_normal()]), multivariate t ([dist_student_t()]), multinomial
 #' ([dist_binomial()]), Dirichlet ([dist_beta()]), degenerate, sample
 #' ([dist_sample()]), mixture (the mixture of the marginal distributions of its
-#' components) and bundle families.
+#' components) and bundle families. It is also supported for [dist_chain()] with
+#' known `marginal` distributions.
 #'
 #' @param x A distribution vector, or a `class_variates` vector (from
 #'   [subvec::unfurl_longer()] of a distribution vector).
@@ -278,12 +279,12 @@ S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
   for (k in unique(i[family(x)[i] %in% c("mvnorm", "chain")])) {
     at <- which(i == k)
     rec <- dist_elem(x, k)
-    if (is.null(gaussian_moments(rec)) && !inherits(rec, "dist_chain_marginal")) next
-    normal <- format(record_marginals(rec, j[at]), ...)
+    if (!inherits(rec, c("dist_mvnorm", "dist_chain_marginal"))) next
+    marginal <- format(record_marginals(rec, j[at]), ...)
     out[at] <- if (inherits(rec, "dist_chain")) {
-      paste0(if (is_utf8_output()) "\u2192" else ">", normal)
+      paste0(if (is_utf8_output()) "\u2192" else ">", marginal)
     } else {
-      paste0("MVN", sub("^MVN\\[[^]]*\\]", "", out[at]), sub("^N", "", normal))
+      paste0("MVN", sub("^MVN\\[[^]]*\\]", "", out[at]), sub("^N", "", marginal))
     }
   }
   out
@@ -319,7 +320,7 @@ S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
     rec <- dist_elem(x, i)
     if (inherits(rec, "bundle")) return(bundle_slice(rec, j))
     if (shaped && !is.null(kept)) {
-      return(if (length(j) == 1L) record_marginals(rec, j) else joint_marginal(rec, j))
+      return(if (length(j) == 1L) record_marginals(rec, j, ...) else joint_marginal(rec, j, ...))
     }
     abort(c(
       sprintf(
@@ -418,12 +419,13 @@ variate_matrix <- function(res, k) {
 )
 
 # The marginal distribution of the variate at each position of `x`, or the joint
-# distribution of its variates for slices of an array, as a distribution vector
+# distribution of its variates for slices of an array, as a distribution vector.
+# These are simulated for chains with unknown marginal distributions.
 position_marginals <- function(x) {
   out <- if (is.null(subvec::sv_margin(x))) {
-    subvec::sv_apply(x, identity, .part = variate_marginals)
+    subvec::sv_apply(x, identity, .part = function(x, i, j) variate_marginals(x, i, j, simulate = TRUE))
   } else {
-    subvec::sv_furl_each(x)
+    subvec::sv_furl_each(x, simulate = TRUE)
   }
   # Without any (non-missing) positions, there may be no distributions
   if (!inherits(out, "distribution")) out <- vec_init(new_dist(), length(x))

@@ -69,32 +69,24 @@
 #'
 #'   where \eqn{x_t} is the state after step \eqn{t}.
 #'
-#'   **Linear normal chains**: If each step is normal with a mean that is linear
-#'   in the earlier steps and a variance that doesn't depend on them, then the
-#'   marginal distribution of every step is normal. All statistics are then exact,
-#'   and unfurled steps are shown as these normal distributions, with an arrow
-#'   as they depend on each other. This is found by
-#'   comparing paths of the chain up to four standard deviations from its mean, so
-#'   any changes in behaviour beyond these are ignored.
+#'   **Marginal distributions**: The distribution of each step on its own is
+#'   usually wider than the distribution given by `dist`, as the earlier steps are
+#'   unknown. These distributions are given by `marginal`, and are used for the
+#'   statistics of each step (such as the mean, variance and quantiles). Unfurled
+#'   steps are shown as these distributions, with an arrow as they depend on each
+#'   other. [marginals()] replaces a chain with these distributions, which
+#'   removes the dependence between the steps. It is an error without `marginal`.
 #'
-#'   **Marginal distributions**: The distribution of each step on its own is wider
-#'   than the distribution given by `dist`, as the earlier steps are unknown.
-#'   [marginals()] replaces a chain with these distributions, which removes the
-#'   dependence between the steps.
+#'   `marginal` isn't checked against `dist` and `update`. It doesn't describe the
+#'   dependence between steps, so `generate()`, the density and the covariance
+#'   always use `dist` and `update`.
 #'
-#'   For chains other than linear normal chains, these distributions can be given
-#'   by `marginal`. They are then used for the statistics of each step (such as
-#'   the mean, variance and quantiles), and are shown for unfurled steps. As
-#'   `marginal` doesn't describe the dependence between steps, `generate()`, the
-#'   density, the covariance, and statistics of several steps still use `dist` and
-#'   `update`. It is an error if `marginal` has a different mean or variance to a
-#'   linear normal chain, but it isn't checked for other chains.
-#'
-#'   **Other chains**: Without `marginal`, statistics other than the density are estimated from
-#'   simulated paths, so they change slightly each time they are computed. The
-#'   number of paths is given by the `times` argument of the statistic (5000 by
-#'   default). Use [dist_sample()] to simulate the paths once, for statistics and
-#'   arithmetic that all use the same paths.
+#'   **Simulated statistics**: The covariance, and the statistics of each step
+#'   without `marginal`, are estimated from simulated paths, so they change
+#'   slightly each time they are computed. The number of paths is given by the
+#'   `times` argument of the statistic (5000 by default). Use [dist_sample()] to
+#'   simulate the paths once, for statistics that all use the same paths, and for
+#'   arithmetic and totals of the steps.
 #'
 #'   **Support**: The support of the first step for every step, extended to
 #'   infinity from any limits other than zero.
@@ -103,17 +95,22 @@
 #'   `vignette("chains", package = "distributional")` for ARIMA and ETS models.
 #'
 #' @examples
-#' # A random walk from 10
-#' dist <- dist_chain(function(y, i) dist_normal(y, 1), init = 10, steps = 4)
+#' # A random walk from 10, where the variance of each step on its own increases
+#' dist <- dist_chain(
+#'   dist = function(y, i) dist_normal(y, 1), init = 10, steps = 4,
+#'   marginal = function(init, i) dist_normal(init, sqrt(i))
+#' )
 #' dist
-#' covariance(dist)
 #'
 #' # The distribution of each step, which are dependent
 #' steps <- subvec::unfurl_longer(dist)
 #' steps
 #' hilo(steps, 80)
 #' generate(steps, 3)
-#' steps[4] - steps[3]
+#'
+#' # The change in the last step, from a sample of paths
+#' paths <- subvec::unfurl_longer(dist_sample(dist, 1000))
+#' variance(paths[4] - paths[3])
 #'
 #' # A random walk with steps that become more variable
 #' variance(dist_chain(function(y, i) dist_normal(y, i), init = 10, steps = 4))
@@ -158,18 +155,15 @@
 #'
 #' @name dist_chain
 #' @export
-dist_chain <- function(dist, init, update = NULL, steps, marginal = NULL) {
+dist_chain <- function(dist, init, update = function(state, y, i) y, steps, marginal = NULL) {
   check_required(dist)
   check_required(init)
   check_required(steps)
   steps <- vec_cast(steps, integer())
   if (anyNA(steps) || any(steps < 1L)) abort("`steps` must be a positive number.")
   init <- chain_init(init)
-  if (is.null(update)) {
-    if (any(vapply(init, is.list, logical(1L)))) {
-      abort("`update` is required for states with several parts.")
-    }
-    update <- function(state, y, i) y
+  if (missing(update) && any(vapply(init, is.list, logical(1L)))) {
+    abort("`update` is required for states with several parts.")
   }
   args <- vec_recycle_common(
     dist = chain_functions(dist, "dist", 2L), init = init,
@@ -189,8 +183,7 @@ dist_chain <- function(dist, init, update = NULL, steps, marginal = NULL) {
 }
 
 # Chains with the same number of steps. `steps` becomes an n x steps x variables
-# array, which has the shape of the chain. Linear chains of normal distributions
-# also store the mean and covariance of their steps, which `marginal` must match.
+# array, which has the shape of the chain.
 new_chain <- function(x) {
   h <- x$steps[1L]
   groups <- chain_groups(x)
@@ -198,49 +191,19 @@ new_chain <- function(x) {
   k <- vapply(first, step_variates, integer(1L))
   vars <- unique(lapply(first, variates))
   out <- rep(dist_missing(1L), length(x$steps))
-  slice <- function(at, size) {
-    rec <- lapply(x, vctrs::vec_slice, at)
-    rec$steps <- array(rep(seq_len(h * size), each = length(at)), c(length(at), h, size))
-    rec
-  }
 
-  moments <- vector("list", length(x$steps))
   for (g in seq_along(groups)) {
     at <- groups[[g]]
     if (h == 1L) {
       variates(first[[g]]) <- NULL
       out[at] <- first[[g]]
-    } else if (isTRUE(all(family(first[[g]]) %in% c("normal", "mvnorm")))) {
-      moments[at] <- tryCatch(
-        suppressWarnings(chain_moments(slice(at, k[g]), seq_along(at))),
-        chain_error = function(e) moments[at]
-      )
+      next
     }
-  }
-  if (h > 1L) for (size in unique(k)) {
-    at <- unlist(groups[k == size])
-    normal <- !vapply(moments[at], is.null, logical(1L))
-    known <- !vapply(x$marginal[at], is.null, logical(1L))
-    if (any(!normal & !known)) {
-      out[at[!normal & !known]] <- new_dist(!!!slice(at[!normal & !known], size), class = "dist_chain")
-    }
-    if (any(!normal & known)) {
-      rec <- slice(at[!normal & known], size)
-      chain_marginals(rec, mean, 1L)
-      out[at[!normal & known]] <- new_dist(!!!rec, class = c("dist_chain_marginal", "dist_chain"))
-    }
-    if (any(normal & known)) {
-      check_marginals(slice(at[normal & known], size), moments[at[normal & known]])
-    }
-    if (any(normal)) {
-      at <- at[normal]
-      out[at] <- new_dist(
-        !!!slice(at, size),
-        mu = as_param_array(lapply(moments[at], `[[`, "mu"), 1L),
-        sigma = as_param_array(lapply(moments[at], `[[`, "sigma"), 2L),
-        class = c("dist_chain", "dist_chain_normal")
-      )
-    }
+    rec <- lapply(x, vctrs::vec_slice, at)
+    rec$steps <- array(rep(seq_len(h * k[g]), each = length(at)), c(length(at), h, k[g]))
+    known <- !is.null(rec$marginal[[1L]])
+    if (known) chain_marginals(rec, mean, 1L)
+    out[at] <- new_dist(!!!rec, class = c(if (known) "dist_chain_marginal", "dist_chain"))
   }
 
   # The steps are the first dimension of the variates
@@ -387,55 +350,6 @@ chain_paths <- function(x, i, value) {
   matrix(y, n)
 }
 
-# The mean and covariance of each of the chains `i`, or `NULL` for the chains
-# that aren't linear and normal. The effect of each innovation is the change
-# from the path without innovations, and other paths check that these are linear.
-chain_moments <- function(x, i) {
-  h <- dim(x[["steps"]])[2L]
-  k <- dim(x[["steps"]])[3L]
-  size <- h * k
-  z <- rbind(
-    0, diag(size), 4, -4, rep_len(c(4, -4), size),
-    3 * sin(seq_len(size)^2), 0.1 * cos(3 * seq_len(size)^2)
-  )
-  m <- nrow(z)
-  n <- length(i)
-  linear <- rep(TRUE, n)
-  y <- chain_paths(x, rep(i, each = m), function(d, t) {
-    if (!isTRUE(all(family(d) == if (k == 1L) "normal" else "mvnorm"))) {
-      abort("Not a normal chain.", class = "chain_error")
-    }
-    par <- moments_by_row(d, k)
-    at <- rep_len(seq_along(d), n * m)
-    mu <- par$mu[at, , drop = FALSE]
-    sigma <- par$sigma[at, , drop = FALSE]
-
-    # The covariance must be the same for every path of a chain
-    first <- (seq_len(n) - 1L) * m + 1L
-    base <- sigma[first, , drop = FALSE]
-    scale <- 1e-8 * do.call(pmax, lapply(seq_len(k^2), function(j) abs(base[, j])))
-    same <- rowSums(abs(sigma - base[rep(seq_len(n), each = m), ]) <= rep(scale, each = m)) == k^2
-    linear <<- linear & colSums(matrix(same, m)) %in% m
-
-    z_t <- z[, t + (seq_len(k) - 1L) * h, drop = FALSE]
-    if (k == 1L) return(mu + sqrt(rep(base, each = m)) * z_t[, 1L])
-    mu + do.call(rbind, lapply(seq_len(n), function(j) {
-      if (!linear[j]) return(0 * z_t)
-      e <- eigen(matrix(base[j, ], k), symmetric = TRUE)
-      z_t %*% (sqrt(pmax(e$values, 0)) * t(e$vectors))
-    }))
-  })
-
-  lapply(seq_len(n), function(j) {
-    path <- y[(j - 1L) * m + seq_len(m), , drop = FALSE]
-    if (!linear[j] || !all(is.finite(path))) return(NULL)
-    effects <- sweep(path[1L + seq_len(size), , drop = FALSE], 2L, path[1L, ])
-    expected <- sweep(z %*% effects, 2L, path[1L, ], `+`)
-    if (any(abs(path - expected) > 1e-8 * max(abs(path)))) return(NULL)
-    list(mu = path[1L, ], sigma = crossprod(effects))
-  })
-}
-
 # A statistic of the `marginal` distributions of `steps`, as a matrix with a row
 # for each chain and a column for each variate
 chain_marginals <- function(x, stat, steps = seq_len(dim(x[["steps"]])[2L])) {
@@ -453,29 +367,6 @@ chain_marginals <- function(x, stat, steps = seq_len(dim(x[["steps"]])[2L])) {
     }
   }
   matrix(out, nrow(out))
-}
-
-# Compare `marginal` with the exact `moments` of linear normal chains
-check_marginals <- function(x, moments) {
-  mu <- do.call(rbind, lapply(moments, `[[`, "mu"))
-  sigma2 <- do.call(rbind, lapply(moments, function(m) diag(m$sigma)))
-  tol <- 1e-6 * sqrt(max(sigma2))
-  same <- abs(chain_marginals(x, mean) - mu) <= tol + 1e-6 * abs(mu) &
-    abs(chain_marginals(x, variance) - sigma2) <= 1e-6 * max(sigma2)
-  if (isTRUE(all(same))) return(invisible())
-  step <- min(which(!(same %in% TRUE), arr.ind = FALSE) - 1L) %/% nrow(mu) %% dim(x[["steps"]])[2L] + 1L
-  abort(sprintf(
-    "The `marginal` function of a chain has a different mean or variance to the chain given by `dist` and `update` (step %i).",
-    step
-  ), call = NULL)
-}
-
-# The mean and covariance matrix of (multivariate) normal distributions, as
-# matrices with a row for each distribution
-moments_by_row <- function(d, k) {
-  par <- parameters(d)
-  if (k == 1L) return(list(mu = matrix(par$mu), sigma = matrix(par$sigma^2)))
-  list(mu = mean(d), sigma = do.call(rbind, lapply(covariance(d), as.vector)))
 }
 
 #' @export
@@ -531,15 +422,9 @@ generate.dist_chain <- function(x, times, ...) {
   out
 }
 
-# The joint distribution of the steps as a family record, for statistics: exact
-# for linear chains of normal distributions, or a sample of simulated paths
-chain_joint <- function(x, times) {
-  out <- if (inherits(x, "dist_chain_normal")) {
-    dist_multivariate_normal(x[["mu"]], x[["sigma"]])
-  } else {
-    dist_sample(generate(x, times))
-  }
-  out@x[[1L]]
+# A sample of simulated paths as a family record, for statistics
+chain_sample <- function(x, times) {
+  dist_sample(generate(x, times))@x[[1L]]
 }
 
 # The parameters are those of the chain, rather than of its steps
@@ -551,34 +436,28 @@ parameters.dist_chain <- function(x, ...) {
 }
 
 #' @export
-gaussian_moments.dist_chain <- function(x) {
-  if (!inherits(x, "dist_chain_normal")) return(NULL)
-  list(mu = param_slice(x[["mu"]], 1L), sigma = param_slice(x[["sigma"]], 1L))
-}
-
-#' @export
 cdf.dist_chain <- function(x, q, ..., times = 5000, tail = "lower") {
-  cdf(chain_joint(x, times), q, tail = tail)
+  cdf(chain_sample(x, times), q, tail = tail)
 }
 
 #' @export
 quantile.dist_chain <- function(x, p, kind = c("marginal", "equicoordinate"), ..., times = 5000, tail = "lower") {
-  quantile(chain_joint(x, times), p, kind = match.arg(kind), tail = tail)
+  quantile(chain_sample(x, times), p, kind = match.arg(kind), tail = tail)
 }
 
 #' @export
 median.dist_chain <- function(x, ..., times = 5000) {
-  median(chain_joint(x, times))
+  median(chain_sample(x, times))
 }
 
 #' @export
 mean.dist_chain <- function(x, ..., times = 5000) {
-  mean(chain_joint(x, times))
+  mean(chain_sample(x, times))
 }
 
 #' @export
 covariance.dist_chain <- function(x, ..., times = 5000) {
-  covariance(chain_joint(x, times))
+  covariance(chain_sample(x, times))
 }
 
 #' @export
@@ -604,18 +483,30 @@ support.dist_chain <- function(x, ...) {
   )
 }
 
-# A univariate first step has the distribution given by the initial state, and
-# other steps are samples from the same paths
+# Marginal distributions are only simulated for statistics (with `simulate`), where
+# a univariate first step has the distribution given by the initial state
 #' @export
-record_marginals.dist_chain <- function(x, j, ..., times = 5000) {
-  out <- record_marginals(chain_joint(x, times), j)
+record_marginals.dist_chain <- function(x, j, ..., simulate = FALSE, times = 5000) {
+  if (!simulate) {
+    abort(c(
+      sprintf("The marginal distributions of `%s` are unknown.", format(x)),
+      i = "Give them with the `marginal` argument of `dist_chain()`, or use `dist_sample(x, times)` for a sample of paths."
+    ), call = NULL)
+  }
+  out <- record_marginals(chain_sample(x, times), j)
   if (dim(x[["steps"]])[3L] == 1L) out[j == 1L] <- chain_first(x, 1L)
   out
 }
 
 #' @export
-joint_marginal.dist_chain <- function(x, j, ..., times = 5000) {
-  joint_marginal(chain_joint(x, times), j)
+joint_marginal.dist_chain <- function(x, j, ..., simulate = FALSE, times = 5000) {
+  if (!simulate) {
+    abort(c(
+      sprintf("The joint distribution of some of the variates of `%s` is unknown.", format(x)),
+      i = "Use `dist_sample(x, times)` for a sample of paths."
+    ), call = NULL)
+  }
+  joint_marginal(chain_sample(x, times), j)
 }
 
 # Statistics of single steps use the distributions given by `marginal`

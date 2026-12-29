@@ -208,7 +208,7 @@ record_marginals.bundle <- function(x, j, ...) {
   out <- lapply(seq_along(j), function(k) {
     s <- comp[k]
     if (parts$w[s] == 1L) return(parts$flat[s])
-    record_marginals(dist_elem(parts$flat, s), j[k] - parts$offset[s])
+    record_marginals(dist_elem(parts$flat, s), j[k] - parts$offset[s], ...)
   })
   out <- do.call(c, out)
   variates(out) <- NULL

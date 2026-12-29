@@ -21,16 +21,23 @@ These are *chains* of distributions. A chain is a single multivariate distributi
 
 ## Describing a chain
 
-`dist_chain()` needs the distribution of the next step given the current state, and the initial state. This is a function of the state and the number of the step. By default the state is the value of the last step, so a random walk from 20 is:
+`dist_chain()` needs the distribution of the next step given the current state, and the initial state. This is a function of the state and the number of the step. By default the state is the value of the last step, so a random walk from 20 has steps that are normal with a mean of the last step:
 
 ```{r}
-walk <- dist_chain(function(y, i) dist_normal(y, 1), init = 20, steps = 10)
+walk <- dist_chain(
+  dist = function(y, i) dist_normal(y, 1),
+  init = 20,
+  steps = 10,
+  marginal = function(init, i) dist_normal(init, sqrt(i))
+)
 walk
 steps <- unfurl_longer(walk)
 steps
 ```
 
-Each step is normal given the last step, with a variance of 1. The last step is also uncertain when forecasting, so the distribution of each step on its own has a variance which increases along the chain. These marginal distributions are exact for chains of normal distributions where each step is linear in the others, and are shown for the unfurled steps. The arrow shows that the steps depend on each other.
+Each step is normal given the last step, with a variance of 1. The last step is also uncertain when forecasting, so the distribution of each step on its own has a variance which increases along the chain. These are the marginal distributions, given by `marginal` as a function of the initial state and the number of steps from it. They are shown for the unfurled steps, with an arrow as the steps depend on each other.
+
+`marginal` is optional. Without it, the statistics of each step are estimated from simulated paths, and `marginals()` is an error.
 
 Statistics of single steps are those of their marginal distributions:
 
@@ -54,18 +61,19 @@ for (type in names(paths)) {
 }
 ```
 
-Statistics of several steps account for their dependence. The change over one step has the variance of a single innovation, and the total of all steps has a much larger variance than the sum of their variances:
+The marginal distributions don't describe how the steps depend on each other, so results from several steps need a sample of paths. The change over one step has the variance of a single innovation, and the total of all steps has a much larger variance than the sum of their variances:
 
 ```{r}
-variance(steps[10] - steps[9])
-sum(steps)
-sum(independent)
+paths <- unfurl_longer(dist_sample(walk, 5000))
+variance(paths[10] - paths[9])
+variance(sum(paths))
+variance(sum(independent))
 ```
 
 Comparisons give the probability of an event, such as an increase between two steps:
 
 ```{r}
-steps[10] > steps[1]
+paths[10] > paths[1]
 ```
 
 ## Forecasting models
@@ -76,7 +84,7 @@ The functions are given many paths at once. Single numbers in the state are vect
 
 ### ETS
 
-An ETS model with additive errors, trend and seasonality has a level, a slope and seasonal states:
+An ETS model with additive errors, trend and seasonality has a level, a slope and seasonal states. The variance of its forecasts has a known formula, from the effect of each earlier error:
 
 ```{r}
 alpha <- 0.4
@@ -93,13 +101,22 @@ ets_aaa <- dist_chain(
       s = cbind(state$s[, -1], state$s[, 1] + gamma * e)
     )
   },
-  steps = 8
+  steps = 8,
+  marginal = function(init, i) {
+    j <- seq_len(i - 1)
+    effect <- alpha + beta * j + gamma * (j %% 4 == 0)
+    dist_normal(
+      init$l + i * init$b + init$s[, (i - 1) %% 4 + 1],
+      3 * sqrt(1 + sum(effect^2))
+    )
+  }
 )
 ets_aaa
+unfurl_longer(ets_aaa)
 hilo(unfurl_longer(ets_aaa), 80)
 ```
 
-With multiplicative errors the standard deviation depends on the state, so the steps aren't normal after the first. The density is exact, and other statistics are estimated from simulated paths:
+With multiplicative errors the standard deviation depends on the state, so the steps aren't normal after the first. Without `marginal`, the density is exact and other statistics are estimated from simulated paths:
 
 ```{r}
 ets_mnn <- dist_chain(
@@ -129,7 +146,8 @@ arima_111 <- dist_chain(
   },
   steps = 5
 )
-unfurl_longer(arima_111)
+arima_111
+hilo(unfurl_longer(arima_111), 80)
 ```
 
 ### Several series
@@ -202,9 +220,7 @@ resid <- c(-2.1, -0.4, 0.1, 0.3, 0.6, 1.5)
 dist_chain(function(y, i) y + dist_sample(list(resid)), init = 20, steps = 4)
 ```
 
-### Known marginal distributions
-
-The statistics of these chains are estimated from simulated paths. If you know the distribution of each step given only the initial state, then `marginal` gives it directly. Here a chain moves between two states, with a probability of 0.9 of a 1 after a 1, and 0.2 after a 0:
+Marginal distributions can also be known for other families. Here a chain moves between two states, with a probability of 0.9 of a 1 after a 1, and 0.2 after a 0:
 
 ```{r}
 state <- dist_chain(
@@ -217,8 +233,6 @@ steps <- unfurl_longer(state)
 steps
 mean(steps)
 ```
-
-The step number of `marginal` is the number of steps from the initial state. Paths and results from several steps, such as `sum(steps)`, still use `dist` and `update`.
 
 ## Dependent samples
 
@@ -244,7 +258,7 @@ unfurl_longer(dist, margin = "step")
 unfurl(dist)
 ```
 
-Samples are also the way to use operations without an exact result, such as transforming the steps of a normal chain back from the log scale:
+Samples are also the way to use operations on the steps of a chain, such as transforming them back from the log scale:
 
 ```{r}
 log_steps <- dist_chain(function(y, i) dist_normal(y, 0.1), init = log(20), steps = 4)

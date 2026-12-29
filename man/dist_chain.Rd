@@ -4,7 +4,13 @@
 \alias{dist_chain}
 \title{A chain of dependent distributions}
 \usage{
-dist_chain(dist, init, update = NULL, steps, marginal = NULL)
+dist_chain(
+  dist,
+  init,
+  update = function(state, y, i) y,
+  steps,
+  marginal = NULL
+)
 }
 \arguments{
 \item{dist}{A function of the state and the number of the step, such as
@@ -80,48 +86,45 @@ given the earlier steps, which is exact,
 
 where \eqn{x_t} is the state after step \eqn{t}.
 
-\strong{Linear normal chains}: If each step is normal with a mean that is linear
-in the earlier steps and a variance that doesn't depend on them, then the
-marginal distribution of every step is normal. All statistics are then exact,
-and unfurled steps are shown as these normal distributions, with an arrow
-as they depend on each other. This is found by
-comparing paths of the chain up to four standard deviations from its mean, so
-any changes in behaviour beyond these are ignored.
+\strong{Marginal distributions}: The distribution of each step on its own is
+usually wider than the distribution given by \code{dist}, as the earlier steps are
+unknown. These distributions are given by \code{marginal}, and are used for the
+statistics of each step (such as the mean, variance and quantiles). Unfurled
+steps are shown as these distributions, with an arrow as they depend on each
+other. \code{\link[=marginals]{marginals()}} replaces a chain with these distributions, which
+removes the dependence between the steps. It is an error without \code{marginal}.
 
-\strong{Marginal distributions}: The distribution of each step on its own is wider
-than the distribution given by \code{dist}, as the earlier steps are unknown.
-\code{\link[=marginals]{marginals()}} replaces a chain with these distributions, which removes the
-dependence between the steps.
+\code{marginal} isn't checked against \code{dist} and \code{update}. It doesn't describe the
+dependence between steps, so \code{generate()}, the density and the covariance
+always use \code{dist} and \code{update}.
 
-For chains other than linear normal chains, these distributions can be given
-by \code{marginal}. They are then used for the statistics of each step (such as
-the mean, variance and quantiles), and are shown for unfurled steps. As
-\code{marginal} doesn't describe the dependence between steps, \code{generate()}, the
-density, the covariance, and statistics of several steps still use \code{dist} and
-\code{update}. It is an error if \code{marginal} has a different mean or variance to a
-linear normal chain, but it isn't checked for other chains.
-
-\strong{Other chains}: Without \code{marginal}, statistics other than the density are estimated from
-simulated paths, so they change slightly each time they are computed. The
-number of paths is given by the \code{times} argument of the statistic (5000 by
-default). Use \code{\link[=dist_sample]{dist_sample()}} to simulate the paths once, for statistics and
-arithmetic that all use the same paths.
+\strong{Simulated statistics}: The covariance, and the statistics of each step
+without \code{marginal}, are estimated from simulated paths, so they change
+slightly each time they are computed. The number of paths is given by the
+\code{times} argument of the statistic (5000 by default). Use \code{\link[=dist_sample]{dist_sample()}} to
+simulate the paths once, for statistics that all use the same paths, and for
+arithmetic and totals of the steps.
 
 \strong{Support}: The support of the first step for every step, extended to
 infinity from any limits other than zero.
 }
 \examples{
-# A random walk from 10
-dist <- dist_chain(function(y, i) dist_normal(y, 1), init = 10, steps = 4)
+# A random walk from 10, where the variance of each step on its own increases
+dist <- dist_chain(
+  dist = function(y, i) dist_normal(y, 1), init = 10, steps = 4,
+  marginal = function(init, i) dist_normal(init, sqrt(i))
+)
 dist
-covariance(dist)
 
 # The distribution of each step, which are dependent
 steps <- subvec::unfurl_longer(dist)
 steps
 hilo(steps, 80)
 generate(steps, 3)
-steps[4] - steps[3]
+
+# The change in the last step, from a sample of paths
+paths <- subvec::unfurl_longer(dist_sample(dist, 1000))
+variance(paths[4] - paths[3])
 
 # A random walk with steps that become more variable
 variance(dist_chain(function(y, i) dist_normal(y, i), init = 10, steps = 4))
