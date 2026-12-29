@@ -483,8 +483,7 @@ support.dist_chain <- function(x, ...) {
   )
 }
 
-# Marginal distributions are only simulated for statistics (with `simulate`), where
-# a univariate first step has the distribution given by the initial state
+# Marginal distributions are only simulated for statistics (with `simulate`)
 #' @export
 record_marginals.dist_chain <- function(x, j, ..., simulate = FALSE, times = 5000) {
   if (!simulate) {
@@ -493,9 +492,7 @@ record_marginals.dist_chain <- function(x, j, ..., simulate = FALSE, times = 500
       i = "Give them with the `marginal` argument of `dist_chain()`, or use `dist_sample(x, times)` for a sample of paths."
     ), call = NULL)
   }
-  out <- record_marginals(chain_sample(x, times), j)
-  if (dim(x[["steps"]])[3L] == 1L) out[j == 1L] <- chain_first(x, 1L)
-  out
+  record_marginals(chain_sample(x, times), j)
 }
 
 #' @export

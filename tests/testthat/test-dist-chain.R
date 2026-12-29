@@ -197,8 +197,8 @@ test_that("chains of other families are simulated", {
   expect_equal(cor(generate(steps, 20000)[[1]], generate(steps, 20000)[[2]]), 0, tolerance = 0.05)
   g <- generate(steps, 20000)
   expect_equal(cor(g[[3]], g[[4]]), 0.5 * sqrt(v[3] / v[4]), tolerance = 0.05)
-  # The first step is exact
-  expect_equal(quantile(steps[1], 0.9), qpois(0.9, 3.5))
+  # Every step is simulated, including the first
+  expect_true(all(family(position_marginals(steps)) == "sample"))
   expect_equal(quantile(steps, 0.5), median(steps))
   expect_equal(cdf(dist, t(rep(Inf, 4))), 1)
   expect_error(exp(steps), "Use samples")
