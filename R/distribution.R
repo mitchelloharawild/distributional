@@ -164,7 +164,7 @@ format.distribution <- function(x, ...) {
   for (w in unique(stats::na.omit(n_variates(x)))) {
     d <- paste(variate_dims(vars, w), collapse = ",")
     out <- sub(
-      sprintf("^(MVN|MVT|Dirichlet|Multinomial\\(.*\\)|Degen|bundle)\\[%i\\]", w),
+      sprintf("^(MVN|MVT|Dirichlet|Multinomial\\(.*\\)|Degen|bundle|chain)\\[%i\\]", w),
       sprintf("\\1[%s]", d), out
     )
   }

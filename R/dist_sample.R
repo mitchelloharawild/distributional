@@ -19,8 +19,7 @@
 #'   distributions), or a list of m x k matrices or data frames. The variates can
 #'   have several dimensions, such as the steps of a sequence and the variables
 #'   measured at each step, given as an n x m x k1 x k2 array or a list of
-#'   m x k1 x k2 arrays. A [posterior::rvar()] gives one distribution, with each
-#'   of its elements as a variate.
+#'   m x k1 x k2 arrays.
 #'
 #'   For distributions, `dist_sample()` draws a sample from each. The variates of
 #'   multivariate distributions (such as the steps of a [dist_chain()]) are drawn
@@ -100,7 +99,7 @@
 #'   **Dependent samples**: The draws of a multivariate sample are kept together,
 #'   so `subvec::unfurl_longer()` gives a vector of dependent samples with one
 #'   position per variate. Arithmetic and maths on these are computed draw by
-#'   draw, as for [posterior::rvar()]. See [class_variates].
+#'   draw. See [class_variates].
 #'
 #'   **Sequences**: The variates can be the steps of a sequence, where each draw
 #'   is a path. This is different to the chains of an MCMC sampler, which are
@@ -155,11 +154,6 @@ dist_sample <- function(x, times = 5000){
     out <- dist_sample(generate(x, times))
     variates(out) <- variates(x)
     return(out)
-  }
-  if (inherits(x, "rvar")) {
-    require_package("posterior")
-    x <- posterior::draws_of(x)
-    x <- list(if (length(x) == nrow(x)) as.vector(x) else x)
   }
   if (is.list(x) && !is.object(x)) {
     x[] <- lapply(x, function(e) if (is.data.frame(e)) as.matrix(e) else if (is.array(e)) unclass(e) else e)

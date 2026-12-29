@@ -14,8 +14,7 @@ distributions, an n x m x k array (m draws of k variates for each of n
 distributions), or a list of m x k matrices or data frames. The variates can
 have several dimensions, such as the steps of a sequence and the variables
 measured at each step, given as an n x m x k1 x k2 array or a list of
-m x k1 x k2 arrays. A \code{\link[posterior:rvar]{posterior::rvar()}} gives one distribution, with each
-of its elements as a variate.
+m x k1 x k2 arrays.
 
 For distributions, \code{dist_sample()} draws a sample from each. The variates of
 multivariate distributions (such as the steps of a \code{\link[=dist_chain]{dist_chain()}}) are drawn
@@ -108,7 +107,7 @@ empirical sample.
 \strong{Dependent samples}: The draws of a multivariate sample are kept together,
 so \code{subvec::unfurl_longer()} gives a vector of dependent samples with one
 position per variate. Arithmetic and maths on these are computed draw by
-draw, as for \code{\link[posterior:rvar]{posterior::rvar()}}. See \link{class_variates}.
+draw. See \link{class_variates}.
 
 \strong{Sequences}: The variates can be the steps of a sequence, where each draw
 is a path. This is different to the chains of an MCMC sampler, which are

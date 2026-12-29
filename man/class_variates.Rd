@@ -62,7 +62,7 @@ Arithmetic, maths and summaries of variates keep the dependence between the
 positions, and the result refers to a new joint distribution of the positions:
 \itemize{
 \item Samples (\code{\link[=dist_sample]{dist_sample()}}) are computed draw by draw, as
-\code{\link[posterior:rvar]{posterior::rvar()}} does. This includes operations between different
+the posterior package does. This includes operations between different
 samples, which must have the same number of draws. \code{\link[=cumsum]{cumsum()}}, \code{\link[=cumprod]{cumprod()}},
 \code{\link[=cummax]{cummax()}} and \code{\link[=cummin]{cummin()}} accumulate along the positions, and \code{\link[=sum]{sum()}},
 \code{\link[=prod]{prod()}}, \code{\link[=min]{min()}} and \code{\link[=max]{max()}} summarise them as one distribution.

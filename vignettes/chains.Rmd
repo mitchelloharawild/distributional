@@ -174,9 +174,26 @@ dist_chain(
 )
 ```
 
+### Several variables
+
+Steps can be multivariate, such as in a vector autoregression where each variable depends on the last value of every variable. The value of a step is then a matrix with a row for each path and a column for each variable:
+
+```{r}
+phi <- matrix(c(0.7, 0.2, -0.1, 0.5), 2)
+sigma <- matrix(c(1, 0.5, 0.5, 2), 2, dimnames = list(c("x", "y"), c("x", "y")))
+var1 <- dist_chain(
+  dist = function(y, i) dist_multivariate_normal(y %*% t(phi), list(sigma)),
+  init = list(c(10, 5)),
+  steps = 3
+)
+var1
+unfurl_longer(var1, margin = "step")
+unfurl(var1)
+```
+
 ### Other distributions
 
-Steps can have any univariate distribution. Counts can depend on the previous count, and a sample of residuals gives bootstrapped paths:
+Steps can have any distribution. Counts can depend on the previous count, and a sample of residuals gives bootstrapped paths:
 
 ```{r}
 dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
@@ -187,7 +204,7 @@ dist_chain(function(y, i) y + dist_sample(list(resid)), init = 20, steps = 4)
 
 ## Dependent samples
 
-`dist_sample()` draws a sample from a distribution, keeping the variates of each draw together. Existing draws can be given as a matrix or data frame, with a row for each draw and a column for each variate. Arithmetic on the unfurled samples is computed draw by draw, as for `posterior::rvar()` (which can also be given to `dist_sample()`).
+`dist_sample()` draws a sample from a distribution, keeping the variates of each draw together. Existing draws can be given as a matrix or data frame, with a row for each draw and a column for each variate. Arithmetic on the unfurled samples is computed draw by draw.
 
 ```{r}
 posterior <- dist_multivariate_normal(list(c(1, 2)), list(matrix(c(1, 0.9, 0.9, 1), 2)))

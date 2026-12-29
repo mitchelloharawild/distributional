@@ -40,11 +40,9 @@
   their own.
 * Arithmetic, maths and summaries now work for unfurled variates, keeping the
   dependence between their positions. Dependent samples are computed draw by draw
-  (as `posterior::rvar()` does), and sums, differences, `cumsum()`, `sum()` and
+  (as for the draws of `posterior::rvar()`), and sums, differences, `cumsum()`, `sum()` and
   rescaling of normal distributions are exact. Comparisons give the probability
   as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
-* `dist_sample()` accepts a `posterior::rvar()`, giving one distribution with
-  each of its elements as a variate (#27).
 * `dist_sample()` accepts distributions, and draws a sample from each with
   `dist_sample(dist, times)`. Multivariate distributions are sampled jointly. It
   also accepts data frames of draws in a list, with a column for each variate, and
@@ -54,7 +52,7 @@
   of ARIMA and ETS models. It is described by functions for the distribution of
   the next step and the change of state. Each chain is one multivariate
   distribution, and linear chains of normal distributions are simplified to
-  `dist_multivariate_normal()`. `subvec::unfurl_longer()` gives a vector with a
+  `dist_multivariate_normal()`. Steps can be univariate or multivariate. `subvec::unfurl_longer()` gives a vector with a
   position for each step, where `generate()` draws whole paths (#140).
 
 ## Improvements

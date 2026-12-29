@@ -8,7 +8,7 @@ dist_chain(dist, init, update = NULL, steps)
 }
 \arguments{
 \item{dist}{A function of the state and the number of the step, such as
-\verb{function(state, i)}, which gives the (univariate) distribution of the step.}
+\verb{function(state, i)}, which gives the distribution of the step.}
 
 \item{init}{The initial state of each chain. For states of a single number, a
 vector with a number for each chain. For states with several parts, a named
@@ -34,7 +34,8 @@ random walks, Markov chains, and the forecasts of models such as ARIMA and ETS.
 
 A chain is a single multivariate distribution with a variate for each step.
 Use \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} for a vector with one position for each step
-(see \link{class_variates}).
+(see \link{class_variates}). If the steps are multivariate, the variates of the chain
+are an array with dimensions for the steps and their variables.
 }
 \details{
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_chain.html}{pkgdown} which renders math nicely.
@@ -54,6 +55,12 @@ chains. Change only the other parts of the state in \code{update} to keep them.
 The arguments are always given by position, so they can have any names (such as
 \code{t} for the step number of a time series). The step number is a single number
 from 1 to \code{steps}, which is the same for all paths.
+
+\strong{Multivariate steps}: The value of a step with several variables is a matrix
+with a row for each path and a column for each variable. The dimensions of the
+variates are named \code{step} and \code{variable}, for unfurling with the \code{margin}
+argument of \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}}. These dimensions are only available if
+all of the chains have the same steps and variables.
 
 In the following, let \eqn{Y_1, \ldots, Y_h} be the steps of the chain, and
 \eqn{f(y \mid x)} be the density of \code{dist} given the state \eqn{x}.
@@ -110,6 +117,15 @@ dist_chain(
   },
   steps = 6
 )
+
+# A vector autoregression, with two variables in each step
+phi <- matrix(c(0.7, 0.2, -0.1, 0.5), 2)
+dist <- dist_chain(
+  function(y, i) dist_multivariate_normal(y \%*\% t(phi), list(diag(2))),
+  init = list(c(10, 5)), steps = 4
+)
+dist
+subvec::unfurl_longer(dist, margin = "step")
 
 # Counts which depend on the previous count
 dist <- dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)

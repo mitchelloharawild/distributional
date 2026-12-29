@@ -93,18 +93,6 @@ test_that("comparisons of variates are probabilities", {
   expect_equal(walk == walk, rep(TRUE, 4))
 })
 
-test_that("rvars are samples of their joint distribution", {
-  skip_if_not_installed("posterior")
-  x <- matrix(rnorm(30), 10)
-  r <- posterior::rvar(x)
-  expect_equal(dist_sample(r), dist_sample(list(x)))
-  expect_equal(sample_x(exp(unfurl_longer(dist_sample(r)))), unname(posterior::draws_of(exp(r))), ignore_attr = TRUE)
-  expect_equal(dist_sample(r[1]), dist_sample(list(x[, 1])))
-
-  a <- posterior::rvar(array(rnorm(60), c(10, 2, 3)), dimnames = list(g = c("a", "b"), NULL))
-  expect_equal(unname(variates(dist_sample(a))), list(c("a", "b"), c("1", "2", "3")))
-})
-
 test_that("distributions at different positions of each operand are the same", {
   v <- unfurl_longer(dist_multivariate_normal(list(c(0, 0), c(10, 10)), list(cbind(c(1, 0.5), c(0.5, 1.25)), cbind(c(1, 1), 1:2))))
   expect_equal(sum(v[c(1, 3)] - v[c(3, 1)]), dist_normal(0, 0))
@@ -168,9 +156,3 @@ test_that("constants and bundles of normal variates are supported", {
   expect_equal(sum(unfurl_longer(marginals(furl(walk)))), dist_normal(10, sqrt(10)))
 })
 
-test_that("rvars keep the names of their dimensions", {
-  skip_if_not_installed("posterior")
-  x <- posterior::rvar(array(rnorm(60), c(10, 2, 3)), dimnames = list(g = c("a", "b"), t = c("x", "y", "z")))
-  expect_named(variates(dist_sample(x)), c("g", "t"))
-  expect_length(unfurl_longer(dist_sample(x), margin = "g"), 2)
-})

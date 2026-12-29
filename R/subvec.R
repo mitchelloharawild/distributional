@@ -53,7 +53,7 @@
 #' positions, and the result refers to a new joint distribution of the positions:
 #'
 #' * Samples ([dist_sample()]) are computed draw by draw, as
-#'   [posterior::rvar()] does. This includes operations between different
+#'   the posterior package does. This includes operations between different
 #'   samples, which must have the same number of draws. [cumsum()], [cumprod()],
 #'   [cummax()] and [cummin()] accumulate along the positions, and [sum()],
 #'   [prod()], [min()] and [max()] summarise them as one distribution.

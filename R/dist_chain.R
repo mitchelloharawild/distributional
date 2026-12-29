@@ -11,10 +11,11 @@
 #'
 #' A chain is a single multivariate distribution with a variate for each step.
 #' Use [subvec::unfurl_longer()] for a vector with one position for each step
-#' (see [class_variates]).
+#' (see [class_variates]). If the steps are multivariate, the variates of the chain
+#' are an array with dimensions for the steps and their variables.
 #'
 #' @param dist A function of the state and the number of the step, such as
-#'   `function(state, i)`, which gives the (univariate) distribution of the step.
+#'   `function(state, i)`, which gives the distribution of the step.
 #' @param init The initial state of each chain. For states of a single number, a
 #'   vector with a number for each chain. For states with several parts, a named
 #'   list (one chain), or a data frame with a row for each chain. A list without
@@ -44,6 +45,12 @@
 #'   The arguments are always given by position, so they can have any names (such as
 #'   `t` for the step number of a time series). The step number is a single number
 #'   from 1 to `steps`, which is the same for all paths.
+#'
+#'   **Multivariate steps**: The value of a step with several variables is a matrix
+#'   with a row for each path and a column for each variable. The dimensions of the
+#'   variates are named `step` and `variable`, for unfurling with the `margin`
+#'   argument of [subvec::unfurl_longer()]. These dimensions are only available if
+#'   all of the chains have the same steps and variables.
 #'
 #'   In the following, let \eqn{Y_1, \ldots, Y_h} be the steps of the chain, and
 #'   \eqn{f(y \mid x)} be the density of `dist` given the state \eqn{x}.
@@ -104,6 +111,15 @@
 #'   steps = 6
 #' )
 #'
+#' # A vector autoregression, with two variables in each step
+#' phi <- matrix(c(0.7, 0.2, -0.1, 0.5), 2)
+#' dist <- dist_chain(
+#'   function(y, i) dist_multivariate_normal(y %*% t(phi), list(diag(2))),
+#'   init = list(c(10, 5)), steps = 4
+#' )
+#' dist
+#' subvec::unfurl_longer(dist, margin = "step")
+#'
 #' # Counts which depend on the previous count
 #' dist <- dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
 #' dist
@@ -138,28 +154,55 @@ dist_chain <- function(dist, init, update = NULL, steps) {
   missing <- vapply(args$init, function(s) is.null(s) || anyNA(unlist(s)), logical(1L))
   for (at in split(which(!missing), args$steps[!missing])) {
     x <- lapply(args, vctrs::vec_slice, at)
-    x$steps <- matrix(seq_len(x$steps[1L]), length(at), x$steps[1L], byrow = TRUE)
-    out[at] <- new_chain(x[c("dist", "init", "update", "steps")])
+    part <- new_chain(x[c("dist", "init", "update", "steps")])
+    out[at] <- part
+    if (length(at) == sum(!missing)) variates(out) <- variates(part)
   }
   out
 }
 
-# Chains with the same number of steps, as simpler distributions where possible
+# Chains with the same number of steps, as simpler distributions where possible.
+# `steps` becomes an n x steps x variables array, which has the shape of the chain.
 new_chain <- function(x) {
-  n <- nrow(x$steps)
-  h <- ncol(x$steps)
-  out <- new_dist(!!!x, class = "dist_chain")
-  for (at in chain_groups(x)) {
-    first <- chain_first(x, at)
+  h <- x$steps[1L]
+  groups <- chain_groups(x)
+  first <- lapply(groups, function(at) chain_first(x, at))
+  k <- vapply(first, step_variates, integer(1L))
+  vars <- unique(lapply(first, variates))
+  out <- rep(dist_missing(1L), length(x$steps))
+
+  for (size in unique(k)) {
+    at <- unlist(groups[k == size])
+    rec <- lapply(x, vctrs::vec_slice, at)
+    rec$steps <- array(rep(seq_len(h * size), each = length(at)), c(length(at), h, size))
+    out[at] <- new_dist(!!!rec, class = "dist_chain")
+  }
+  normal <- vector("list", length(x$steps))
+  for (g in seq_along(groups)) {
+    at <- groups[[g]]
     if (h == 1L) {
-      out[at] <- first
+      variates(first[[g]]) <- NULL
+      out[at] <- first[[g]]
       next
     }
-    if (!all(family(first) == "normal")) next
-    mvn <- tryCatch(suppressWarnings(chain_as_mvnorm(x, at)), chain_error = function(e) NULL)
-    if (is.null(mvn)) next
-    linear <- !vapply(mvn$mu, is.null, logical(1L))
-    if (any(linear)) out[at[linear]] <- dist_multivariate_normal(mvn$mu[linear], mvn$sigma[linear])
+    if (!isTRUE(all(family(first[[g]]) %in% c("normal", "mvnorm")))) next
+    rec <- lapply(x, vctrs::vec_slice, at)
+    rec$steps <- array(0L, c(length(at), h, k[g]))
+    mvn <- tryCatch(suppressWarnings(chain_as_mvnorm(rec, seq_along(at))), chain_error = function(e) NULL)
+    if (!is.null(mvn)) normal[at] <- mvn
+  }
+  linear <- which(!vapply(normal, is.null, logical(1L)))
+  if (length(linear)) {
+    out[linear] <- dist_multivariate_normal(
+      lapply(normal[linear], `[[`, "mu"), lapply(normal[linear], `[[`, "sigma")
+    )
+  }
+
+  # The steps are the first dimension of the variates
+  if (all(k > 1L) && length(unique(k)) == 1L && length(vars) == 1L) {
+    vars <- vars[[1L]]
+    if (!is.list(vars)) vars <- list(variable = vars %||% seq_len(k[1L]))
+    variates(out) <- c(list(step = seq_len(h)), vars)
   }
   out
 }
@@ -240,6 +283,13 @@ chain_call <- function(arg, f, ...) {
   })
 }
 
+# The number of variates in each step
+step_variates <- function(d) {
+  k <- unique(stats::na.omit(n_variates(d)))
+  if (length(k) > 1L) abort("The steps of a chain must have the same number of variates.", call = NULL)
+  if (length(k)) as.integer(k) else 1L
+}
+
 # The distribution of step `i` for each of `n` paths
 chain_step <- function(dist, state, n, i) {
   d <- chain_call("dist", dist, state, i)
@@ -251,7 +301,6 @@ chain_step <- function(dist, state, n, i) {
       "The `dist` function of a chain must give a distribution for each of the %i paths, not %i.", max(n, 2L), length(d)
     ), call = NULL)
   }
-  if (any(n_variates(d) > 1L, na.rm = TRUE)) abort("The steps of a chain must be univariate distributions.", call = NULL)
   if (n == 1L) d[1L] else d
 }
 
@@ -262,52 +311,91 @@ chain_first <- function(x, i) {
 }
 
 # Step through paths of the chains `i` (one path for each), which share their
-# functions. `value(d, t)` gives the values of step `t` from its distributions.
+# functions. `value(d, t)` gives the values of step `t` from its distributions, as
+# a matrix with a column for each variate. The result has a column for each
+# variate of the chain: every step of the first variable, then of the next.
 chain_paths <- function(x, i, value) {
-  h <- ncol(x[["steps"]])
+  n <- length(i)
+  h <- dim(x[["steps"]])[2L]
+  k <- dim(x[["steps"]])[3L]
   dist <- x[["dist"]][[i[1L]]]
   update <- x[["update"]][[i[1L]]]
   state <- chain_states(x, i)
-  y <- matrix(0, length(i), h)
+  y <- array(0, c(n, h, k))
   for (t in seq_len(h)) {
-    y[, t] <- value(chain_step(dist, state, length(i), t), t)
-    if (t < h) state <- chain_call("update", update, state, rep_len(y[, t], max(length(i), 2L)), t)
+    d <- chain_step(dist, state, n, t)
+    if (step_variates(d) != k && !all(is.na(d))) {
+      abort("The steps of a chain must have the same number of variates.", call = NULL)
+    }
+    vars <- variates(d)
+    variates(d) <- NULL
+    y[, t, ] <- value(d, t)
+    if (t == h) break
+    # A single path is repeated, as in the states
+    at <- if (n == 1L) c(1L, 1L) else seq_len(n)
+    y_t <- if (k == 1L) y[at, t, 1L] else {
+      matrix(y[at, t, ], ncol = k, dimnames = if (is.character(vars)) list(NULL, vars))
+    }
+    state <- chain_call("update", update, state, y_t, t)
   }
-  y
+  matrix(y, n)
 }
 
-# The mean and covariance of the chains `i` as lists, which are `NULL` for the
-# chains that aren't multivariate normal. The effect of each innovation is the
-# change from the path without innovations, and other paths check that these are
-# linear.
+# The mean and covariance of each of the chains `i`, or `NULL` for the chains
+# that aren't multivariate normal. The effect of each innovation is the change
+# from the path without innovations, and other paths check that these are linear.
 chain_as_mvnorm <- function(x, i) {
-  h <- ncol(x[["steps"]])
+  h <- dim(x[["steps"]])[2L]
+  k <- dim(x[["steps"]])[3L]
+  size <- h * k
   z <- rbind(
-    0, diag(h), 4, -4, rep_len(c(4, -4), h),
-    3 * sin(seq_len(h)^2), 0.1 * cos(3 * seq_len(h)^2)
+    0, diag(size), 4, -4, rep_len(c(4, -4), size),
+    3 * sin(seq_len(size)^2), 0.1 * cos(3 * seq_len(size)^2)
   )
   m <- nrow(z)
-  sd <- matrix(0, length(i) * m, h)
+  n <- length(i)
+  linear <- rep(TRUE, n)
   y <- chain_paths(x, rep(i, each = m), function(d, t) {
-    if (!all(family(d) == "normal")) abort("Not a normal chain.", class = "chain_error")
-    par <- parameters(d)
-    sd[, t] <<- par$sigma
-    par$mu + par$sigma * rep(z[, t], length(i))
+    if (!isTRUE(all(family(d) == if (k == 1L) "normal" else "mvnorm"))) {
+      abort("Not a normal chain.", class = "chain_error")
+    }
+    par <- moments_by_row(d, k)
+    at <- rep_len(seq_along(d), n * m)
+    mu <- par$mu[at, , drop = FALSE]
+    sigma <- par$sigma[at, , drop = FALSE]
+
+    # The covariance must be the same for every path of a chain
+    first <- (seq_len(n) - 1L) * m + 1L
+    base <- sigma[first, , drop = FALSE]
+    scale <- 1e-8 * do.call(pmax, lapply(seq_len(k^2), function(j) abs(base[, j])))
+    same <- rowSums(abs(sigma - base[rep(seq_len(n), each = m), ]) <= rep(scale, each = m)) == k^2
+    linear <<- linear & colSums(matrix(same, m)) %in% m
+
+    z_t <- z[, t + (seq_len(k) - 1L) * h, drop = FALSE]
+    if (k == 1L) return(mu + sqrt(rep(base, each = m)) * z_t[, 1L])
+    mu + do.call(rbind, lapply(seq_len(n), function(j) {
+      if (!linear[j]) return(0 * z_t)
+      e <- eigen(matrix(base[j, ], k), symmetric = TRUE)
+      z_t %*% (sqrt(pmax(e$values, 0)) * t(e$vectors))
+    }))
   })
 
-  out <- lapply(seq_along(i), function(k) {
-    at <- (k - 1L) * m + seq_len(m)
-    path <- y[at, , drop = FALSE]
-    effects <- sweep(path[1L + seq_len(h), , drop = FALSE], 2L, path[1L, ])
-    same <- function(a, b) {
-      all(is.finite(a)) && all(abs(a - b) <= 1e-8 * max(abs(a), abs(b)))
-    }
-    s <- sd[at, , drop = FALSE]
-    linear <- same(s, s[rep(1L, m), , drop = FALSE]) &&
-      same(path, sweep(z %*% effects, 2L, path[1L, ], `+`))
-    if (linear) list(mu = path[1L, ], sigma = crossprod(effects))
+  lapply(seq_len(n), function(j) {
+    path <- y[(j - 1L) * m + seq_len(m), , drop = FALSE]
+    if (!linear[j] || !all(is.finite(path))) return(NULL)
+    effects <- sweep(path[1L + seq_len(size), , drop = FALSE], 2L, path[1L, ])
+    expected <- sweep(z %*% effects, 2L, path[1L, ], `+`)
+    if (any(abs(path - expected) > 1e-8 * max(abs(path)))) return(NULL)
+    list(mu = path[1L, ], sigma = crossprod(effects))
   })
-  list(mu = lapply(out, `[[`, "mu"), sigma = lapply(out, `[[`, "sigma"))
+}
+
+# The mean and covariance matrix of (multivariate) normal distributions, as
+# matrices with a row for each distribution
+moments_by_row <- function(d, k) {
+  par <- parameters(d)
+  if (k == 1L) return(list(mu = matrix(par$mu), sigma = matrix(par$sigma^2)))
+  list(mu = mean(d), sigma = do.call(rbind, lapply(covariance(d), as.vector)))
 }
 
 #' @export
@@ -317,17 +405,20 @@ format.dist_chain <- function(x, ...) {
 
 #' @export
 n_variates.dist_chain <- function(x, ...) {
-  rep_len(ncol(x[["steps"]]), nrow(x[["steps"]]))
+  rep_len(as.integer(prod(dim(x[["steps"]])[-1L])), nrow(x[["steps"]]))
 }
 
 #' @export
 log_density.dist_chain <- function(x, at, ...) {
   at <- do.call(rbind, mv_arg_rows(at, nrow(x[["steps"]])))
+  h <- dim(x[["steps"]])[2L]
+  k <- dim(x[["steps"]])[3L]
   out <- numeric(nrow(at))
   for (i in chain_groups(x)) {
     chain_paths(x, i, function(d, t) {
-      out[i] <<- out[i] + dist_paired(log_density, rep_len(d, length(i)), at = at[i, t], .ptype = double())
-      at[i, t]
+      y <- at[i, t + (seq_len(k) - 1L) * h, drop = k == 1L]
+      out[i] <<- out[i] + dist_paired(log_density, rep_len(d, length(i)), at = y, .ptype = double())
+      y
     })
   }
   out
@@ -341,12 +432,14 @@ density.dist_chain <- function(x, at, ...) {
 #' @export
 generate.dist_chain <- function(x, times, ...) {
   times <- vctrs::vec_recycle(times, nrow(x[["steps"]]))
-  out <- lapply(times, function(n) matrix(0, n, ncol(x[["steps"]])))
+  out <- lapply(times, function(n) matrix(0, n, prod(dim(x[["steps"]])[-1L])))
   for (i in chain_groups(x)) {
     path <- rep(i, times[i])
     if (!length(path)) next
     y <- chain_paths(x, path, function(d, t) {
-      if (length(d) == 1L) generate(d, length(path))[[1L]] else unlist(generate(d, 1L))
+      if (length(d) == 1L) return(generate(d, length(path))[[1L]])
+      y <- generate(d, 1L)
+      if (is.matrix(y[[1L]])) do.call(rbind, y) else unlist(y)
     })
     out[i] <- lapply(i, function(k) y[path == k, , drop = FALSE])
   }
@@ -390,27 +483,28 @@ variance.dist_chain <- function(x, ...) {
 
 #' @export
 support.dist_chain <- function(x, ...) {
-  h <- ncol(x[["steps"]])
+  h <- dim(x[["steps"]])[2L]
+  k <- dim(x[["steps"]])[3L]
   first <- lapply(seq_len(nrow(x[["steps"]])), function(i) {
     vctrs::vec_data(support(chain_first(x, i)))
   })
   lim <- lapply(first, function(s) {
-    lim <- range(s$lim[[1L]])
-    ifelse(lim == 0, 0, c(-Inf, Inf))
+    lim <- matrix(s$lim[[1L]], 2L, k)
+    ifelse(lim == 0, 0, c(-Inf, Inf))[, rep(seq_len(k), each = h), drop = FALSE]
   })
   new_support_region(
-    lapply(first, function(s) matrix(s$x[[1L]][0L], 0L, h)),
-    lapply(lim, function(l) matrix(l, 2L, h)),
-    .mapply(function(s, l) s$closed[[1L]] & is.finite(l), list(first, lim), NULL)
+    lapply(first, function(s) matrix(s$x[[1L]][0L], 0L, h * k)),
+    lim,
+    .mapply(function(s, l) s$closed[[1L]] & apply(is.finite(l), 1L, all), list(first, lim), NULL)
   )
 }
 
-# The first step has the distribution given by the initial state, and later
-# steps are samples from the same paths
+# A univariate first step has the distribution given by the initial state, and
+# other steps are samples from the same paths
 #' @export
 record_marginals.dist_chain <- function(x, j, ..., times = 5000) {
   out <- record_marginals(chain_as_sample(x, times), j)
-  out[j == 1L] <- chain_first(x, 1L)
+  if (dim(x[["steps"]])[3L] == 1L) out[j == 1L] <- chain_first(x, 1L)
   out
 }
 

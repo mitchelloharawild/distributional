@@ -254,7 +254,6 @@ test_that("invalid chains are errors", {
   expect_error(dist_chain(function(y, i) stop("oops"), 0, steps = 2), "`dist` function")
   expect_error(mean(dist_chain(f, 0, function(s, y, i) stop("oops"), steps = 2)), "`update` function")
   expect_error(dist_chain(function(y, i) dist_normal(1:3), 0, steps = 2), "each of the 2 paths")
-  expect_error(dist_chain(function(y, i) dist_multivariate_normal(list(1:2), list(diag(2))), 0, steps = 2), "univariate")
 })
 
 test_that("dist_sample() draws from distributions", {
@@ -298,4 +297,73 @@ test_that("samples can have several dimensions of variates", {
   # Classed matrices are used as matrices
   m <- structure(matrix(1:6, 3), class = c("draws_matrix", "matrix"))
   expect_equal(dist_sample(list(m)), dist_sample(list(matrix(1:6, 3))))
+})
+
+test_that("steps can be multivariate", {
+  phi <- matrix(c(0.7, 0.2, -0.1, 0.5), 2)
+  S <- matrix(c(1, 0.5, 0.5, 2), 2)
+  A <- matrix(c(0.1, 0.05, 0, 0.2), 2)
+  var1 <- function(sigma, init = list(c(10, 5)), steps = 3) {
+    dist_chain(function(y, i) dist_multivariate_normal(y %*% t(phi), list(sigma)), init, steps = steps)
+  }
+  dist <- var1(S)
+  expect_equal(family(dist), "mvnorm")
+  expect_equal(variates(dist), list(step = c("1", "2", "3"), variable = c("1", "2")))
+
+  # The moments of a VAR(1), with steps in rows
+  mu <- t(sapply(1:3, function(h) Reduce(`%*%`, rep(list(phi), h)) %*% c(10, 5)))
+  expect_equal(mean(dist)[1, ], as.vector(mu), ignore_attr = TRUE)
+  V1 <- S
+  V2 <- S + phi %*% V1 %*% t(phi)
+  cv <- covariance(dist)[[1]]
+  expect_equal(cv[c(1, 4), c(1, 4)], V1, ignore_attr = TRUE)
+  expect_equal(cv[c(2, 5), c(2, 5)], V2, ignore_attr = TRUE)
+  expect_equal(cv[c(3, 6), c(2, 5)], phi %*% V2, ignore_attr = TRUE)
+  wide <- unfurl(dist)
+  expect_equal(variance(wide[["2"]][3] - wide[["1"]][2]), cv[6, 6] + cv[2, 2] - 2 * cv[6, 2])
+
+  # A covariance that depends on the state isn't normal
+  set.seed(1)
+  dist <- dist_chain(function(y, i) {
+    s <- array(rep(S, each = nrow(y)), c(nrow(y), 2, 2)) * (1 + y[, 1]^2 / 100)
+    dist_multivariate_normal(y %*% t(phi), s)
+  }, list(c(10, 5)), steps = 3)
+  expect_equal(format(dist), "chain[3,2]")
+  y <- rbind(c(7, 4), c(5, 3), c(2, 6))
+  past <- rbind(c(10, 5), y[1:2, ])
+  p <- sapply(1:3, function(h) {
+    mvtnorm::dmvnorm(y[h, ], phi %*% past[h, ], S * (1 + past[h, 1]^2 / 100), log = TRUE)
+  })
+  expect_equal(log_density(dist, t(as.vector(y))), sum(p))
+  g <- generate(dist, 4000)[[1]]
+  expect_equal(colMeans(g), as.vector(mu), tolerance = 0.05, ignore_attr = TRUE)
+  expect_equal(cov(g[, c(1, 4)]), 2 * S, tolerance = 0.1, ignore_attr = TRUE)
+  expect_length(unfurl_longer(dist_sample(dist, 10), margin = "step"), 3)
+
+  # Other families, names of the variables, and vectorised chains
+  dist <- dist_chain(
+    function(y, i) dist_multinomial(10, (y + 1) / rowSums(y + 1)), list(c(a = 4, b = 6), c(a = 1, b = 9)), steps = 2
+  )
+  expect_equal(format(dist), rep("chain[2,2]", 2))
+  g <- generate(dist, 5)[[2]]
+  expect_equal(unname(g[, 1:2] + g[, 3:4]), matrix(10, 5, 2))
+  dist <- var1(matrix(S, 2, dimnames = list(c("a", "b"), c("a", "b"))), list(c(10, 5), c(0, 0)), 2)
+  expect_equal(variates(dist)$variable, c("a", "b"))
+  expect_equal(mean(dist)[2, ], rep(0, 4), ignore_attr = TRUE)
+  expect_equal(format(var1(S, steps = 1)), "MVN[1,2]")
+  expect_equal(format(var1(S, list(c(1, 2), c(1, 2)), 2:3)), c("MVN[4]", "MVN[6]"))
+  expect_error(
+    mean(dist_chain(function(y, i) if (i == 1) dist_poisson(1) else dist_multivariate_normal(list(1:2), list(S)), 0, steps = 2)),
+    "same number of variates"
+  )
+})
+
+test_that("multivariate normals with one covariance are drawn together", {
+  mu <- matrix(1:6, 3)
+  S <- matrix(c(1, 0.5, 0.5, 2), 2)
+  dist <- dist_multivariate_normal(mu, list(S))
+  set.seed(1)
+  g <- generate(dist, 1)
+  set.seed(1)
+  expect_equal(g, lapply(1:3, function(i) mvtnorm::rmvnorm(1, mu[i, ], S)), ignore_attr = TRUE)
 })

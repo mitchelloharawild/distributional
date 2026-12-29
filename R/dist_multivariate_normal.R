@@ -203,6 +203,11 @@ generate.dist_mvnorm <- function(x, times, ..., na.rm = FALSE){
   mu <- x[["mu"]]
   sigma <- x[["sigma"]]
   times <- rep_len(times, nrow(mu))
+  # Distributions with the same covariance are drawn together
+  if (nrow(mu) > 1L && all(times == 1L) && isTRUE(all(sigma == rep(sigma[1L, , ], each = nrow(mu))))) {
+    y <- mu + mvtnorm::rmvnorm(nrow(mu), sigma = param_slice(sigma, 1L), ...)
+    return(lapply(seq_len(nrow(mu)), function(i) matrix(y[i, ], 1L)))
+  }
   lapply(seq_len(nrow(mu)), function(i) {
     mvtnorm::rmvnorm(times[i], mu[i, ], param_slice(sigma, i), ...)
   })
