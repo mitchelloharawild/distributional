@@ -19,7 +19,8 @@ log_likelihood(x, ...)
 
 \item{sample}{A list of samples to compare to the distribution(s), recycled
 against the distributions (length 1 or \code{length(x)}) so that each sample is
-compared with its distribution by position.}
+compared with its distribution by position. Samples from multivariate
+distributions are matrices with one row per observation.}
 
 \item{log}{If \code{TRUE}, the log-likelihood will be computed.}
 }

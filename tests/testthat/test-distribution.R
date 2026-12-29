@@ -221,6 +221,35 @@ test_that("likelihood() pairs samples with distributions by position", {
   expect_error(likelihood(x, list(1, 2, 3)), "recycle")
 })
 
+test_that("likelihood() uses the rows of samples from multivariate distributions (#178)", {
+  mvn <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))
+  dists <- list(
+    mvn,
+    dist_multivariate_t(df = 5, mu = list(c(1, 2)), sigma = list(diag(2))),
+    dist_multinomial(size = 4, prob = list(c(0.3, 0.5, 0.2))),
+    dist_dirichlet(alpha = list(c(1, 2, 3))),
+    dist_mixture(
+      mvn,
+      dist_multivariate_normal(mu = list(c(0, 0)), sigma = list(diag(2))),
+      weights = c(0.5, 0.5)
+    )
+  )
+  set.seed(1)
+  for (d in dists) {
+    x <- generate(d, 5)
+    log_dens <- density(d, x[[1]], log = TRUE)[[1]]
+    expect_equal(log_likelihood(d, x), sum(log_dens))
+    expect_equal(likelihood(d, x), exp(sum(log_dens)))
+  }
+
+  # Samples are paired with univariate and multivariate distributions
+  x <- rbind(c(0, 1), c(2, 2))
+  expect_equal(
+    log_likelihood(c(dist_normal(), mvn), list(c(1, 2), x)),
+    c(sum(dnorm(1:2, log = TRUE)), sum(dnorm(t(x), 1:2, log = TRUE)))
+  )
+})
+
 test_that("integer probabilities and interval sizes are accepted", {
   expect_equal(quantile(dist_normal(), 1L), Inf)
   expect_equal(hilo(dist_normal(), 95L), hilo(dist_normal(), 95))
