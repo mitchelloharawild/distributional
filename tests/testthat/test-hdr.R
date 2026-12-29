@@ -91,3 +91,10 @@ test_that("hdr() of transformed discrete distributions enumerates their points",
   expect_equal(hdr_set(0:5, p, 70), 0:2)
   expect_equal(hdr_ends(hdr(abs(dist_binomial(10, 0.5) - 5), 70)), list(lower = 0, upper = 2))
 })
+
+test_that("hdr() is an error for multivariate distributions (#179)", {
+  mvn <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))
+  expect_error(hdr(mvn), "multivariate")
+  expect_error(hdr(c(dist_normal(), mvn)), "multivariate")
+  expect_error(hdr(dist_multinomial(size = 4, prob = list(c(0.3, 0.5, 0.2)))), "multivariate")
+})
