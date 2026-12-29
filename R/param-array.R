@@ -328,6 +328,13 @@ param_slice <- function(x, i) {
   out
 }
 
+# Recycle an n x 1 parameter (such as `mu = 0`) to `k` variates. A variate name
+# can't be shared by several variates, so named columns aren't recycled.
+recycle_variates <- function(x, k) {
+  if (ncol(x) != 1L || !is.null(colnames(x))) return(x)
+  x[, rep(1L, k), drop = FALSE]
+}
+
 # The diagonal of each matrix in an n x k x k array, as an n x k matrix
 param_diag <- function(x) {
   d <- dim(x)
