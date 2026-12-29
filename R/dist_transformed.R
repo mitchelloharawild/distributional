@@ -450,7 +450,7 @@ support.dist_transformed <- function(x, ...) {
         (all(is.na(to)) || is.null(inv) && any(is.infinite(from)) && any(is.finite(to)))
     }, list(field(base_sup, "lim"), lim), NULL) == TRUE)
     if (length(unknown)) {
-      range <- transformed_range(split_point_masses(dist[unknown]), tf)
+      range <- transformed_range(point_mass_parts(dist[unknown]), tf)
       ok <- !is.na(range$lower) & !is.na(range$upper)
       lim[unknown[ok]] <- Map(c, range$lower, range$upper)[ok]
       closed[unknown[ok]] <- range$closed[ok]
@@ -460,7 +460,7 @@ support.dist_transformed <- function(x, ...) {
 }
 
 # The limits of the support of distributions transformed by `tf`, from their parts
-# (see `split_point_masses()`). These are `NA` if they are unknown.
+# (see `point_mass_parts()`). These are `NA` if they are unknown.
 transformed_range <- function(parts, tf) {
   y <- if (length(parts$x)) rep_len(as.double(suppressWarnings(tf(parts$x))), length(parts$x)) else numeric()
   m <- length(parts$rest)
@@ -556,7 +556,7 @@ transformed_mass <- function(dist, tf, inv, at, ...) {
   dir <- transformed_dir(tf, dist, inv = inv)
   y <- transformed_preimage(tf, inv, at)
   if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass", dir = dir))
-  out <- point_mass(dist, y)
+  out <- point_mass_at(dist, y)
   nonmono <- which(dir == 0L)
   if (length(nonmono)) {
     out[nonmono] <- transformed_nonmonotonic(dist[nonmono], tf, at[nonmono], "mass")
@@ -565,7 +565,7 @@ transformed_mass <- function(dist, tf, inv, at, ...) {
 }
 
 #' @export
-point_mass.dist_transformed <- function(x, at, ...){
+point_mass_at.dist_transformed <- function(x, at, ...){
   n <- vec_size(x)
   transformed_by_group(x, function(dist, tf, inv, idx) {
     transformed_mass(dist, tf, inv, transformed_arg(at, idx, n), ...)
@@ -683,7 +683,7 @@ transformed_inner <- function(.f, dist, a, dir, ..., tail = "lower", decreasing 
 # base distribution at `a = g^-1(q)`, which is added to the lower tail (when
 # the base tail is "upper") and subtracted from the upper tail.
 transformed_cdf_mass <- function(dist, a, p, base_tail) {
-  m <- point_mass(dist, a)
+  m <- point_mass_at(dist, a)
   pmin(pmax(if (base_tail == "upper") p + m else p - m, 0), 1)
 }
 

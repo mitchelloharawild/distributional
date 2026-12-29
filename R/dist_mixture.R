@@ -637,7 +637,7 @@ cdf_q_mixture_discrete <- function(parts, q, which, ..., tail = "lower") {
 # intervals. This is 0 when any component is continuous at x_k. A p* is found
 # by bisection on Q, and atoms with mass below about 2^-60 are missed.
 #' @export
-point_mass.dist_q_mixture <- function(x, at, ...) {
+point_mass_at.dist_q_mixture <- function(x, at, ...) {
   parts <- mixture_parts(x)
   n <- parts$n
   at <- vec_recycle(at, n)
@@ -671,7 +671,7 @@ point_mass.dist_q_mixture <- function(x, at, ...) {
   idx <- parts$idx[use]
   x_k <- dist_paired(quantile, flat, p = p_star[idx], ...)
   F_k <- dist_paired(cdf, flat, q = x_k, ...)
-  m_k <- point_mass(flat, x_k)
+  m_k <- point_mass_at(flat, x_k)
   lwr <- vapply(split(F_k - m_k, idx), max, numeric(1L))
   upr <- vapply(split(F_k, idx), min, numeric(1L))
   grp <- as.integer(names(upr))

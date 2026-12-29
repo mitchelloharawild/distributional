@@ -226,7 +226,7 @@ dist_order <- function(e1, e2, op) {
   tail <- if (op %in% c(">", ">=")) "upper" else "lower"
   new_bernoulli(with_one_warning({
     p <- dist_paired(cdf, x, q = q, tail = tail, .ptype = double())
-    switch(op, "<" = p - point_mass(x, q), ">=" = p + point_mass(x, q), p)
+    switch(op, "<" = p - point_mass_at(x, q), ">=" = p + point_mass_at(x, q), p)
   }))
 }
 

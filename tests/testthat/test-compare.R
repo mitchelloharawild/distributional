@@ -197,37 +197,37 @@ test_that("ordering comparisons of transformed discrete distributions use the ma
   expect_equal(prob(y >= 3), ppois(1, 3, lower.tail = FALSE))
   expect_equal(prob(y > 3), ppois(1, 3, lower.tail = FALSE))
   expect_equal(prob(y < 3), ppois(1, 3))
-  expect_equal(point_mass(y, 3), 0)
-  expect_equal(point_mass(y, c(3, 4, 6)), c(0, dpois(2:3, 3)))
+  expect_equal(point_mass_at(y, 3), 0)
+  expect_equal(point_mass_at(y, c(3, 4, 6)), c(0, dpois(2:3, 3)))
 
   # Other transformations
-  expect_equal(point_mass(exp(dist_poisson(3)), exp(2)), dpois(2, 3))
-  expect_equal(point_mass(dist_poisson(3) + 0.1, 2.1), dpois(2, 3))
-  expect_equal(point_mass(dist_poisson(3) + 1e9, 1e9 + 2.5), 0)
-  expect_equal(point_mass(sqrt(dist_poisson(3)), sqrt(2)), dpois(2, 3))
+  expect_equal(point_mass_at(exp(dist_poisson(3)), exp(2)), dpois(2, 3))
+  expect_equal(point_mass_at(dist_poisson(3) + 0.1, 2.1), dpois(2, 3))
+  expect_equal(point_mass_at(dist_poisson(3) + 1e9, 1e9 + 2.5), 0)
+  expect_equal(point_mass_at(sqrt(dist_poisson(3)), sqrt(2)), dpois(2, 3))
   # Continuous base distributions have no mass
-  expect_equal(point_mass(exp(dist_normal()), 1), 0)
+  expect_equal(point_mass_at(exp(dist_normal()), 1), 0)
   # Transformations of mixed distributions keep their point masses
   expect_equal(prob(2 * dist_inflated(dist_normal(), 0.2, 0) >= 0), 0.6)
 })
 
-test_that("point_mass() gives the probability mass of each distribution", {
-  expect_equal(point_mass(dist_poisson(3), 0:4), dpois(0:4, 3))
-  expect_equal(point_mass(dist_poisson(3), c(2.5, -1, Inf)), c(0, 0, 0))
-  expect_equal(point_mass(dist_normal(), 0), 0)
-  expect_equal(point_mass(dist_bernoulli(0.3), c(0, 1)), c(0.7, 0.3))
-  expect_equal(point_mass(dist_binomial(4, 0.5), 2), dbinom(2, 4, 0.5))
-  expect_equal(point_mass(dist_wrap("pois", lambda = 3), 2), dpois(2, 3))
-  expect_equal(point_mass(dist_degenerate(c(1, 2)), 1), c(1, 0))
-  expect_equal(point_mass(dist_sample(list(c(1, 2, 2, 3))), c(2, 2.5)), c(0.5, 0))
+test_that("point_mass_at() gives the probability mass of each distribution", {
+  expect_equal(point_mass_at(dist_poisson(3), 0:4), dpois(0:4, 3))
+  expect_equal(point_mass_at(dist_poisson(3), c(2.5, -1, Inf)), c(0, 0, 0))
+  expect_equal(point_mass_at(dist_normal(), 0), 0)
+  expect_equal(point_mass_at(dist_bernoulli(0.3), c(0, 1)), c(0.7, 0.3))
+  expect_equal(point_mass_at(dist_binomial(4, 0.5), 2), dbinom(2, 4, 0.5))
+  expect_equal(point_mass_at(dist_wrap("pois", lambda = 3), 2), dpois(2, 3))
+  expect_equal(point_mass_at(dist_degenerate(c(1, 2)), 1), c(1, 0))
+  expect_equal(point_mass_at(dist_sample(list(c(1, 2, 2, 3))), c(2, 2.5)), c(0.5, 0))
   expect_equal(
-    point_mass(dist_mixture(dist_degenerate(1), dist_poisson(1), weights = c(0.4, 0.6)), 1),
+    point_mass_at(dist_mixture(dist_degenerate(1), dist_poisson(1), weights = c(0.4, 0.6)), 1),
     0.4 + 0.6 * dpois(1, 1)
   )
   # Missing distributions and thresholds
-  expect_equal(point_mass(c(dist_poisson(3), NA, dist_missing()), 2), c(dpois(2, 3), NA, NA))
-  expect_equal(point_mass(dist_poisson(3), NA_real_), NA_real_)
-  expect_equal(point_mass(dist_normal(), NA_real_), NA_real_)
+  expect_equal(point_mass_at(c(dist_poisson(3), NA, dist_missing()), 2), c(dpois(2, 3), NA, NA))
+  expect_equal(point_mass_at(dist_poisson(3), NA_real_), NA_real_)
+  expect_equal(point_mass_at(dist_normal(), NA_real_), NA_real_)
 
   # Mixed families, with thresholds paired by position
   x <- c(
@@ -235,7 +235,7 @@ test_that("point_mass() gives the probability mass of each distribution", {
     dist_degenerate(4), 0.1 * dist_poisson(3), dist_poisson(2)
   )
   expect_equal(
-    point_mass(x, c(0, 2, 1, 4, 0.3, 1 - 1e-12)),
+    point_mass_at(x, c(0, 2, 1, 4, 0.3, 1 - 1e-12)),
     c(0, dpois(2, 3), 0.2, 1, dpois(3, 3), dpois(1, 2))
   )
   expect_equal(
@@ -246,45 +246,45 @@ test_that("point_mass() gives the probability mass of each distribution", {
 
   # rep()-compressed vectors
   x <- rep(c(dist_poisson(3), dist_inflated(dist_normal(), 0.5, 0)), 3)
-  expect_equal(point_mass(x, 0), rep(c(dpois(0, 3), 0.5), 3))
+  expect_equal(point_mass_at(x, 0), rep(c(dpois(0, 3), 0.5), 3))
   expect_equal(
     prob(x >= c(0, 0, 1, 1, 2, 2)),
     c(1, 0.75, ppois(0, 3, lower.tail = FALSE), 0.5 * pnorm(1, lower.tail = FALSE),
       ppois(1, 3, lower.tail = FALSE), 0.5 * pnorm(2, lower.tail = FALSE))
   )
-  expect_length(point_mass(x[0], 1), 0)
+  expect_length(point_mass_at(x[0], 1), 0)
 })
 
-test_that("point_mass() of continuous families is 0", {
+test_that("point_mass_at() of continuous families is 0", {
   x <- c(
     dist_normal(), dist_gamma(2, 1), dist_uniform(0, 1), dist_student_t(3),
     dist_beta(2, 2), dist_exponential(1), dist_lognormal(), dist_weibull(2, 1)
   )
-  expect_equal(point_mass(x, 1), rep(0, 8))
-  expect_equal(point_mass(x, NA_real_), rep(NA_real_, 8))
-  expect_equal(point_mass(dist_normal(1:3), c(1, NA, 3)), c(0, NA, 0))
+  expect_equal(point_mass_at(x, 1), rep(0, 8))
+  expect_equal(point_mass_at(x, NA_real_), rep(NA_real_, 8))
+  expect_equal(point_mass_at(dist_normal(1:3), c(1, NA, 3)), c(0, NA, 0))
   expect_equal(prob(dist_normal(0:2) >= 1), pnorm(1, 0:2, lower.tail = FALSE))
   expect_equal(prob(dist_normal(0:2) < 1), pnorm(1, 0:2))
 })
 
-test_that("point_mass() only checks for distributions on the integers at integers", {
+test_that("point_mass_at() only checks for distributions on the integers at integers", {
   n_built <- 0L
   sup <- support.dist_logistic
   local_mocked_bindings(support.dist_logistic = function(x, ...) {
     n_built <<- n_built + vctrs::vec_size(x)
     sup(x, ...)
   })
-  expect_equal(point_mass(dist_logistic(1:100, 1), 1.5), rep(0, 100))
+  expect_equal(point_mass_at(dist_logistic(1:100, 1), 1.5), rep(0, 100))
   expect_equal(n_built, 0L)
-  expect_equal(point_mass(dist_logistic(1, 1), 1:100), rep(0, 100))
+  expect_equal(point_mass_at(dist_logistic(1, 1), 1:100), rep(0, 100))
   expect_equal(n_built, 1L)
-  expect_equal(point_mass(dist_poisson(1:3), c(1, 1.5, NA)), c(dpois(1, 1), 0, NA))
+  expect_equal(point_mass_at(dist_poisson(1:3), c(1, 1.5, NA)), c(dpois(1, 1), 0, NA))
 })
 
-test_that("point_mass() checks the data type of each convolved or wrapped distribution", {
+test_that("point_mass_at() checks the data type of each convolved or wrapped distribution", {
   # One storage slot holding both a lattice and a continuous distribution
   x <- c(dist_poisson(3) + dist_gamma(2, 1), dist_convolved(dist_poisson(1), dist_poisson(2)))
-  expect_equal(point_mass(x, 2), c(0, dpois(2, 3)))
+  expect_equal(point_mass_at(x, 2), c(0, dpois(2, 3)))
   expect_equal(prob(x >= 2)[2], ppois(1, 3, lower.tail = FALSE))
 
   dcnt <- function(x, a) dpois(x, a)
@@ -296,19 +296,19 @@ test_that("point_mass() checks the data type of each convolved or wrapped distri
   qcts <- function(p, a, ...) qexp(p, a, ...)
   rcts <- function(n, a) rexp(n, a)
   w <- c(dist_wrap("cts", a = 1), dist_wrap("cnt", a = 3))
-  expect_equal(point_mass(w, 2), c(0, dpois(2, 3)))
+  expect_equal(point_mass_at(w, 2), c(0, dpois(2, 3)))
   expect_equal(prob(w >= 2), c(pexp(2, 1, lower.tail = FALSE), ppois(1, 3, lower.tail = FALSE)))
 })
 
-test_that("point_mass() handles families with mass at a point of continuous support", {
+test_that("point_mass_at() handles families with mass at a point of continuous support", {
   skip_if_not_installed("tweedieDistr")
   x <- dist_tweedie(1, 1, 1.5)
-  expect_equal(point_mass(x, c(0, 1)), c(cdf(x, 0), 0))
+  expect_equal(point_mass_at(x, c(0, 1)), c(cdf(x, 0), 0))
   expect_equal(prob(x >= 0), 1)
   expect_equal(prob(x > 0), 1 - cdf(x, 0))
 })
 
-test_that("point_mass() of quantile mixtures of discrete components", {
+test_that("point_mass_at() of quantile mixtures of discrete components", {
   # Q(p) = sum(w * qpois(p, lambda)) is constant between the cdf values of the
   # components, so the mass at `a` is the total length of these intervals
   # where Q is `a`
@@ -320,32 +320,32 @@ test_that("point_mass() of quantile mixtures of discrete components", {
   }
   q <- dist_mixture(dist_poisson(3), dist_poisson(5), weights = c(0.5, 0.5), type = "quantile")
   a <- c(0, 0.5, 2, 2.5, 3, 4, 7, 2.25, -1, 100)
-  expect_equal(point_mass(q, a), truth(c(0.5, 0.5), c(3, 5), a))
-  expect_equal(point_mass(q, 0), dpois(0, 5))
+  expect_equal(point_mass_at(q, a), truth(c(0.5, 0.5), c(3, 5), a))
+  expect_equal(point_mass_at(q, 0), dpois(0, 5))
   q <- dist_mixture(dist_poisson(3), dist_poisson(5), weights = c(0.3, 0.7), type = "quantile")
   a <- c(0, 0.7, 1.4, 2.7, 3.7, 4.4, 1)
-  expect_equal(point_mass(q, a), truth(c(0.3, 0.7), c(3, 5), a))
+  expect_equal(point_mass_at(q, a), truth(c(0.3, 0.7), c(3, 5), a))
 
   # A continuous component makes the mixture continuous
   q <- dist_mixture(dist_normal(), dist_poisson(5), weights = c(0.5, 0.5), type = "quantile")
-  expect_equal(point_mass(q, c(4, 2.5)), c(0, 0))
+  expect_equal(point_mass_at(q, c(4, 2.5)), c(0, 0))
 
   # Vectors of mixtures, with missing thresholds
   q <- c(
     dist_mixture(dist_poisson(3), dist_poisson(5), weights = c(0.5, 0.5), type = "quantile"),
     dist_mixture(dist_normal(), dist_poisson(5), weights = c(0.5, 0.5), type = "quantile")
   )
-  expect_equal(point_mass(q, c(2.5, 2.5)), c(truth(c(0.5, 0.5), c(3, 5), 2.5), 0))
-  expect_equal(point_mass(q, NA_real_), c(NA_real_, NA_real_))
+  expect_equal(point_mass_at(q, c(2.5, 2.5)), c(truth(c(0.5, 0.5), c(3, 5), 2.5), 0))
+  expect_equal(point_mass_at(q, NA_real_), c(NA_real_, NA_real_))
 })
 
-test_that("point_mass() of truncated distributions keeps the mass at the bounds", {
+test_that("point_mass_at() of truncated distributions keeps the mass at the bounds", {
   x <- dist_truncated(dist_poisson(3), lower = 2, upper = 5)
   z <- ppois(5, 3) - ppois(1, 3)
-  expect_equal(point_mass(x, 1:6), c(0, dpois(2:5, 3) / z, 0))
-  expect_equal(point_mass(x, 2 - 1e-12), dpois(2, 3) / z)
-  expect_equal(point_mass(x, 5 + 1e-12), dpois(5, 3) / z)
-  expect_equal(sum(point_mass(x, 2:5)), 1)
+  expect_equal(point_mass_at(x, 1:6), c(0, dpois(2:5, 3) / z, 0))
+  expect_equal(point_mass_at(x, 2 - 1e-12), dpois(2, 3) / z)
+  expect_equal(point_mass_at(x, 5 + 1e-12), dpois(5, 3) / z)
+  expect_equal(sum(point_mass_at(x, 2:5)), 1)
   expect_equal(prob(x >= 2), 1)
   expect_equal(prob(x > 2), 1 - dpois(2, 3) / z)
   expect_equal(prob(x < 5), 1 - dpois(5, 3) / z)
@@ -355,11 +355,11 @@ test_that("point_mass() of truncated distributions keeps the mass at the bounds"
   # Non-integer bounds of discrete distributions
   x <- dist_truncated(dist_poisson(3), lower = 1.5, upper = 4.5)
   z <- ppois(4, 3) - ppois(1, 3)
-  expect_equal(point_mass(x, 1:5), c(0, dpois(2:4, 3) / z, 0))
+  expect_equal(point_mass_at(x, 1:5), c(0, dpois(2:4, 3) / z, 0))
   expect_equal(prob(x >= 2), 1)
 
   # Continuous distributions have no mass at the bounds
-  expect_equal(point_mass(dist_truncated(dist_normal(), 0, 1), c(0, 0.5, 1)), c(0, 0, 0))
+  expect_equal(point_mass_at(dist_truncated(dist_normal(), 0, 1), c(0, 0.5, 1)), c(0, 0, 0))
 })
 
 test_that("ordering comparisons pair thresholds and mixed families by position", {

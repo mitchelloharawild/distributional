@@ -885,7 +885,7 @@ search_further <- function(pieces) {
 #   `NA` for distributions with other point masses.
 # * "quantile": the quantile of g(X) at the probability a
 #
-# The distributions are split by `split_point_masses()` into their point masses, which are
+# The distributions are split by `point_mass_parts()` into their point masses, which are
 # transformed directly, and other parts which use the pieces of g.
 #
 # As for the moments, these are given that g is defined if it is undefined with a
@@ -901,7 +901,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
 
   # Everything that depends only on the distribution is computed once for each
   id <- as.vector(vec_group_id(dist))
-  split <- split_point_masses(dist[!duplicated(id)])
+  split <- point_mass_parts(dist[!duplicated(id)])
   parts <- transformed_parts(split, tf)
   use <- valid & parts$undefined[id] <= 1e-4
   if (stat == "density") use <- use & !parts$has_mass[id]
@@ -925,7 +925,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
   out
 }
 
-# The parts of distributions from `split_point_masses()` transformed by `tf`:
+# The parts of distributions from `point_mass_parts()` transformed by `tf`:
 # * `points`, a list of the point masses of each distribution (or `NULL`)
 # * `rest_stat()`, the statistics of the other parts, with probability `rest_p` in
 #   distribution `rest_id`

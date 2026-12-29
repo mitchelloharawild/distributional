@@ -459,7 +459,7 @@ test_that("non-monotonic transformations of discrete distributions enumerate the
     ppois(5, 3) - ppois(0, 3), 0
   ))
   expect_equal(cdf(x, 4, tail = "upper"), ppois(0, 3) + ppois(5, 3, lower.tail = FALSE))
-  expect_equal(point_mass(x, c(0, 1, 2, 4)), c(dpois(3, 3), dpois(2, 3) + dpois(4, 3), 0, dpois(1, 3) + dpois(5, 3)))
+  expect_equal(point_mass_at(x, c(0, 1, 2, 4)), c(dpois(3, 3), dpois(2, 3) + dpois(4, 3), 0, dpois(1, 3) + dpois(5, 3)))
   expect_equal(density(x, 4), dpois(1, 3) + dpois(5, 3))
   expect_equal(density(x, c(1, 2))[[1]], c(dpois(2, 3) + dpois(4, 3), 0))
 
@@ -479,7 +479,7 @@ test_that("non-monotonic transformations of discrete distributions enumerate the
   expect_equal(p, NA_real_)
   expect_equal(suppressWarnings(mean(x >= 100)), NA_real_)
 
-  expect_equal(point_mass((dist_normal() - 1)^2, 4), 0)
+  expect_equal(point_mass_at((dist_normal() - 1)^2, 4), 0)
 })
 
 test_that("quantiles of non-monotonic transformations of discrete distributions", {

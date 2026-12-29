@@ -164,7 +164,7 @@ cdf_truncated_lower <- function(x, lattice, ..., tail = "lower") {
   other <- which(!lattice & is.finite(lower))
   if (!length(other)) return(out)
   dist <- x[["dist"]][other]
-  m <- point_mass(dist, lower[other])
+  m <- point_mass_at(dist, lower[other])
   m[is.na(m)] <- 0
   out[other] <- pmin(pmax(if (tail == "lower") out[other] - m else out[other] + m, 0), 1)
   out
@@ -256,17 +256,17 @@ density.dist_truncated <- function(x, at, ...){
 # The mass of the base distribution inside the bounds, normalised as in
 # `density()` and `cdf()`. The bounds are closed, so the mass at a bound is
 # kept. For distributions on the integers, `at` is first rounded as in
-# `point_mass.dist_default()`, so that a value within rounding error of a
+# `point_mass_at.dist_default()`, so that a value within rounding error of a
 # bound is inside it.
 #' @export
-point_mass.dist_truncated <- function(x, at, ...){
+point_mass_at.dist_truncated <- function(x, at, ...){
   lattice <- truncated_is_lattice(x)
   at <- vec_recycle(at, vec_size(x))
   int <- which(lattice & lattice_integer(at))
   at[int] <- round(at[int])
   in_lim <- at >= x[["lower"]] & at <= x[["upper"]]
   mass <- truncated_probs(x, lattice)$mass
-  ifelse(in_lim, point_mass(x[["dist"]], at)/mass, 0)
+  ifelse(in_lim, point_mass_at(x[["dist"]], at)/mass, 0)
 }
 
 #' @export
@@ -340,10 +340,10 @@ variance.dist_truncated <- covariance.dist_truncated
 # The mean or variance (`stat`) of truncated distributions
 truncated_moments <- function(x, stat, ...) {
   # Samples, mixtures and similar distributions are computed from their parts
-  parts <- split_point_masses(x, detect = FALSE)
+  parts <- point_mass_parts(x, detect = FALSE)
   if (!all(parts$whole)) {
     rest <- function(stat) if (stat == "mean") mean(parts$rest) else variance(parts$rest)
-    return(combine_moments(parts, parts$x, rest, stat))
+    return(parts_moments(parts, parts$x, rest, stat))
   }
 
   dist <- x[["dist"]]

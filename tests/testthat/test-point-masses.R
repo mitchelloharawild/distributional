@@ -1,5 +1,5 @@
 split_total <- function(x, detect = TRUE) {
-  parts <- split_point_masses(x, detect)
+  parts <- point_mass_parts(x, detect)
   sum_by(c(parts$p, parts$rest_p), c(parts$id, parts$rest_id), length(x))
 }
 
@@ -9,7 +9,7 @@ test_that("distributions are split into point masses and the rest", {
     dist_mixture(dist_inflated(dist_normal(), 0.5), dist_degenerate(3), weights = c(0.4, 0.6)),
     dist_poisson(2), dist_missing()
   )
-  parts <- split_point_masses(x)
+  parts <- point_mass_parts(x)
   expect_equal(parts$whole, c(TRUE, FALSE, FALSE, FALSE, TRUE, TRUE))
   expect_equal(parts$n, c(NA, NA, 3L, NA, NA, NA))
   expect_equal(split_total(x), rep(1, 6))
@@ -21,7 +21,7 @@ test_that("distributions are split into point masses and the rest", {
 
 test_that("the parts of truncated distributions are within the bounds", {
   x <- dist_truncated(dist_inflated(dist_normal(), 0.2, 0.5), c(-1, 1), 2)
-  parts <- split_point_masses(x)
+  parts <- point_mass_parts(x)
   within <- 0.8 * (pnorm(2) - pnorm(-1))
   expect_equal(parts$p, 0.2 / (0.2 + within))
   expect_equal(split_total(x), c(1, 1))
@@ -29,7 +29,7 @@ test_that("the parts of truncated distributions are within the bounds", {
 
 test_that("what remains without point masses is a distribution", {
   x <- dist_transformed(dist_normal(), function(x) pmax(x, 0))
-  parts <- split_point_masses(x)
+  parts <- point_mass_parts(x)
   expect_equal(c(parts$x, parts$p), c(0, 0.5), tolerance = 1e-6)
   p <- c(0.01, 0.3, 0.9)
   q <- qnorm(0.5 + p / 2)
@@ -63,7 +63,7 @@ test_that("moments use the parts of a distribution", {
 
 test_that("non-monotonic transformations include all parts", {
   x <- dist_inflated(dist_normal(), 0.3, -2)
-  expect_equal(point_mass(x^2, 4), 0.3)
+  expect_equal(point_mass_at(x^2, 4), 0.3)
   expect_equal(cdf(x^2, 1), 0.7 * (2 * pnorm(1) - 1))
   expect_equal(quantile(x^2, 0.95), 4)
   m <- dist_mixture(dist_normal(), dist_degenerate(2), weights = c(0.6, 0.4))
@@ -83,7 +83,7 @@ test_that("point masses which can't be found give missing values", {
   expect_equal(p, c(NA, 2 * pnorm(1) - 1))
 })
 
-test_that("point_mass() is the jump in the cdf of any family", {
+test_that("point_mass_at() is the jump in the cdf of any family", {
   env <- list2env(list(
     dzi = function(x, pi, at) (1 - pi) * dnorm(x),
     pzi = function(q, pi, at) pi * (q >= at) + (1 - pi) * pnorm(q),
@@ -94,18 +94,18 @@ test_that("point_mass() is the jump in the cdf of any family", {
     rzi = function(n, pi, at) ifelse(runif(n) < pi, at, rnorm(n))
   ))
   x <- dist_wrap("zi", pi = c(0.01, 0.3), at = 0.7, package = env)
-  expect_equal(point_mass(x, 0.7), c(0.01, 0.3))
-  expect_equal(point_mass(x, 0.5), c(0, 0))
-  expect_equal(split_point_masses(x)$p, c(0.01, 0.3))
+  expect_equal(point_mass_at(x, 0.7), c(0.01, 0.3))
+  expect_equal(point_mass_at(x, 0.5), c(0, 0))
+  expect_equal(point_mass_parts(x)$p, c(0.01, 0.3))
   expect_equal(mean(x < 0.7), (1 - c(0.01, 0.3)) * pnorm(0.7))
 
   # Continuous distributions with infinite densities, or which are very narrow
   x <- c(dist_beta(2, c(0.05, 0.5)), dist_gamma(0.02, 1), dist_normal(1, c(1e-12, 1e-6)))
-  expect_equal(point_mass(x, c(1, 1, 0, 1, 1)), rep(0, 5))
+  expect_equal(point_mass_at(x, c(1, 1, 0, 1, 1)), rep(0, 5))
 
   # Transformed distributions on the integers within others
   x <- exp(dist_poisson(2))
-  expect_equal(point_mass(dist_truncated(x, 1, 60), exp(2)), dpois(2, 2) / ppois(4, 2))
-  expect_equal(point_mass(dist_mixture(x, dist_normal(), weights = c(0.4, 0.6)), exp(2)), 0.4 * dpois(2, 2))
-  expect_equal(point_mass(dist_sample(list(c(1, NA, 1, 2))), 1), 2 / 3)
+  expect_equal(point_mass_at(dist_truncated(x, 1, 60), exp(2)), dpois(2, 2) / ppois(4, 2))
+  expect_equal(point_mass_at(dist_mixture(x, dist_normal(), weights = c(0.4, 0.6)), exp(2)), 0.4 * dpois(2, 2))
+  expect_equal(point_mass_at(dist_sample(list(c(1, NA, 1, 2))), 1), 2 / 3)
 })

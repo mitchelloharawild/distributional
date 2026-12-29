@@ -208,7 +208,7 @@ test_that("Truncated mixed distributions keep the point mass at the lower bound"
   expect_equal(cdf(x, 1), (0.2 + 0.8 * (pnorm(1) - 0.5)) / 0.6)
   expect_equal(cdf(x, 1, tail = "upper"), 0.8 * pnorm(1, lower.tail = FALSE) / 0.6)
   expect_equal(density(x, 1), 0.8 * dnorm(1) / 0.6)
-  expect_equal(point_mass(x, 0), 1 / 3)
+  expect_equal(point_mass_at(x, 0), 1 / 3)
   expect_equal(mean(x >= 0), 1)
   expect_equal(mean(x < 0), 0)
   expect_equal(quantile(x, c(0, 0.2, 1 / 3))[[1]], c(0, 0, 0))
@@ -224,7 +224,7 @@ test_that("Truncated mixed distributions keep the point mass at the lower bound"
   x <- dist_truncated(m, lower = 2)
   F_lwr <- 0.5 * pnorm(2) + 0.5 * ppois(1, 3)
   expect_equal(cdf(x, 2), (0.5 * pnorm(2) + 0.5 * ppois(2, 3) - F_lwr) / (1 - F_lwr))
-  expect_equal(point_mass(x, 2), 0.5 * dpois(2, 3) / (1 - F_lwr))
+  expect_equal(point_mass_at(x, 2), 0.5 * dpois(2, 3) / (1 - F_lwr))
 
   # The bound away from the atom is unaffected
   x <- dist_truncated(dist_inflated(dist_normal(), 0.2, 0), lower = 1)

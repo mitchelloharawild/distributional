@@ -105,7 +105,7 @@ cdf.dist_na <- function(x, q, ...){
 }
 
 #' @export
-point_mass.dist_na <- function(x, at, ...){
+point_mass_at.dist_na <- function(x, at, ...){
   rep_len(NA_real_, vctrs::vec_size(x))
 }
 #' @export

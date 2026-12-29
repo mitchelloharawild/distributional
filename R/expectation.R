@@ -278,7 +278,7 @@ transformed_moments <- function(x, stat) {
   tf <- collapsed$transform
 
   # Samples, mixtures and similar distributions are computed from their parts
-  parts <- split_point_masses(dist, detect = FALSE)
+  parts <- point_mass_parts(dist, detect = FALSE)
   if (!all(parts$whole)) {
     y <- numeric(length(parts$x))
     for (j in split(seq_along(y), fn_group_id(tf)[parts$id])) {
@@ -287,7 +287,7 @@ transformed_moments <- function(x, stat) {
     rest <- new_dist(
       dist = parts$rest, transform = tf[parts$rest_id], inverse = list(NULL), class = "dist_transformed"
     )
-    return(combine_moments(parts, y, function(stat) transformed_moments(dist_record(rest), stat), stat))
+    return(parts_moments(parts, y, function(stat) transformed_moments(dist_record(rest), stat), stat))
   }
 
   lattice <- is_lattice(dist)
