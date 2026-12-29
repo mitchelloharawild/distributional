@@ -135,3 +135,12 @@ test_that("missing distributions have a missing support", {
   expect_equal(format(s), c("R", NA, NA))
   expect_equal(format(support(dist_missing())), NA_character_)
 })
+
+test_that("support() doesn't change the random seed", {
+  dists <- c(dist_wrap("norm"), dist_wrap("pois", 3), exp(dist_wrap("norm")), dist_normal())
+  set.seed(1)
+  seed <- .Random.seed
+  s <- support(dists)
+  expect_identical(.Random.seed, seed)
+  expect_equal(unname(format(s)), c("R", "N0", "(0,Inf)", "R"))
+})

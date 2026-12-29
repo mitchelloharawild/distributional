@@ -213,7 +213,8 @@ support.dist_default <- function(x, ...) {
     !near(lim_dens, 0)
   }
   new_support_region(
-    list(vctrs::vec_init(generate(dx, 1)[[1L]], n = 0L)),
+    # The type of the distribution's values, without changing the random seed
+    list(vctrs::vec_init(restore_rng(generate(dx, 1)[[1L]]), n = 0L)),
     list(lims),
     list(closed)
   )

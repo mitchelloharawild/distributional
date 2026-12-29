@@ -2,6 +2,8 @@
 
 ## Improvements
 
+* `support()` of `dist_wrap()`, and of distributions from other packages without a
+  `support()` method, no longer changes the random seed.
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
   `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
   `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
