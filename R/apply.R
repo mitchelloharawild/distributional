@@ -4,7 +4,7 @@
 #' `.f` is called once per storage slot (or group of slots) by
 #' [vecvec::vecvec_mapply()], so every family's methods must be vectorised:
 #' `.f(x, ...)` receives the `n` distributions of one family and returns a
-#' result of size `n`. See `_dev/dist-port.md` for the full contract.
+#' result of size `n`.
 #'
 #' `apply_dist()` passes every argument in `...` unchanged to every call.
 #'

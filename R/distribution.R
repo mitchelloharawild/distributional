@@ -48,7 +48,7 @@ new_dist <- function(..., class = NULL, dimnames = NULL){
 # ------------------------------------------------------------------------
 # A distribution family is stored as one `vctrs_rcrd` "slot" holding every
 # distribution of that family in the vector (rather than one S3 object per
-# distribution, as before the vecvec migration - see `_dev/vecvec.md`).
+# distribution, as before the vecvec migration).
 # `x[["par"]]`/`x$par` (used throughout the `dist_*` family files) therefore
 # now return a *vector* of `length(x)` parameter values rather than a scalar.
 #

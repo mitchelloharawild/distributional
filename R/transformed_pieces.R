@@ -15,7 +15,7 @@
 # be missed. The error is then up to the probability of that feature.
 #
 # TODO: A computer algebra system (such as the symbolic package) could improve
-# this when it can solve for g, see `_dev/non-monotonic-design.md`. The places
+# this when it can solve for g. The places
 # where it would be used are marked with TODO(symbolic).
 
 # Results are `NA` if more than this probability is in parts of X where g can't

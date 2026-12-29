@@ -1,7 +1,7 @@
 # These defaults are inherently per-distribution numerical methods. When they
 # are used by a vectorised (ported) family with more than one element sharing
 # the call, they loop over `vec_slice(x, i)`, pairing `vec_slice()` of the
-# broadcast argument (size `n` or 1) with each element. See `_dev/dist-port.md`.
+# broadcast argument (size `n` or 1) with each element.
 default_arg_slice <- function(arg, i) {
   if (vctrs::vec_size(arg) == 1L) arg else vctrs::vec_slice(arg, i)
 }
@@ -161,7 +161,7 @@ family.dist_default <- function(object, recursive = FALSE, ...) {
 
   # The recursive form describes one distribution at a time; loop when this
   # default is used by a vectorised (ported) family with more than one
-  # element sharing the call. See `_dev/vecvec.md` section 3.4.
+  # element sharing the call.
   if (vctrs::vec_size(object) != 1L) {
     return(per_dist(object, family, recursive = TRUE, .combine = identity))
   }
@@ -194,7 +194,7 @@ support.dist_default <- function(x, ...) {
   # `quantile()`/`density()` below assume a single distribution (`c(0, 1)` is
   # a *constant* pair of probabilities here, not one-per-element); loop when
   # this default is used by a vectorised (ported) family with more than one
-  # element sharing the call. See `_dev/vecvec.md` section 3.4.
+  # element sharing the call.
   if (vctrs::vec_size(x) != 1L) {
     return(per_dist(x, support, ..., .combine = bind_c))
   }
@@ -314,8 +314,7 @@ hdr.dist_default <- function(x, size = 95, n = 4096, kind = "marginal", ...){
   }
   # This implementation is inherently scalar (it works on one distribution's
   # density grid at a time); loop when this default is used by a vectorised
-  # (ported) family with more than one element sharing the call. See
-  # `_dev/vecvec.md` section 3.4.
+  # (ported) family with more than one element sharing the call.
   if (vctrs::vec_size(x) != 1L) {
     return(per_dist(x, hdr, size, n = n, ..., .combine = bind_c))
   }

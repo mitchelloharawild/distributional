@@ -6,13 +6,13 @@
 #' the vector) plus an index locating each logical distribution in
 #' its slot. This lets family methods (`density.dist_normal()`, and so on)
 #' operate on a *vector* of same-family distributions in one call, instead of
-#' looping element-by-element. See `_dev/vecvec.md` for the design.
+#' looping element-by-element.
 #'
 #' `class_distribution` also carries the legacy `"distribution"` S3 class
 #' string (inserted after the S7 class name, which must stay first for vctrs)
 #' so that the existing `<generic>.distribution` S3 methods in this package - and, for now, any
 #' extension package that dispatches on `"distribution"` - keep working
-#' unchanged. See `_dev/vecvec.md` section 9.5 for the trade-offs of this choice.
+#' unchanged.
 #'
 #' The names of the variates are a property of the vector (`variates`), not of
 #' the family records, so that they apply to every distribution in the vector
