@@ -360,3 +360,53 @@ test_that("narrow components of mixtures are found", {
   y <- c(1e-5, 1e-4, 1)
   expect_equal(cdf(transformed(x, f), y)[[1]], p(y))
 })
+
+test_that("point masses are found for any family", {
+  # Zero-inflated distributions with a point mass of `pi` at `at`
+  env <- list2env(list(
+    dzi = function(x, pi, at) pi * (x == at) + (1 - pi) * dnorm(x),
+    pzi = function(q, pi, at) pi * (q >= at) + (1 - pi) * pnorm(q),
+    qzi = function(p, pi, at) {
+      below <- (1 - pi) * pnorm(at)
+      x <- qnorm(pmin(ifelse(p <= below, p, pmax(p - pi, below)) / (1 - pi), 1))
+      ifelse(p > below & p <= below + pi, at, x)
+    },
+    rzi = function(n, pi, at) ifelse(runif(n) < pi, at, rnorm(n))
+  ))
+  zi <- function(pi, at = 0) dist_wrap("zi", pi = pi, at = at, package = env)
+  expect_equal(has_point_mass(zi(c(0, 0.001, 0.1, 0.9), 0.7)), c(FALSE, TRUE, TRUE, TRUE))
+  expect_equal(has_point_mass(zi(0.01, c(-3, -1, 0, 1.23, 50))), rep(TRUE, 5))
+
+  # Continuous distributions, with kinks, poles, bounds and heavy tails
+  x <- c(
+    dist_normal(c(0, 1e6, 0), c(1, 1, 1e-12)), dist_uniform(0, 1), dist_laplace(0, 1),
+    dist_gamma(c(0.05, 2), 1), dist_beta(c(0.5, 2), c(0.5, 0.33)), dist_cauchy(0, 1),
+    dist_wrap("norm"), dist_truncated(dist_normal(), 5, 8), exp(dist_normal()),
+    dist_missing(), dist_multivariate_normal(list(1:2), list(diag(2)))
+  )
+  expect_equal(has_point_mass(x), rep(FALSE, length(x)))
+  x <- c(
+    dist_normal(1, 0), dist_degenerate(c(0, 1.5)), dist_poisson(3), dist_sample(list(rnorm(10))),
+    exp(dist_poisson(3)), dist_transformed(dist_normal(), function(x) pmax(x, 0)),
+    dist_mixture(dist_normal(), dist_poisson(1e6), weights = c(0.99, 0.01)),
+    dist_convolved(dist_inflated(dist_normal(), 0.1), dist_poisson(2))
+  )
+  expect_equal(has_point_mass(x), rep(TRUE, length(x)))
+  x <- dist_inflated(dist_normal(), 0.1)
+  expect_equal(has_point_mass(c(x, dist_inflated(dist_normal(), 0))), c(TRUE, FALSE))
+  expect_equal(has_point_mass(dist_truncated(x, c(-1, 1), 2)), c(TRUE, FALSE))
+  expect_false(has_point_mass(dist_convolved(x, dist_exponential(1))))
+  # A c.d.f. that is found numerically isn't smooth
+  skip_if_not_installed("gk")
+  expect_false(has_point_mass(dist_gk(0, 1, 0.5, 0.2)))
+
+  # Non-monotonic transformations aren't incorrect without this probability
+  expect_warning(p <- cdf((zi(0.1, 0.7) - 1)^2, 0.09), "accurately")
+  expect_equal(p, NA_real_)
+  expect_warning(p <- point_mass(x^2, 0), "accurately")
+  expect_equal(p, NA_real_)
+  skip_if_not_installed("tweedieDistr")
+  expect_equal(has_point_mass(dist_tweedie(c(1, 200), 1, 1.5)), c(TRUE, FALSE))
+  expect_warning(p <- cdf((dist_tweedie(1, 1, 1.5) - 1)^2, 1), "accurately")
+  expect_equal(p, NA_real_)
+})

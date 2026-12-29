@@ -505,8 +505,6 @@ transformed_mass <- function(dist, tf, inv, at, ...) {
   if (is.null(y)) return(transformed_nonmonotonic(dist, tf, at, "mass", dir = dir))
   out <- dist_paired(point_mass, dist, at = y, ...)
   nonmono <- which(dir == 0L)
-  # Distributions with point masses that aren't on the integers use the preimage
-  nonmono <- nonmono[!has_point_mass(dist[nonmono]) | is_lattice(dist[nonmono])]
   if (length(nonmono)) {
     out[nonmono] <- transformed_nonmonotonic(dist[nonmono], tf, at[nonmono], "mass")
   }
