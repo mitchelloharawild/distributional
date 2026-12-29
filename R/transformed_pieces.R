@@ -923,6 +923,15 @@ search_further <- function(pieces) {
 # as their inverse would then allow point masses.
 transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L) {
   out <- rep(NA_real_, vec_size(dist))
+  # The pieces are found together for distributions with the same function
+  if (inherits(tf, "paired_fn")) {
+    dir <- vec_recycle(dir, length(out))
+    id <- vec_group_id(vctrs::new_data_frame(stats::setNames(attr(tf, "k"), seq_along(attr(tf, "k")))))
+    with_one_warning(for (i in split(seq_along(out), id)) {
+      out[i] <- transformed_nonmonotonic(dist[i], fn_slice(tf, i[1L]), a[i], stat, tail, dir[i])
+    })
+    return(out)
+  }
   undefined <- numeric(length(out))
   failed <- logical(length(out))
   valid <- !is.na(a)

@@ -918,3 +918,109 @@ test_that("inverses which are for another part of the transformation", {
   expect_equal(cdf(x, 28^2), ppois(1, 2, lower.tail = FALSE))
   expect_equal(density(x, c(28, 29)^2)[[1]], dpois(2:1, 2))
 })
+
+test_that("linear transformations with different constants are computed together", {
+  calls <- 0
+  a <- c(1, -2, 0.5, 100)
+  b <- c(2, -3, 0.1, 1)
+  x <- (dist_student_t(5) * b + a) / 2
+  group <- function(x) transformed_by_group(x@x[[1]], function(dist, tf, inv, idx) {
+    calls <<- calls + 1
+    seq_along(idx)
+  })
+  expect_equal(group(x), 1:4)
+  expect_equal(calls, 1)
+
+  # The same as each distribution on its own, and as the exact values
+  q <- c(0, 1, 0.3, 50)
+  z <- (2 * q - a) / b
+  expect_equal(cdf(x, list(q))[[1]], pt(z * sign(b), 5))
+  expect_equal(density(x, list(q))[[1]], dt(z, 5) * 2 / abs(b))
+  expect_equal(quantile(x, 0.9), (qt(0.9, 5) * abs(b) + a) / 2)
+  y <- dist_exponential(1) * b + a
+  expect_equal(field(support(y), "lim"), list(c(1, Inf), c(-Inf, -2), c(0.5, Inf), c(100, Inf)))
+  expect_equal(field(support(y), "closed"), list(c(TRUE, FALSE), c(FALSE, TRUE), c(TRUE, FALSE), c(TRUE, FALSE)))
+  for (i in 1:4) {
+    expect_equal(support(y[i]), support(y)[i])
+    expect_equal(density(y[i], a[i]), density(y, list(a))[[1]][i])
+  }
+  g <- generate(y, list(c(2, 0, 3, 1)))
+  expect_equal(lengths(g), c(2, 0, 3, 1))
+  expect_true(all(g[[1]] >= 1) && all(g[[3]] >= 0.5) && g[[4]] >= 100)
+
+  # Discrete distributions, where decreasing transformations include the mass
+  k <- dist_poisson(3) * c(2, -1, 0.1) + c(0, 5, 0)
+  expect_equal(cdf(k, list(c(4, 3, 0.3)))[[1]], c(ppois(2, 3), 1 - ppois(1, 3), ppois(3, 3)))
+  expect_equal(density(k, list(c(3, 3, 0.3)))[[1]], c(0, dpois(2, 3), dpois(3, 3)))
+  expect_equal(vapply(field(support(k), "x"), typeof, ""), c("integer", "integer", "double"))
+
+  # In order with other transformations, and with missing distributions
+  mixed <- c(exp(dist_normal(1)), y[1:2], dist_missing(1), y[3:4])
+  expect_equal(quantile(mixed, 0.5), c(exp(1), quantile(y, 0.5)[1:2], NA, quantile(y, 0.5)[3:4]))
+})
+
+test_that("other transformations with different constants are computed together", {
+  k <- c(0.5, 2, 3, 1.5)
+  base <- dist_gamma(2, 1:4)
+  calls <- 0
+  groups <- function(x) {
+    calls <<- 0
+    transformed_by_group(x@x[[1]], function(dist, tf, inv, idx) {
+      calls <<- calls + 1
+      idx
+    })
+    calls
+  }
+  cases <- list(
+    log(base + k), exp(k * base), log(base + k, base = 2), k / base, sqrt(base * k + 1)^3,
+    k^base, exp(-base)^2 * k, base^(k / 4), base^(2 * k + 0.1),
+    dist_poisson(1:4)^2 * k, tanh(dist_normal(0, 1) - k)
+  )
+  for (x in cases) {
+    expect_equal(groups(x), 1)
+    # The same as each distribution on its own
+    each <- function(f, ...) unlist(lapply(1:4, function(i) f(x[i], ...)))
+    p <- c(0.2, 1e-6, 0.999999, 1)
+    expect_equal(quantile(x, 0.3), each(quantile, 0.3))
+    expect_equal(quantile(x, list(p))[[1]], vapply(1:4, function(i) quantile(x[i], p[i]), 1))
+    at <- quantile(x, 0.4)
+    expect_equal(cdf(x, list(at))[[1]], vapply(1:4, function(i) cdf(x[i], at[i]), 1))
+    expect_equal(density(x, list(at))[[1]], vapply(1:4, function(i) density(x[i], at[i]), 1))
+    expect_equal(support(x), vec_c(!!!lapply(1:4, function(i) support(x[i]))))
+    expect_equal(mean(x), each(mean))
+  }
+  expect_equal(cdf(log(base + k), 1.2), pgamma(exp(1.2) - k, 2, 1:4))
+
+  # Different directions, including some that aren't monotonic
+  x <- dist_normal(1, 1)^c(1, 2, 3, 4)
+  expect_equal(cdf(x, 4), c(pnorm(3), pchisq(4, 1, 1), pnorm(4^(1 / 3) - 1), pnorm(sqrt(2) - 1) - pnorm(-sqrt(2) - 1)))
+  expect_equal(quantile(x, 0.1)[2], qchisq(0.1, 1, 1))
+  expect_equal(field(support(x), "lim"), list(c(-Inf, Inf), c(0, Inf), c(-Inf, Inf), c(0, Inf)))
+  x <- (dist_normal(0, 1) - c(0, 1))^2
+  expect_equal(density(x, 2), dchisq(2, 1, c(0, 1)))
+
+  # Draws are paired with the constants
+  g <- generate(log(dist_uniform(0, 1) + c(1, 100)), list(c(3, 2)))
+  expect_true(all(g[[1]] <= log(2)) && all(g[[2]] >= log(100)))
+})
+
+test_that("fn_parts() finds functions that can be evaluated together", {
+  k <- 3
+  x <- c(0.1, 0.5, 2.5)
+  scale <- function(v, by = 2) v * by
+  for (f in list(
+    exp, function(x) x, function(x) 2 * (x - k) / 4, function(x) {-x + k}, function(x) x * x,
+    function(v) scale(v - 1), function(v) scale(by = k, v), function(x) log(x, base = k),
+    function(x) round(x / 3, 1), function(x) (x > 1) * x, function(x) x + pi
+  )) {
+    p <- fn_parts(f)
+    expect_equal(fn_combine(list(p))(x), f(x))
+  }
+  for (f in list(
+    function(x) if (x > 1) x else 0, function(x) x + c(1, 2), function(x, y) x + 1, function(x) 1,
+    function(x) cumsum(x), function(x) x / sum(x), function(x) x + unknown, function(x) x + rnorm(1),
+    function(x) rev(x), cumsum, function(x) x[1]
+  )) expect_null(fn_parts(f))
+  `+` <- function(e1, e2) if (e1 > 0) e1 else e2
+  expect_null(fn_parts(function(x) x + 1))
+})

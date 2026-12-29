@@ -2,6 +2,9 @@
 
 ## Improvements
 
+* Transformations of distributions with vectors of numbers (such as
+  `log(dist_exponential(1) + 1:1000)`) are now computed together for all of the
+  distributions, rather than separately for each number.
 * Parameters of multivariate distributions (`dist_multivariate_normal()`,
   `dist_multivariate_t()`, `dist_dirichlet()`, `dist_multinomial()`,
   `dist_degenerate()` and `dist_sample()`) can be given as arrays with one
