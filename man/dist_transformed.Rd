@@ -219,6 +219,11 @@ cdf(dist, 4) # pchisq(4, 1, ncp = 1)
 quantile(dist, 0.1) # qchisq(0.1, 1, ncp = 1)
 support(dist)
 
+# The value of a random variable can be used several times in the function.
+# In `exp(x) / (1 + exp(x))`, each `x` would be a different random variable.
+dist <- dist_transformed(dist_normal(1, 1), function(x) exp(x) / (1 + exp(x)))
+mean(dist)
+
 }
 \seealso{
 \code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[stats:integrate]{stats::integrate()}}

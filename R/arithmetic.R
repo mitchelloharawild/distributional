@@ -4,6 +4,9 @@
 # `distribution` vector. The left operand's class is matched first, so avoid
 # `S7::class_any` or `class_dist_default` as the second class of a family's
 # method, as it would be used for missing distributions.
+#
+# Both operands are always independent, even if they are identical. R can't tell
+# if two uses of a distribution are meant to be the same random variable.
 
 arith_ops <- c("+", "-", "*", "/", "^", "%%", "%/%")
 
@@ -29,9 +32,13 @@ arith_operands <- function(e1, e2) {
 }
 
 abort_arith <- function(op, e1, e2) {
-  abort(sprintf(
-    "The %s operation is not supported for <%s> and <%s>",
-    op, class(e1)[1L], class(e2)[1L]
+  abort(c(
+    sprintf(
+      "The %s operation is not supported for <%s> and <%s>",
+      op, class(e1)[1L], class(e2)[1L]
+    ),
+    i = "Distributions are independent of each other, including when the same one is used twice.",
+    i = sprintf("To use one random variable several times, use `dist_transformed()` (such as `dist_transformed(x, function(x) x %s exp(x))`).", op)
   ), call = NULL)
 }
 
@@ -78,24 +85,6 @@ transform_constant <- function(op, x, constant, dist_first) {
   )
 }
 
-# Combine two transformations of the same distributions
-combine_transformed <- function(op, e1, e2) {
-  args <- vctrs::vec_recycle_common(e1, e2)
-  e1 <- args[[1L]]
-  e2 <- args[[2L]]
-  # Compare raw records, as `identical()` would compare the storage of vectors
-  same <- vapply(vctrs::vec_seq_along(e1), function(i) {
-    identical(dist_elem(e1[["dist"]], i), dist_elem(e2[["dist"]], i))
-  }, logical(1L))
-  if (!all(same)) abort_arith(op, e1, e2)
-  tf1 <- e1[["transform"]]
-  tf2 <- e2[["transform"]]
-  trans <- fns_by_group(function(i) {
-    new_function(exprs(x = ), expr((!!sym(op))((!!tf1[[i]])(x), (!!tf2[[i]])(x))))
-  }, fn_group_id(tf1), fn_group_id(tf2))
-  dist_transformed(e1[["dist"]], trans)
-}
-
 # Apply `op` to the draws of samples, paired by position
 sample_arith <- function(op, e1, e2) {
   draws <- lapply(list(e1, e2), function(e) {
@@ -138,7 +127,6 @@ for (op in arith_ops) local({
 
   if (!op %in% c("+", "-")) {
     register(class_dist_default, class_dist_default, function(e1, e2) abort_arith(op, e1, e2))
-    register(class_dist_transformed, class_dist_transformed, function(e1, e2) combine_transformed(op, e1, e2))
   }
   if (op != "-") {
     register(class_dist_default, S7::class_numeric, function(e1, e2) transform_constant(op, e1, e2, TRUE))

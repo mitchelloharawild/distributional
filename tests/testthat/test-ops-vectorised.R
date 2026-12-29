@@ -89,9 +89,7 @@ test_that("arithmetic between distributions is paired by position", {
   expect_equal(variance(res), vapply(ref, variance, numeric(1L)))
   expect_equal(density(res[3], 5), dpois(5, 5))
 
-  # Transformations of the same distributions are combined element by element
   g <- dist_gamma(1:3, 1)
-  expect_equal(mean(exp(g) * exp(g)), mean(exp(2 * g)), tolerance = 1e-6)
   expect_error(exp(g) * exp(dist_gamma(2:4, 1)), "not supported")
 })
 
