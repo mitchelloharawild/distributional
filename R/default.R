@@ -103,14 +103,14 @@ generate.dist_default <- function(x, times, ...){
 #' @export
 likelihood.dist_default <- function(x, sample, ...){
   vapply(vctrs::vec_seq_along(x), function(i) {
-    prod(vapply(sample[[i]], density, numeric(1L), x = vctrs::vec_slice(x, i)))
+    prod(unlist(density(wrap_dist(list(vctrs::vec_slice(x, i))), sample[[i]])))
   }, numeric(1L))
 }
 
 #' @export
 log_likelihood.dist_default <- function(x, sample, ...){
   vapply(vctrs::vec_seq_along(x), function(i) {
-    sum(vapply(sample[[i]], log_density, numeric(1L), x = vctrs::vec_slice(x, i)))
+    sum(unlist(log_density(wrap_dist(list(vctrs::vec_slice(x, i))), sample[[i]])))
   }, numeric(1L))
 }
 

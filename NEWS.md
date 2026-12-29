@@ -143,6 +143,8 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* `likelihood()` and `log_likelihood()` now work for multivariate
+  distributions, treating each row of a sample as an observation (#178).
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
