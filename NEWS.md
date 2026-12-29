@@ -20,6 +20,14 @@
   integers. Their `mean()` and `variance()` were 0. The new `discrete` argument
   declares whether the wrapped distribution is on the integers, if this isn't
   detected correctly (#175).
+* `dist_mixture()` now accepts a list of distribution vectors, where each
+  element has the components of one mixture. For example,
+  `dist_mixture(list(x), weights = w)` is one mixture of all the distributions in
+  `x`. This is the format given by `parameters()`, so the components of mixtures
+  can be changed and combined again (#45, #113).
+* The `weights` of `dist_mixture()` can now be different for each mixture, using
+  a list or a matrix with a row for each mixture (#80). The default is now equal
+  weights.
 * Arithmetic with `dist_degenerate()` now treats it as a constant, so
   `dist_normal(1) + dist_degenerate(3)` is `dist_normal(4)` rather than a
   convolution. Values which aren't numbers are treated as degenerate
@@ -121,6 +129,9 @@
 
 ## Breaking changes
 
+* `dist_mixture()` now gives an error if the number of weights doesn't match the
+  number of components, which previously gave an invalid mixture or repeated
+  some of the components.
 * A vector parameter of a multivariate distribution is now one distribution,
   so `dist_dirichlet(c(1, 2, 3))` is one 3-variate distribution rather than
   three 1-variate ones. A matrix is one distribution per row, so
