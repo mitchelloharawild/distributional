@@ -196,6 +196,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 
 ## Bug fixes
 
+* Non-monotonic transformations of any continuous distribution with a point mass
+  (of more than about 1e-4) now give `NA` with a warning, including those of
+  `dist_tweedie()`, `dist_wrap()` and families from other packages. The results
+  could ignore the point mass, such as for a wrapped zero-inflated distribution.
 * `density()` and `cdf()` of transformations which are only monotonic where the
   distribution has mass, such as `dist_normal(10, 1)^2`, are no longer 0. Both
   limits of its support were `Inf`, and are now 0 and `Inf`.

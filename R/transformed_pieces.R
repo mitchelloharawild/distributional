@@ -51,20 +51,96 @@ change_sign <- function(y1, y2) {
   sign(d) * (abs(d) > rounding_error(y1, y2))
 }
 
-# Whether distributions have point masses, other than those on the integers.
-# These aren't supported, as g(X) then has both a density and point masses.
-has_point_mass <- function(dist) {
-  fam <- stats::family(dist)
-  out <- fam %in% c("sample", "degenerate", "inflated")
-  for (i in which(fam %in% c("mixture", "convolved", "truncated"))) {
-    d <- dist_elem(dist[i], 1L)
-    inner <- if (fam[i] == "mixture") mixture_parts(d)$flat else d[["dist"]]
-    if (!is_distribution(inner)) inner <- vec_c(!!!inner)
-    atoms <- has_point_mass(inner) | is_lattice(inner)
-    # A sum is continuous if any of its terms are
-    out[i] <- if (fam[i] == "convolved") all(atoms) else any(atoms)
+# Whether distributions have point masses (including those on the integers). These
+# aren't supported, as g(X) then has both a density and point masses.
+has_point_mass <- function(x, ...) {
+  UseMethod("has_point_mass")
+}
+
+#' @export
+has_point_mass.distribution <- function(x, ...) {
+  apply_slots(x, has_point_mass, list(...), .ptype = logical()) %in% TRUE
+}
+
+# Point masses are found by repeatedly halving the cells between quantiles in which
+# the c.d.f. isn't smooth (it has large 5th differences). A cell with a point mass
+# keeps its probability however narrow it is. Those of less than `tol` aren't found,
+# as a c.d.f. that is computed numerically can have jumps of up to this size.
+#' @export
+has_point_mass.dist_default <- function(x, ..., tol = 1e-4) {
+  n <- vec_size(x)
+  z <- -4:4
+  m <- length(z)
+  q <- tryCatch(suppressWarnings(
+    quantile(vec_slice(x, rep(seq_len(n), each = m)), rep(stats::pnorm(z), n))
+  ), error = function(e) NULL)
+  # Not found for multivariate distributions, or those without quantiles
+  if (length(q) != m * n) return(logical(n))
+  q <- matrix(as.double(q), m)
+  # Look beyond the outer quantiles, as they could be at a point mass
+  beyond <- pmax(q[m, ] - q[1L, ], 1e-6 * pmax(abs(q[1L, ]), 1))
+  q <- rbind(q[1L, ] - beyond, q, q[m, ] + beyond)
+
+  # The cells of distributions `id`, with a row of 9 points `at` for each
+  id <- rep(seq_len(n), each = m + 1L)
+  lower <- as.vector(q[-(m + 2L), ])
+  upper <- as.vector(q[-1L, ])
+  use <- which(upper > lower)
+  id <- id[use]
+  at <- cbind(lower[use] + outer(upper[use] - lower[use], 0:7 / 8), upper[use])
+  p <- function(at) {
+    out <- tryCatch(
+      suppressWarnings(cdf(vec_slice(x, rep(id, ncol(at))), as.vector(at))),
+      error = function(e) NA_real_
+    )
+    matrix(out, nrow(at), ncol(at))
   }
-  out
+  y <- p(at)
+  for (step in 1:40) {
+    rough <- do.call(pmax, as.data.frame(abs(y %*% t(diff(diag(9), differences = 5L)))))
+    use <- which(rough > tol & rowSums(y[, -1L, drop = FALSE] - y[, -9L, drop = FALSE] > tol) > 0)
+    # At most 8 cells for each distribution
+    use <- use[order(id[use], -rough[use])]
+    use <- use[sequence(tabulate(id[use], n)) <= 8L]
+    if (!length(use)) return(logical(n))
+    id <- id[use]
+    at <- at[use, , drop = FALSE]
+    mid <- at[, -9L, drop = FALSE] / 2 + at[, -1L, drop = FALSE] / 2
+    o <- order(c(1:9, 1:8 + 0.5))
+    at <- cbind(at, mid)[, o, drop = FALSE]
+    y <- cbind(y[use, , drop = FALSE], p(mid))[, o, drop = FALSE]
+    at <- rbind(at[, 1:9], at[, 9:17])
+    y <- rbind(y[, 1:9], y[, 9:17])
+    id <- rep(id, 2L)
+  }
+  # Compare with the probability of much wider cells
+  wide <- 2^12 * (at[, 9L] - at[, 1L]) + 1e-12 * abs(at[, 1L])
+  around <- p(cbind(at[, 1L] - wide, at[, 9L] + wide))
+  mass <- y[, 9L] - y[, 1L]
+  seq_len(n) %in% id[which(mass > tol & mass > 0.9 * (around[, 2L] - around[, 1L]))]
+}
+
+#' @export
+has_point_mass.dist_sample <- function(x, ...) {
+  rep_len(TRUE, vec_size(x))
+}
+
+#' @export
+has_point_mass.dist_inflated <- function(x, ...) {
+  x[["p"]] > 0 | has_point_mass(x[["dist"]])
+}
+
+#' @export
+has_point_mass.dist_mixture <- function(x, ...) {
+  parts <- mixture_parts(x)
+  atoms <- has_point_mass(parts$flat) | is_lattice(parts$flat)
+  seq_len(parts$n) %in% parts$idx[atoms & parts$w > 0]
+}
+
+# A sum is continuous if any of its terms are
+#' @export
+has_point_mass.dist_convolved <- function(x, ...) {
+  vapply(x[["dist"]], function(d) all(has_point_mass(d) | is_lattice(d)), logical(1L))
 }
 
 # Split the distributions `dist` into pieces on which `tf` is monotonic. This gives:
@@ -969,7 +1045,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
     }
     failed[k] <- is.na(out[k])
   }
-  invertible <- which(failed & dir != 0L)
+  invertible <- which(failed & dir != 0L & !lattice[id])
   inverse <- any(has_point_mass(dist[unique(id[invertible])]))
   warn_transformed(stat, is.na(out), failed, undefined, inverse)
   out
