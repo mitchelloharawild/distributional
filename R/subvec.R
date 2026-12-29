@@ -493,7 +493,26 @@ variates_stat_at <- function(x, .f, at, ..., arg) {
 
 #' @method support distributional::variates
 #' @export
-`support.distributional::variates` <- variates_stat(support)
+`support.distributional::variates` <- function(x, ...) {
+  out <- subvec::sv_apply(x, identity, .part = function(x, i, j) {
+    out <- vec_init(new_support_region(), length(i))
+    multi <- variate_widths(x)[i] > 1L & !is.na(x)[i]
+    variates(x) <- NULL
+    out[!multi] <- support(x[i[!multi]])
+    for (k in unique(i[multi])) {
+      pos <- which(i == k)
+      out[pos] <- variate_supports(dist_elem(x, k), j[pos], ...)
+    }
+    out
+  })
+  # Slices of an array have the support of each of their variates
+  if (is.list(out) && !inherits(out, "support_region")) {
+    out <- vec_c(!!!lapply(out, function(s) if (is.null(s)) vec_init(new_support_region(), 1L) else support_join(s)))
+  }
+  # Without any (non-missing) positions, there are no supports
+  if (!inherits(out, "support_region")) out <- vec_init(new_support_region(), length(x))
+  out
+}
 
 #' @method hilo distributional::variates
 #' @export

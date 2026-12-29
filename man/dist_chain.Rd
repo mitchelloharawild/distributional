@@ -105,8 +105,12 @@ slightly each time they are computed. The number of paths is given by the
 simulate the paths once, for statistics that all use the same paths, and for
 arithmetic and totals of the steps.
 
-\strong{Support}: The support of the first step for every step, extended to
-infinity from any limits other than zero.
+\strong{Support}: The support of the \code{marginal} distribution of each step. Without
+\code{marginal}, it is the union of the supports of the distributions given by
+\code{dist} for simulated states (1000 by default, given by \code{times}). If a finite
+limit differs between these states then the support is unknown, which gives a
+missing value with a warning. Supports which only change for rare states can
+be missed.
 }
 \examples{
 # A random walk from 10, where the variance of each step on its own increases

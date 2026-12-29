@@ -204,6 +204,46 @@ test_that("chains of other families are simulated", {
   expect_error(exp(steps), "Use samples")
 })
 
+test_that("the support of a step is the union of those given by `dist`", {
+  limits <- function(x) lapply(vctrs::field(support(x), "lim"), as.numeric)
+  chain <- function(f, init, ...) dist_chain(f, init, steps = 3, ...)
+  set.seed(1)
+  walk <- chain(function(y, i) dist_normal(y, 1), 0)
+  expect_equal(limits(unfurl_longer(walk)), rep(list(c(-Inf, Inf)), 3))
+  expect_equal(format(support(walk)), "R^3")
+  start <- dist_chain(function(y, i) if (i == 1) dist_exponential(1) else dist_normal(y, 1), init = 0, steps = 3)
+  expect_equal(format(support(start)), "[0,Inf) x R x R")
+  # Different supports, including states with only one possible value
+  dist <- chain(function(y, i) if (i == 1) dist_exponential(1) else dist_normal(y - 5, 1), 1)
+  expect_equal(limits(unfurl_longer(dist)), list(c(0, Inf), c(-Inf, Inf), c(-Inf, Inf)))
+  dist <- chain(function(y, i) dist_poisson(0.8 * y), 2)
+  expect_equal(format(support(unfurl_longer(dist))), rep("N0", 3))
+  expect_equal(limits(chain(function(y, i) dist_beta(1 + y, 1), 0.5)), list(rep(c(0, 1), 3)))
+
+  # Limits which depend on the state are unknown
+  dist <- chain(function(y, i) dist_uniform(y - 1, y + 1), 0)
+  steps <- unfurl_longer(dist)
+  expect_warning(s <- support(steps), "unknown")
+  expect_equal(is.na(s), c(FALSE, TRUE, TRUE))
+  expect_equal(as.numeric(vctrs::field(s, "lim")[[1]]), c(-1, 1))
+  expect_no_warning(support(steps[1]))
+  expect_warning(s <- support(c(dist, dist_normal())), "unknown")
+  expect_equal(is.na(s), c(TRUE, FALSE))
+  dist <- chain(function(y, i) dist_uniform(y - 1, y + 1), 0, marginal = function(init, i) dist_uniform(init - i, init + i))
+  expect_no_warning(s <- limits(unfurl_longer(dist)))
+  expect_equal(s, list(c(-1, 1), c(-2, 2), c(-3, 3)))
+  expect_equal(limits(dist), list(c(-1, 1, -2, 2, -3, 3)))
+
+  # Multivariate steps
+  S <- diag(2)
+  dist <- chain(function(y, i) dist_multivariate_normal(y, list(S)), list(1:2))
+  expect_equal(format(support(dist)), "R^6")
+  expect_equal(format(support(unfurl_longer(dist, margin = "step"))), rep("R^2", 3))
+  dist <- chain(function(y, i) dist_multinomial(10, (y + 1) / rowSums(y + 1)), list(c(4, 6)))
+  expect_equal(limits(unfurl_longer(dist)[1:2]), rep(list(c(0, 10, 0, 10)), 2))
+  expect_true(is.na(support(unfurl_longer(dist_missing(1)))))
+})
+
 test_that("functions of a chain can use the step number", {
   at <- cbind(2, 4, 3)
   p <- prod(dnorm(c(2, 4, 3), c(1, 2, 4), sqrt(1:3)))

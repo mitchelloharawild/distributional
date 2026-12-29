@@ -10,6 +10,30 @@ new_support_region <- function(x = list(), limits = list(), closed = list()) {
   vctrs::new_rcrd(list(x = x, lim = limits, closed = closed), class = "support_region")
 }
 
+# The support of several variates, from the support of each. This is missing if any
+# of them are.
+support_join <- function(x) {
+  if (length(x) == 1L || anyNA(x)) return(x[if (length(x) == 1L) 1L else NA_integer_])
+  whole <- all(vapply(field(x, "x"), function(p) is.integer(p) || is.logical(p), logical(1L)))
+  closed <- unique(field(x, "closed"))
+  new_support_region(
+    list(matrix(if (whole) integer() else numeric(), 0L, length(x))),
+    list(matrix(as.double(unlist(field(x, "lim"))), 2L)),
+    list(if (length(closed) == 1L) closed[[1L]] else do.call(cbind, field(x, "closed")))
+  )
+}
+
+# The support of each variate `j` of a single multivariate distribution (a family
+# record of size 1)
+variate_supports <- function(x, j, ...) {
+  UseMethod("variate_supports")
+}
+
+#' @export
+variate_supports.default <- function(x, j, ...) {
+  support(record_marginals(x, j, simulate = TRUE))
+}
+
 #' @export
 format.support_region <- function(x, digits = 3, width = getOption("width"), ...) {
   # Missing regions (of missing distributions) are formatted as NA

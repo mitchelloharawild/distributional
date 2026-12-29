@@ -88,8 +88,12 @@
 #'   simulate the paths once, for statistics that all use the same paths, and for
 #'   arithmetic and totals of the steps.
 #'
-#'   **Support**: The support of the first step for every step, extended to
-#'   infinity from any limits other than zero.
+#'   **Support**: The support of the `marginal` distribution of each step. Without
+#'   `marginal`, it is the union of the supports of the distributions given by
+#'   `dist` for simulated states (1000 by default, given by `times`). If a finite
+#'   limit differs between these states then the support is unknown, which gives a
+#'   missing value with a warning. Supports which only change for rare states can
+#'   be missed.
 #'
 #' @seealso [dist_sample()], [dist_multivariate_normal()],
 #'   `vignette("chains", package = "distributional")` for ARIMA and ETS models.
@@ -412,14 +416,17 @@ generate.dist_chain <- function(x, times, ...) {
   for (i in chain_groups(x)) {
     path <- rep(i, times[i])
     if (!length(path)) next
-    y <- chain_paths(x, path, function(d, t) {
-      if (length(d) == 1L) return(generate(d, length(path))[[1L]])
-      y <- generate(d, 1L)
-      if (is.matrix(y[[1L]])) do.call(rbind, y) else unlist(y)
-    })
+    y <- chain_paths(x, path, function(d, t) chain_draw(d, length(path)))
     out[i] <- lapply(i, function(k) y[path == k, , drop = FALSE])
   }
   out
+}
+
+# Draw a value for each of `n` paths, from one distribution or one for each path
+chain_draw <- function(d, n) {
+  if (length(d) == 1L) return(generate(d, n)[[1L]])
+  y <- generate(d, 1L)
+  if (is.matrix(y[[1L]])) do.call(rbind, y) else unlist(y)
 }
 
 # A sample of simulated paths as a family record, for statistics
@@ -467,20 +474,51 @@ variance.dist_chain <- function(x, ...) {
 
 #' @export
 support.dist_chain <- function(x, ...) {
+  vec_c(!!!lapply(seq_len(nrow(x[["steps"]])), function(i) {
+    rec <- vctrs::vec_slice(x, i)
+    support_join(variate_supports(rec, seq_len(n_variates(rec)), ...))
+  }))
+}
+
+#' @export
+variate_supports.dist_chain_marginal <- function(x, j, ...) {
+  support(record_marginals(x, j))
+}
+
+# The support of a step is the union of the supports given by `dist` for the
+# states before it. From simulated states, a limit is known if it is infinite for
+# any path, or the same for every path.
+#' @export
+variate_supports.dist_chain <- function(x, j, ..., times = 1000) {
   h <- dim(x[["steps"]])[2L]
   k <- dim(x[["steps"]])[3L]
-  first <- lapply(seq_len(nrow(x[["steps"]])), function(i) {
-    vctrs::vec_data(support(chain_first(x, i)))
+  out <- vec_init(new_support_region(), h * k)
+  chain_paths(x, rep(1L, times), function(d, t) {
+    s <- support(d[!is.na(d)])
+    if (length(s)) for (v in seq_len(k)) {
+      lim <- vapply(field(s, "lim"), function(l) as.double(matrix(l, 2L, k)[, v]), numeric(2L))
+      closed <- vapply(field(s, "closed"), identity, logical(2L))
+      limit <- function(side, end) {
+        if (any(lim[side, ] == end)) end else if (all(lim[side, ] == lim[side, 1L])) lim[side, 1L] else NA
+      }
+      lim <- c(limit(1L, -Inf), limit(2L, Inf))
+      if (anyNA(lim)) next
+      proto <- lapply(field(s, "x"), function(p) as.vector(p)[0L])
+      whole <- vapply(proto, function(p) is.integer(p) || is.logical(p), logical(1L))
+      out[t + (v - 1L) * h] <<- new_support_region(
+        proto[if (all(whole)) 1L else which(!whole)[1L]], list(lim),
+        list(is.finite(lim) & apply(closed, 1L, any))
+      )
+    }
+    if (t < h) chain_draw(d, times) else 0
   })
-  lim <- lapply(first, function(s) {
-    lim <- matrix(s$lim[[1L]], 2L, k)
-    ifelse(lim == 0, 0, c(-Inf, Inf))[, rep(seq_len(k), each = h), drop = FALSE]
-  })
-  new_support_region(
-    lapply(first, function(s) matrix(s$x[[1L]][0L], 0L, h * k)),
-    lim,
-    .mapply(function(s, l) s$closed[[1L]] & apply(is.finite(l), 1L, all), list(first, lim), NULL)
-  )
+  if (anyNA(out[j])) {
+    warn(c(
+      sprintf("The support of some steps of `%s` is unknown, as it depends on the steps before them.", format(x)),
+      i = "Give their distributions with the `marginal` argument of `dist_chain()`."
+    ), call = NULL)
+  }
+  out[j]
 }
 
 # Marginal distributions are only simulated for statistics (with `simulate`)
