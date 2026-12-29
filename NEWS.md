@@ -165,8 +165,9 @@
   and `upper` fields. `new_hdr()` now accepts `dist` and `log_threshold` in place
   of `lower` and `upper`.
 * `hdr()` now includes all points which are as dense as the region's boundary, so
-  the region of `dist_uniform()` is its whole support rather than a central
-  interval.
+  the region of `dist_uniform()` is its whole support. Its intervals from
+  `hilo(hdr(x))` still have the requested coverage, using the central points when
+  all are equally dense.
 * A vector parameter of a multivariate distribution is now one distribution,
   so `dist_dirichlet(c(1, 2, 3))` is one 3-variate distribution rather than
   three 1-variate ones. A matrix is one distribution per row, so

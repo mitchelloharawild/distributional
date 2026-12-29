@@ -126,6 +126,12 @@ vec_arith.hdr <- function(op, x, y, ...){
 #' intervals. These are found from where the density crosses the threshold of the
 #' region.
 #'
+#' If the density is flat at the threshold, all of the flat part is in the region
+#' and its coverage can be larger than its level. The intervals instead have the
+#' requested coverage, by keeping only some of these equally dense points: those
+#' beside denser points, or otherwise the central ones. For example, the 95%
+#' interval of `dist_uniform(0, 1)` is \[0.025, 0.975\].
+#'
 #' @param x Highest density regions from [`hdr()`] of univariate distributions.
 #' @param n The number of quantiles used to search for the intervals.
 #' @param ... Not used.
@@ -164,7 +170,6 @@ hilo.hdr <- function(x, n = 512, ...){
 
 # The intervals of a univariate `dist` with a log density of at least `threshold`
 hdr_intervals <- function(dist, threshold, level, n) {
-  threshold <- threshold - 1e-10
   raw <- dist_elem(dist, 1L)
   pts <- if (is_lattice(raw)) lattice_points(raw)
   if (length(pts)) {
@@ -172,7 +177,7 @@ hdr_intervals <- function(dist, threshold, level, n) {
     keep <- mass > 0
     pts <- as.double(pts[keep])
     mass <- mass[keep]
-    runs <- hdr_runs(log(mass) >= threshold, mass)
+    runs <- hdr_runs(log(mass) >= threshold - 1e-10, mass)
     lower <- pts[runs$start]
     upper <- pts[runs$end]
     # An infinite support is only enumerated between its tail quantiles
@@ -193,19 +198,42 @@ hdr_intervals <- function(dist, threshold, level, n) {
   if (!length(x)) return(new_hilo(NA_real_, NA_real_, level))
   # All of the quantiles of a point mass are its point
   if (length(x) == 1L) return(new_hilo(x, x, level))
+  y <- density(dist, x, log = TRUE)[[1L]]
   # Gaps in the support are between the quantiles
-  x <- sort(unique(c(x, x[-1L] - diff(x) / 2)))
+  pts <- sort(unique(c(x, x[-1L] - diff(x) / 2)))
   lim <- as.double(quantile(dist, c(0, 1))[[1L]])
+  int <- NULL
+  # The quantiles are equally likely, so several are tied only if the density is flat
+  if (is.finite(threshold) && mean(abs(y - threshold) < 1e-6, na.rm = TRUE) > 0.005) {
+    int <- hdr_trim_ties(
+      dist, level / 100,
+      inner = hdr_limits(dist, threshold + 1e-6, pts, lim),
+      outer = hdr_limits(dist, threshold - 1e-6, pts, lim)
+    )
+  }
+  if (is.null(int)) int <- hdr_limits(dist, threshold - 1e-10, pts, lim)
+  # A region smaller than the distance between the quantiles
+  if (!length(int$lower)) {
+    mode <- x[which.max(y)]
+    int <- hdr_limits(dist, threshold - 1e-10, sort(c(pts, mode)), lim, inside = mode)
+  }
+
+  if (length(int$lower) > 1L) {
+    level <- pmin(pmax(100 * hdr_mass(dist, int$lower, int$upper), 0), 100)
+  }
+  new_hilo(int$lower, int$upper, level)
+}
+
+# The limits of each interval of `dist` with a log density of at least `threshold`,
+# searching from the points `x`. Points equal to `inside` are always included.
+hdr_limits <- function(dist, threshold, x, lim, inside = NULL) {
   f <- function(at) {
     y <- density(dist, c(at, at[1L]), log = TRUE)[[1L]][seq_along(at)]
     !is.na(y) & y > -Inf & y >= threshold
   }
   whole <- threshold == -Inf && !anyNA(lim)
   if (!whole) x <- hdr_extend(x, lim, f)
-  inside <- f(x)
-  # A region smaller than the distance between the quantiles
-  if (!any(inside)) inside[which.max(density(dist, x)[[1L]])] <- TRUE
-  runs <- hdr_runs(inside, x)
+  runs <- hdr_runs(f(x) | x %in% inside, x)
 
   # Limits are between the first point outside and last point inside
   lower <- x[runs$start]
@@ -219,14 +247,65 @@ hdr_intervals <- function(dist, threshold, level, n) {
   lower[i] <- hdr_bisect(lower[i], x[runs$start[i] - 1L], f)
   i <- runs$end < length(x)
   upper[i] <- hdr_bisect(upper[i], x[runs$end[i] + 1L], f)
+  list(lower = lower, upper = upper)
+}
 
-  if (length(lower) > 1L) {
-    mass <- point_mass(rep(dist, length(lower)), lower)
-    mass[is.na(mass)] <- 0
-    level <- 100 * (cdf(dist, upper)[[1L]] - cdf(dist, lower)[[1L]] + mass)
-    level <- pmin(pmax(level, 0), 100)
+# The probability in each interval of a continuous `dist`
+hdr_mass <- function(dist, lower, upper) {
+  if (!length(lower)) return(numeric())
+  mass <- point_mass(rep(dist, length(lower)), lower)
+  mass[is.na(mass)] <- 0
+  cdf(dist, upper)[[1L]] - cdf(dist, lower)[[1L]] + mass
+}
+
+# Trim the equally dense parts of `outer` which aren't in `inner`, to give
+# intervals with probability `p`. `NULL` if this isn't possible.
+hdr_trim_ties <- function(dist, p, inner, outer) {
+  total <- sum(hdr_mass(dist, inner$lower, inner$upper))
+  excess <- sum(hdr_mass(dist, outer$lower, outer$upper)) - total
+  keep <- (p - total) / excess
+  if (is.na(keep) || keep <= 0 || keep >= 1) return(NULL)
+
+  lower <- inner$lower
+  upper <- inner$upper
+  for (i in seq_along(outer$lower)) {
+    a <- outer$lower[i]
+    b <- outer$upper[i]
+    within <- inner$lower >= a & inner$upper <= b
+    # The flat parts are between the denser parts
+    from <- c(a, inner$upper[within])
+    to <- c(inner$lower[within], b)
+    for (j in which(to > from)) {
+      cum <- cdf(dist, c(from[j], to[j]))[[1L]]
+      width <- keep * diff(cum)
+      denser <- c(j > 1L, j < length(from))
+      # Keep the points beside denser parts, or the centre if there are none
+      prob <- if (all(denser)) {
+        c(cum[1L] + width / 2, cum[2L] - width / 2)
+      } else if (denser[1L]) {
+        cum[1L] + width
+      } else if (denser[2L]) {
+        cum[2L] - width
+      } else {
+        mean(cum) + c(-1, 1) * width / 2
+      }
+      at <- pmin(pmax(as.double(quantile(dist, prob)[[1L]]), from[j]), to[j])
+      if (any(denser)) {
+        lower <- c(lower, if (denser[1L]) from[j], if (denser[2L]) at[length(at)])
+        upper <- c(upper, if (denser[1L]) at[1L], if (denser[2L]) to[j])
+      } else {
+        lower <- c(lower, at[1L])
+        upper <- c(upper, at[2L])
+      }
+    }
   }
-  new_hilo(lower, upper, level)
+
+  # Join the kept points to the denser parts
+  o <- order(lower, upper)
+  lower <- lower[o]
+  upper <- upper[o]
+  start <- c(TRUE, lower[-1L] > cummax(upper)[-length(upper)])
+  list(lower = lower[start], upper = as.double(tapply(upper, cumsum(start), max)))
 }
 
 # The first and last positions of each run of `TRUE`

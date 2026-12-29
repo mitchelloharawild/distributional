@@ -275,8 +275,39 @@ test_that("hdr() of symmetric distributions which are least dense in the centre"
 
   # Distributions which are densest in the centre have exact limits
   expect_equal(bounds(dist_beta(2, 2), 50), t(stats::qbeta(c(0.25, 0.75), 2, 2)))
-  # All points of a uniform distribution are equally dense
-  expect_equal(bounds(dist_uniform(0, 1), 50), cbind(0, 1))
+})
+
+test_that("hilo() of regions with equally dense points has their size", {
+  expect_ends <- function(x, size, lower, upper) {
+    int <- hilo(hdr(x, size))[[1]]
+    expect_equal(int$lower, lower, tolerance = 1e-6)
+    expect_equal(int$upper, upper, tolerance = 1e-6)
+    expect_equal(sum(int$level), size, tolerance = 1e-6)
+  }
+  unif <- dist_uniform(0, 1)
+  # The central points are used if all are equally dense
+  expect_ends(unif, 95, 0.025, 0.975)
+  expect_ends(unif, 50, 0.25, 0.75)
+  expect_ends(unif, 100, 0, 1)
+  expect_equal(format(hdr(unif)), "[0.025, 0.975]95")
+  # The region has all of them
+  expect_equal(hdr(unif)$log_threshold, 0)
+
+  # Linear transformations are flat, others are not
+  expect_ends(2 * unif + 1, 95, 1.05, 2.95)
+  expect_ends(dist_transformed(unif, identity, identity), 95, 0.025, 0.975)
+  expect_ends(exp(unif), 95, 1, exp(0.95))
+
+  # Points beside denser points are used first
+  step <- dist_mixture(unif, dist_uniform(0, 4), weights = c(0.5, 0.5))
+  expect_ends(step, 50, 0.1, 0.9)
+  expect_ends(step, 80, 0, 2.4)
+  expect_ends(4 - step, 80, 1.6, 4)
+  valley <- dist_mixture(unif, dist_uniform(2, 3), dist_uniform(0, 3), weights = c(0.3, 0.3, 0.4))
+  expect_ends(valley, 95, c(0, 1.6875), c(1.3125, 3))
+
+  # A threshold which isn't tied is not adjusted
+  expect_equal(hdr_ends(new_hdr(dist_normal(), dnorm(1, log = TRUE), 50)), list(lower = -1, upper = 1))
 })
 
 test_that("hilo() of univariate regions has their size", {
@@ -306,7 +337,7 @@ test_that("hilo() of univariate regions has their size", {
 
   # Gaps in the support, and regions of the whole support
   gap <- dist_mixture(dist_uniform(0, 1), dist_uniform(2, 3), weights = c(0.5, 0.5))
-  expect_equal(hdr_ends(hdr(gap)), list(lower = c(0, 2), upper = c(1, 3)))
+  expect_equal(hdr_ends(hdr(gap)), list(lower = c(0.025, 2.025), upper = c(0.975, 2.975)))
   expect_equal(hdr_ends(hdr(dist_normal(), 100)), list(lower = -Inf, upper = Inf))
   expect_equal(hdr_ends(hdr(dist_poisson(3), 100)), list(lower = 0, upper = Inf))
 

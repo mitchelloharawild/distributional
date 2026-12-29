@@ -25,6 +25,12 @@ each of them.
 The highest density region of a univariate distribution is one or more
 intervals. These are found from where the density crosses the threshold of the
 region.
+
+If the density is flat at the threshold, all of the flat part is in the region
+and its coverage can be larger than its level. The intervals instead have the
+requested coverage, by keeping only some of these equally dense points: those
+beside denser points, or otherwise the central ones. For example, the 95\%
+interval of \code{dist_uniform(0, 1)} is [0.025, 0.975].
 }
 \examples{
 dist <- dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.3, 0.7))

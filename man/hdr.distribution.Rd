@@ -34,7 +34,8 @@ These can be extracted with \code{$}. A point is in the region if its log densit
 
 The region can contain more than \code{size} if points have equal density. For
 example, all points of \code{dist_uniform()} are equally dense, so its region is
-always the whole support.
+always the whole support. The intervals from \code{\link[=hilo.hdr]{hilo()}} have the
+requested coverage, by using only some of the equally dense points.
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}

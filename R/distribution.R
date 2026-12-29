@@ -944,7 +944,8 @@ hilo.distribution <- function(x, size = 95, ...){
 #'
 #' The region can contain more than `size` if points have equal density. For
 #' example, all points of `dist_uniform()` are equally dense, so its region is
-#' always the whole support.
+#' always the whole support. The intervals from [`hilo()`][hilo.hdr] have the
+#' requested coverage, by using only some of the equally dense points.
 #'
 #' @section Multivariate distributions:
 #'
