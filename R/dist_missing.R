@@ -140,6 +140,18 @@ is_dist_symmetric.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
 is_dist_unimodal.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
 
 #' @export
+is_dist_discrete.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
+is_dist_continuous.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
+is_dist_degenerate.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
+is_dist_multivariate.dist_na <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
+
+#' @export
 hdr.dist_na <- function(x, size = 95, ...) {
   n <- vctrs::vec_size(x)
   new_hdr(wrap_dist(list(x)), rep_len(NA_real_, n), rep_len(size, n))

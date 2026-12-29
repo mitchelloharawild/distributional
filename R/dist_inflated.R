@@ -251,3 +251,9 @@ covariance.dist_inflated <- function(x, ...){
   out[zero] <- (1-p)*v + p*(1-p)*m1^2
   out
 }
+
+#' @export
+is_dist_discrete.dist_inflated <- function(x, ...) is_dist_discrete(x[["dist"]]) | x[["p"]] == 1
+
+#' @export
+is_dist_continuous.dist_inflated <- function(x, ...) is_dist_continuous(x[["dist"]]) & x[["p"]] == 0

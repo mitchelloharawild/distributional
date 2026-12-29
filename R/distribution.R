@@ -1129,16 +1129,31 @@ is_distribution <- function(x) {
 #' * `is_dist_unimodal()`: whether the density (or probability mass) never increases
 #'   after it has decreased. This includes flat and monotonic densities, such as
 #'   `dist_uniform()` and `dist_exponential()`.
+#' * `is_dist_discrete()`: whether all of the probability is at individual points.
+#' * `is_dist_continuous()`: whether none of the probability is at individual points.
+#' * `is_dist_degenerate()`: whether all of the probability is at one point.
+#' * `is_dist_multivariate()`: whether the distribution has more than one variate.
+#'
+#' A distribution can be neither discrete nor continuous, such as
+#' `dist_inflated(dist_normal(), 0.2)`, which has a point mass at 0 and a density
+#' elsewhere.
 #'
 #' @param x The distribution(s).
 #' @param ... Additional arguments used by methods.
 #'
 #' @return A logical vector with a value for each distribution, which is `NA` if it
-#'   isn't known. This includes missing and multivariate distributions.
+#'   isn't known. This includes missing distributions, and whether multivariate
+#'   distributions are symmetric or unimodal.
 #'
 #' @details
 #' Symmetry is checked numerically from quantiles (or probability masses) if it
 #' isn't known for the family of the distribution.
+#'
+#' `is_dist_discrete()` and `is_dist_continuous()` use the type of values in the
+#' `support()` of the distribution if they aren't known for its family. A
+#' transformation of a continuous distribution is checked numerically for sections
+#' where it is flat, such as `floor(dist_normal())`. A `dist_sample()` of numbers
+#' with decimals is `NA` for both, as it could be from either type of distribution.
 #'
 #' Whether a distribution is unimodal is only known for some families, and is `NA`
 #' for others such as `dist_mixture()`. [`hdr()`] is faster and more accurate for
@@ -1152,6 +1167,13 @@ is_distribution <- function(x) {
 #' dist <- dist_beta(shape1 = c(2, 2, 0.5), shape2 = c(2, 5, 0.5))
 #' is_dist_symmetric(dist)
 #' is_dist_unimodal(dist)
+#'
+#' dist <- c(dist_normal(), dist_poisson(3), dist_inflated(dist_normal(), 0.2))
+#' is_dist_discrete(dist)
+#' is_dist_continuous(dist)
+#'
+#' is_dist_degenerate(dist_normal(sigma = c(0, 1)))
+#' is_dist_multivariate(dist_multivariate_normal(c(1, 2), diag(2)))
 #'
 #' @name is_dist
 NULL
@@ -1176,6 +1198,50 @@ is_dist_unimodal <- function(x, ...) {
 #' @export
 is_dist_unimodal.distribution <- function(x, ...) {
   apply_dist(x, is_dist_unimodal, ..., .ptype = logical())
+}
+
+#' @rdname is_dist
+#' @export
+is_dist_discrete <- function(x, ...) {
+  UseMethod("is_dist_discrete")
+}
+
+#' @export
+is_dist_discrete.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_discrete, ..., .ptype = logical())
+}
+
+#' @rdname is_dist
+#' @export
+is_dist_continuous <- function(x, ...) {
+  UseMethod("is_dist_continuous")
+}
+
+#' @export
+is_dist_continuous.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_continuous, ..., .ptype = logical())
+}
+
+#' @rdname is_dist
+#' @export
+is_dist_degenerate <- function(x, ...) {
+  UseMethod("is_dist_degenerate")
+}
+
+#' @export
+is_dist_degenerate.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_degenerate, ..., .ptype = logical())
+}
+
+#' @rdname is_dist
+#' @export
+is_dist_multivariate <- function(x, ...) {
+  UseMethod("is_dist_multivariate")
+}
+
+#' @export
+is_dist_multivariate.distribution <- function(x, ...) {
+  apply_dist(x, is_dist_multivariate, ..., .ptype = logical())
 }
 
 #' Check if a distribution is symmetric

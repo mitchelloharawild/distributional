@@ -805,6 +805,44 @@ covariance.dist_transformed <- function(x, ...){
   transformed_moments(x, "variance")
 }
 
+# Whether the transformation `tf` of one continuous distribution has any point masses,
+# or only point masses, from where it is flat
+transformed_flat <- function(dist, tf) {
+  q <- as.double(quantile(dist, stats::ppoints(999L))[[1L]])
+  h <- pmax(1e-6 * (q[750L] - q[250L]), 1e-9 * abs(q))
+  y <- suppressWarnings(cbind(tf(q), tf(q + h)))
+  flat <- (y[, 1L] == y[, 2L])[is.finite(y[, 1L]) & is.finite(y[, 2L])]
+  if (!length(flat)) return(c(any = NA, all = NA))
+  runs <- rle(flat)
+  # Jumps between point masses are isolated
+  c(any = any(flat), all = mean(flat) > 0.9 && !any(runs$lengths[!runs$values] > 1L))
+}
+
+#' @export
+is_dist_discrete.dist_transformed <- function(x, ...) {
+  transformed_by_group(x, function(dist, tf, inv, idx) {
+    out <- is_dist_discrete(dist)
+    if (is_identity(tf)) return(out)
+    out[!out] <- NA
+    i <- which(is.na(out) & is_dist_continuous(dist) & !is_dist_multivariate(dist))
+    out[i] <- vapply(i, function(i) transformed_flat(dist[i], tf)[["all"]], logical(1L))
+    out
+  })
+}
+
+#' @export
+is_dist_continuous.dist_transformed <- function(x, ...) {
+  transformed_by_group(x, function(dist, tf, inv, idx) {
+    # Point masses are still point masses after they are transformed
+    out <- is_dist_continuous(dist)
+    if (is_identity(tf)) return(out)
+    out[which(out & is_dist_multivariate(dist))] <- NA
+    i <- which(out)
+    out[i] <- vapply(i, function(i) !transformed_flat(dist[i], tf)[["any"]], logical(1L))
+    out
+  })
+}
+
 #' @export
 is_dist_unimodal.dist_transformed <- function(x, ...) {
   # Other transformations can add or remove modes

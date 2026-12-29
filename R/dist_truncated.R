@@ -334,6 +334,19 @@ mean.dist_truncated <- function(x, ...) truncated_moments(x, "mean", ...)
 covariance.dist_truncated <- function(x, ...) truncated_moments(x, "variance", ...)
 
 #' @export
+is_dist_discrete.dist_truncated <- function(x, ...) {
+  dist <- x[["dist"]]
+  # The bounds of a mixed distribution can remove either part
+  ifelse(is_dist_discrete(dist), TRUE, ifelse(is_dist_continuous(dist), FALSE, NA))
+}
+
+#' @export
+is_dist_continuous.dist_truncated <- function(x, ...) {
+  dist <- x[["dist"]]
+  ifelse(is_dist_continuous(dist), TRUE, ifelse(is_dist_discrete(dist), FALSE, NA))
+}
+
+#' @export
 is_dist_unimodal.dist_truncated <- function(x, ...) {
   # Truncation can also remove modes
   ifelse(is_dist_unimodal(x[["dist"]]), TRUE, NA)

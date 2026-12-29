@@ -272,6 +272,12 @@ support.dist_sample <- function(x, ...) {
   )
 }
 
+#' @export
+is_dist_discrete.dist_sample <- function(x, ...) {
+  # Numbers could be drawn from either type of distribution
+  ifelse(NextMethod(), TRUE, NA)
+}
+
 # Rebuild a `dist_sample` record from a list of transformed samples (one for
 # each distribution, all of the same shape)
 sample_from_list <- function(x) {

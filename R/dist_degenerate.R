@@ -217,6 +217,12 @@ skewness.dist_degenerate_mv <- function(x, ...) {
 }
 
 #' @export
+is_dist_discrete.dist_degenerate_mv <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_degenerate.dist_degenerate_mv <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
 kurtosis.dist_degenerate_mv <- skewness.dist_degenerate_mv
 
 #' @export
@@ -315,3 +321,8 @@ skewness.dist_degenerate <- function(x, ...) rep(NA_real_, vctrs::vec_size(x))
 #' @export
 kurtosis.dist_degenerate <- function(x, ...) rep(NA_real_, vctrs::vec_size(x))
 
+#' @export
+is_dist_discrete.dist_degenerate <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_degenerate.dist_degenerate <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

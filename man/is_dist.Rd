@@ -4,11 +4,23 @@
 \alias{is_dist}
 \alias{is_dist_symmetric}
 \alias{is_dist_unimodal}
+\alias{is_dist_discrete}
+\alias{is_dist_continuous}
+\alias{is_dist_degenerate}
+\alias{is_dist_multivariate}
 \title{Check properties of distributions}
 \usage{
 is_dist_symmetric(x, ...)
 
 is_dist_unimodal(x, ...)
+
+is_dist_discrete(x, ...)
+
+is_dist_continuous(x, ...)
+
+is_dist_degenerate(x, ...)
+
+is_dist_multivariate(x, ...)
 }
 \arguments{
 \item{x}{The distribution(s).}
@@ -17,7 +29,8 @@ is_dist_unimodal(x, ...)
 }
 \value{
 A logical vector with a value for each distribution, which is \code{NA} if it
-isn't known. This includes missing and multivariate distributions.
+isn't known. This includes missing distributions, and whether multivariate
+distributions are symmetric or unimodal.
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
@@ -29,11 +42,25 @@ give a result for each distribution in a vector.
 \item \code{is_dist_unimodal()}: whether the density (or probability mass) never increases
 after it has decreased. This includes flat and monotonic densities, such as
 \code{dist_uniform()} and \code{dist_exponential()}.
+\item \code{is_dist_discrete()}: whether all of the probability is at individual points.
+\item \code{is_dist_continuous()}: whether none of the probability is at individual points.
+\item \code{is_dist_degenerate()}: whether all of the probability is at one point.
+\item \code{is_dist_multivariate()}: whether the distribution has more than one variate.
 }
+
+A distribution can be neither discrete nor continuous, such as
+\code{dist_inflated(dist_normal(), 0.2)}, which has a point mass at 0 and a density
+elsewhere.
 }
 \details{
 Symmetry is checked numerically from quantiles (or probability masses) if it
 isn't known for the family of the distribution.
+
+\code{is_dist_discrete()} and \code{is_dist_continuous()} use the type of values in the
+\code{support()} of the distribution if they aren't known for its family. A
+transformation of a continuous distribution is checked numerically for sections
+where it is flat, such as \code{floor(dist_normal())}. A \code{dist_sample()} of numbers
+with decimals is \code{NA} for both, as it could be from either type of distribution.
 
 Whether a distribution is unimodal is only known for some families, and is \code{NA}
 for others such as \code{dist_mixture()}. \code{\link[=hdr]{hdr()}} is faster and more accurate for
@@ -47,5 +74,12 @@ is_dist_symmetric(dist_normal(mu = 5, sigma = 2))
 dist <- dist_beta(shape1 = c(2, 2, 0.5), shape2 = c(2, 5, 0.5))
 is_dist_symmetric(dist)
 is_dist_unimodal(dist)
+
+dist <- c(dist_normal(), dist_poisson(3), dist_inflated(dist_normal(), 0.2))
+is_dist_discrete(dist)
+is_dist_continuous(dist)
+
+is_dist_degenerate(dist_normal(sigma = c(0, 1)))
+is_dist_multivariate(dist_multivariate_normal(c(1, 2), diag(2)))
 
 }

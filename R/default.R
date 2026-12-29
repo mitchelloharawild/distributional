@@ -254,6 +254,41 @@ is_dist_symmetric.dist_default <- function(x, ...){
 is_dist_unimodal.dist_default <- function(x, ...) rep_len(NA, vctrs::vec_size(x))
 
 #' @export
+is_dist_discrete.dist_default <- function(x, ...) {
+  out <- tryCatch(
+    !vapply(field(support(x), "x"), is.double, logical(1L)),
+    error = function(e) rep_len(NA, vctrs::vec_size(x))
+  )
+  # Continuous families can also have parameters that give a single point
+  todo <- which(!out)
+  if (length(todo)) {
+    point <- is_dist_degenerate(vctrs::vec_slice(x, todo))
+    out[todo] <- if (dist_is_multivariate(x)) point %in% TRUE else point
+  }
+  out
+}
+
+#' @export
+is_dist_continuous.dist_default <- function(x, ...) !is_dist_discrete(x)
+
+#' @export
+is_dist_degenerate.dist_default <- function(x, ...) {
+  unknown <- rep_len(NA, vctrs::vec_size(x))
+  if (dist_is_multivariate(x)) return(unknown)
+  dx <- wrap_dist(list(x))
+  tryCatch(suppressWarnings({
+    lower <- quantile(dx, .Machine$double.eps)
+    upper <- quantile(dx, 1 - .Machine$double.neg.eps)
+    if (is.numeric(lower) || is.logical(lower)) lower == upper else unknown
+  }), error = function(e) unknown)
+}
+
+#' @export
+is_dist_multivariate.dist_default <- function(x, ...) {
+  rep_len(dist_is_multivariate(x), vctrs::vec_size(x))
+}
+
+#' @export
 mean.dist_default <- function(x, ...){
   if (vctrs::vec_size(x) != 1L) {
     return(per_dist(x, mean, ...))

@@ -262,6 +262,9 @@ covariance.dist_mvnorm <- function(x, ...){
 }
 
 #' @export
+is_dist_degenerate.dist_mvnorm <- function(x, ...) rowSums(param_diag(x[["sigma"]]) != 0) == 0
+
+#' @export
 variance.dist_mvnorm <- function(x, ...){
   param_diag(x[["sigma"]])
 }

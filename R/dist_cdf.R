@@ -146,3 +146,9 @@ mean.dist_cdf <- function(x, ...) {
 support.dist_cdf <- function(x, ...) {
   interp_support(x[["x"]], x[["cdf"]])
 }
+
+#' @export
+is_dist_continuous.dist_cdf <- function(x, ...) {
+  # Repeated values are point masses
+  !vapply(x[["x"]], anyDuplicated, integer(1L))
+}

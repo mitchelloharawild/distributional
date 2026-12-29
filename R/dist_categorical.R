@@ -280,3 +280,11 @@ skewness.dist_categorical <- function(x, ...) {
 kurtosis.dist_categorical <- function(x, ...) {
   rep_len(NA_real_, vctrs::vec_size(x))
 }
+
+#' @export
+is_dist_discrete.dist_categorical <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @export
+is_dist_degenerate.dist_categorical <- function(x, ...) {
+  vapply(categorical_p(x), function(p) max(p) == 1, logical(1L))
+}

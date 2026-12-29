@@ -178,3 +178,10 @@ skewness.dist_tweedie <- function(x, ...){
 kurtosis.dist_tweedie <- function(x, ...){
   x[["p"]] * (2 * x[["p"]] - 1) * x[["phi"]] * x[["mu"]]^(x[["p"]] - 2)
 }
+
+# There is a point mass at 0, and a density above it
+#' @export
+is_dist_discrete.dist_tweedie <- function(x, ...) rep_len(FALSE, vctrs::vec_size(x))
+
+#' @export
+is_dist_continuous.dist_tweedie <- function(x, ...) rep_len(FALSE, vctrs::vec_size(x))

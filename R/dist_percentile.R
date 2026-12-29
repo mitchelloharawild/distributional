@@ -149,6 +149,12 @@ support.dist_quantile <- function(x, ...) {
   interp_support(x[["x"]], x[["quantile"]])
 }
 
+#' @export
+is_dist_continuous.dist_quantile <- function(x, ...) {
+  # Repeated values are point masses
+  !vapply(x[["x"]], anyDuplicated, integer(1L))
+}
+
 # Grid distributions store one grid per distribution, as list fields of
 # varying length. These apply a function to the grids of each distribution in
 # turn, pairing the size `n` (or 1) argument `at` with the distributions by

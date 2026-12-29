@@ -228,6 +228,22 @@ support.dist_convolved <- function(x, ...) {
   )
 }
 
+#' @export
+is_dist_discrete.dist_convolved <- function(x, ...) {
+  vapply(x[["dist"]], function(d) all(is_dist_discrete(d)), logical(1L))
+}
+
+#' @export
+is_dist_continuous.dist_convolved <- function(x, ...) {
+  # A sum is continuous if any of its terms are
+  vapply(x[["dist"]], function(d) any(is_dist_continuous(d)), logical(1L))
+}
+
+#' @export
+is_dist_degenerate.dist_convolved <- function(x, ...) {
+  vapply(x[["dist"]], function(d) all(is_dist_degenerate(d)), logical(1L))
+}
+
 # A single-element `dist_convolved` vector of the components `dists`.
 convolved_record <- function(dists) {
   new_dist(dist = list(dists), class = "dist_convolved")

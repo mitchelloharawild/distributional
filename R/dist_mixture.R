@@ -502,6 +502,40 @@ support.dist_mixture <- function(x, ...) {
   new_support_region(unname(union_proto), union_lim, union_closed)
 }
 
+# Combine the results of the predicate `.f` for the components of each mixture
+mixture_check <- function(x, .f, .combine) {
+  parts <- mixture_parts(x)
+  used <- which(is.na(parts$w) | parts$w > 0)
+  res <- split(.f(parts$flat)[used], factor(parts$idx[used], seq_len(parts$n)))
+  vapply(unname(res), .combine, logical(1L))
+}
+
+#' @export
+is_dist_discrete.dist_mixture <- function(x, ...) mixture_check(x, is_dist_discrete, all)
+
+#' @export
+is_dist_continuous.dist_mixture <- function(x, ...) mixture_check(x, is_dist_continuous, all)
+
+#' @export
+is_dist_degenerate.dist_mixture <- function(x, ...) {
+  out <- mixture_check(x, is_dist_degenerate, all)
+  # The components also need to be at the same point
+  same <- which(out)
+  if (length(same)) {
+    out[same] <- mixture_check(
+      vctrs::vec_slice(x, same), function(d) quantile(d, 0.5), function(q) all(q == q[1L])
+    )
+  }
+  out
+}
+
+# An average of quantiles has no point masses if any component is continuous
+#' @export
+is_dist_discrete.dist_q_mixture <- function(x, ...) mixture_check(x, is_dist_discrete, all)
+
+#' @export
+is_dist_continuous.dist_q_mixture <- function(x, ...) mixture_check(x, is_dist_continuous, any)
+
 #' @export
 dim.dist_mixture <- function(x) {
   mixture_dim(x)

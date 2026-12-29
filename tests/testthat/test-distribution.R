@@ -426,3 +426,68 @@ test_that("is_dist_unimodal()", {
     }
   }
 })
+
+test_that("is_dist_discrete(), is_dist_continuous() and is_dist_degenerate()", {
+  expect_type_of <- function(x, discrete, continuous, degenerate = FALSE) {
+    for (i in seq_along(x)) {
+      expect_identical(is_dist_discrete(x[i]), discrete, label = paste("discrete", format(x[i])))
+      expect_identical(is_dist_continuous(x[i]), continuous, label = paste("continuous", format(x[i])))
+      expect_identical(is_dist_degenerate(x[i]), degenerate, label = paste("degenerate", format(x[i])))
+    }
+    expect_identical(is_dist_discrete(x), rep(discrete, length(x)))
+  }
+  norm <- dist_normal()
+  pois <- dist_poisson(3)
+  mix <- function(...) dist_mixture(..., weights = c(0.5, 0.5))
+  zero <- dist_inflated(norm, 0.2)
+
+  expect_type_of(c(
+    norm, dist_gamma(2, 1), dist_uniform(0, 1), dist_wrap("norm"), 2 * norm + 1, norm^2, exp(norm),
+    dist_transformed(norm, identity, identity), dist_truncated(norm, 0, 1), mix(norm, dist_gamma(2, 1)),
+    dist_inflated(norm, 0), dist_convolved(dist_gamma(2, 1), pois), 1e6 + norm, dist_cauchy(0, 1)^3,
+    dist_cdf(list(1:3), list(c(0, 0.5, 1))), dist_quantile(list(1:3), list(c(0, 0.5, 1)))
+  ), FALSE, TRUE)
+  expect_type_of(c(
+    pois, dist_binomial(5, 0.3), dist_bernoulli(0.3), dist_wrap("pois", lambda = 3), 0.1 * pois, exp(pois),
+    dist_truncated(pois, 1, 4), mix(pois, dist_geometric(0.2)), mix(dist_degenerate(1.5), dist_degenerate(2)),
+    dist_inflated(pois, 0.2), dist_convolved(pois, dist_binomial(5, 0.3)), floor(norm), sign(norm),
+    dist_sample(list(1:3))
+  ), TRUE, FALSE)
+  # Neither, from having both a density and point masses
+  expect_type_of(c(
+    zero, mix(norm, pois), dist_transformed(norm, function(x) pmax(x, 0)),
+    dist_transformed(norm, function(x) pmin(x, 2.5)), dist_transformed(norm, function(x) pmax(x, 2.5)), dist_tweedie(1, 1, 1.5), dist_convolved(zero, zero)
+  ), FALSE, FALSE)
+  expect_identical(is_dist_continuous(exp(zero)), FALSE)
+  expect_identical(is_dist_discrete(exp(zero)), NA)
+  expect_type_of(c(
+    dist_degenerate(1.5), dist_normal(2, 0), dist_wrap("lnorm", 1, 0), dist_sample(list(c(2.5, 2.5))),
+    mix(dist_degenerate(1), dist_degenerate(1)), dist_inflated(norm, 1), dist_bernoulli(1), dist_degenerate(1.5) + 1
+  ), TRUE, FALSE, TRUE)
+
+  # Numeric samples could be from either
+  expect_type_of(dist_sample(list(c(1.5, 2, 3))), NA, NA)
+  # Not numeric
+  letter <- dist_categorical(list(c(0.5, 0.5), c(0, 1)), list(c("a", "b")))
+  expect_identical(is_dist_discrete(letter), c(TRUE, TRUE))
+  expect_identical(is_dist_degenerate(letter), c(FALSE, TRUE))
+  expect_identical(is_dist_discrete(dist_missing(2)), c(NA, NA))
+  expect_identical(is_dist_continuous(dist_normal(NA, 1)), NA)
+
+  # Vectors of families, and components with no weight
+  x <- c(norm, pois, zero, NA, dist_normal(1, 0))
+  expect_identical(is_dist_discrete(x), c(FALSE, TRUE, FALSE, NA, TRUE))
+  expect_identical(is_dist_continuous(x), c(TRUE, FALSE, FALSE, NA, FALSE))
+  expect_identical(is_dist_discrete(dist_mixture(norm, pois, weights = c(0, 1))), TRUE)
+})
+
+test_that("is_dist_multivariate()", {
+  mvn <- dist_multivariate_normal(list(c(0, 0)), list(diag(2)))
+  mult <- dist_multinomial(size = 4, prob = list(c(0.3, 0.5, 0.2)))
+  x <- c(mvn, dist_normal(), mult, NA, dist_dirichlet(list(c(1, 2, 3))), dist_degenerate(rbind(1:2)))
+  expect_identical(is_dist_multivariate(x), c(TRUE, FALSE, TRUE, NA, TRUE, TRUE))
+  expect_identical(is_dist_discrete(x), c(FALSE, FALSE, TRUE, NA, FALSE, TRUE))
+  expect_identical(is_dist_continuous(x), c(TRUE, TRUE, FALSE, NA, TRUE, FALSE))
+  expect_identical(is_dist_degenerate(x[c(1, 6)]), c(FALSE, TRUE))
+  expect_identical(is_dist_multivariate(x[0]), logical())
+})
