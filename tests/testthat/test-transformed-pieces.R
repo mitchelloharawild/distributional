@@ -374,7 +374,7 @@ test_that("point masses are found for any family", {
     rzi = function(n, pi, at) ifelse(runif(n) < pi, at, rnorm(n))
   ))
   zi <- function(pi, at = 0) dist_wrap("zi", pi = pi, at = at, package = env)
-  has_point_mass <- function(x) seq_along(x) %in% split_masses(x)$id
+  has_point_mass <- function(x) seq_along(x) %in% split_point_masses(x)$id
   expect_equal(has_point_mass(zi(c(0, 0.001, 0.1, 0.9), 0.7)), c(FALSE, TRUE, TRUE, TRUE))
   expect_equal(has_point_mass(zi(0.01, c(-3, -1, 0, 1.23, 50))), rep(TRUE, 5))
 
@@ -407,6 +407,6 @@ test_that("point masses are found for any family", {
   expect_equal(cdf((zi(0.1, 0.7) - 1)^2, 0.0901), 0.1 + 0.9 * (pnorm(1 + sqrt(0.0901)) - pnorm(1 - sqrt(0.0901))), tolerance = 1e-6)
   expect_equal(point_mass(x^2, 0), 0.1)
   skip_if_not_installed("tweedieDistr")
-  expect_equal(split_masses(dist_tweedie(c(1, 200), 1, 1.5))$p, cdf(dist_tweedie(c(1, 200), 1, 1.5), 0))
+  expect_equal(split_point_masses(dist_tweedie(c(1, 200), 1, 1.5))$p, cdf(dist_tweedie(c(1, 200), 1, 1.5), 0))
   expect_equal(cdf((dist_tweedie(1, 1, 1.5) - 1)^2, 1), cdf(dist_tweedie(1, 1, 1.5), 2), tolerance = 1e-6)
 })

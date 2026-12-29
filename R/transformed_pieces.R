@@ -885,7 +885,7 @@ search_further <- function(pieces) {
 #   `NA` for distributions with other point masses.
 # * "quantile": the quantile of g(X) at the probability a
 #
-# The distributions are split by `split_masses()` into their point masses, which are
+# The distributions are split by `split_point_masses()` into their point masses, which are
 # transformed directly, and other parts which use the pieces of g.
 #
 # As for the moments, these are given that g is defined if it is undefined with a
@@ -901,7 +901,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
 
   # Everything that depends only on the distribution is computed once for each
   id <- as.vector(vec_group_id(dist))
-  split <- split_masses(dist[!duplicated(id)])
+  split <- split_point_masses(dist[!duplicated(id)])
   parts <- transformed_parts(split, tf)
   use <- valid & parts$undefined[id] <= 1e-4
   if (stat == "density") use <- use & !parts$has_mass[id]
@@ -912,7 +912,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
     parts_stat(parts, id[k], a[k], stat, tail)
   }
   # The limits of the support can be known from only some of the parts
-  end <- if (stat == "quantile") k[is.na(out[k]) & a[k] %in% c(0, 1) & !split$simple[id[k]]]
+  end <- if (stat == "quantile") k[is.na(out[k]) & a[k] %in% c(0, 1) & !split$whole[id[k]]]
   if (length(end)) {
     range <- transformed_range(split, tf)
     out[end] <- ifelse(a[end] == (tail == "upper"), range$lower[id[end]], range$upper[id[end]])
@@ -925,7 +925,7 @@ transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L
   out
 }
 
-# The parts of distributions from `split_masses()` transformed by `tf`:
+# The parts of distributions from `split_point_masses()` transformed by `tf`:
 # * `points`, a list of the point masses of each distribution (or `NULL`)
 # * `rest_stat()`, the statistics of the other parts, with probability `rest_p` in
 #   distribution `rest_id`

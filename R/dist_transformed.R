@@ -450,7 +450,7 @@ support.dist_transformed <- function(x, ...) {
         (all(is.na(to)) || is.null(inv) && any(is.infinite(from)) && any(is.finite(to)))
     }, list(field(base_sup, "lim"), lim), NULL) == TRUE)
     if (length(unknown)) {
-      range <- transformed_range(split_masses(dist[unknown]), tf)
+      range <- transformed_range(split_point_masses(dist[unknown]), tf)
       ok <- !is.na(range$lower) & !is.na(range$upper)
       lim[unknown[ok]] <- Map(c, range$lower, range$upper)[ok]
       closed[unknown[ok]] <- range$closed[ok]
@@ -460,7 +460,7 @@ support.dist_transformed <- function(x, ...) {
 }
 
 # The limits of the support of distributions transformed by `tf`, from their parts
-# (see `split_masses()`). These are `NA` if they are unknown.
+# (see `split_point_masses()`). These are `NA` if they are unknown.
 transformed_range <- function(parts, tf) {
   y <- if (length(parts$x)) rep_len(as.double(suppressWarnings(tf(parts$x))), length(parts$x)) else numeric()
   m <- length(parts$rest)

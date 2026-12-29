@@ -1,5 +1,5 @@
 split_total <- function(x, detect = TRUE) {
-  parts <- split_masses(x, detect)
+  parts <- split_point_masses(x, detect)
   sum_by(c(parts$p, parts$rest_p), c(parts$id, parts$rest_id), length(x))
 }
 
@@ -9,8 +9,8 @@ test_that("distributions are split into point masses and the rest", {
     dist_mixture(dist_inflated(dist_normal(), 0.5), dist_degenerate(3), weights = c(0.4, 0.6)),
     dist_poisson(2), dist_missing()
   )
-  parts <- split_masses(x)
-  expect_equal(parts$simple, c(TRUE, FALSE, FALSE, FALSE, TRUE, TRUE))
+  parts <- split_point_masses(x)
+  expect_equal(parts$whole, c(TRUE, FALSE, FALSE, FALSE, TRUE, TRUE))
   expect_equal(parts$n, c(NA, NA, 3L, NA, NA, NA))
   expect_equal(split_total(x), rep(1, 6))
   o <- order(parts$id, parts$x)
@@ -21,7 +21,7 @@ test_that("distributions are split into point masses and the rest", {
 
 test_that("the parts of truncated distributions are within the bounds", {
   x <- dist_truncated(dist_inflated(dist_normal(), 0.2, 0.5), c(-1, 1), 2)
-  parts <- split_masses(x)
+  parts <- split_point_masses(x)
   within <- 0.8 * (pnorm(2) - pnorm(-1))
   expect_equal(parts$p, 0.2 / (0.2 + within))
   expect_equal(split_total(x), c(1, 1))
@@ -29,7 +29,7 @@ test_that("the parts of truncated distributions are within the bounds", {
 
 test_that("what remains without point masses is a distribution", {
   x <- dist_transformed(dist_normal(), function(x) pmax(x, 0), function(x) x)
-  parts <- split_masses(x)
+  parts <- split_point_masses(x)
   expect_equal(c(parts$x, parts$p), c(0, 0.5), tolerance = 1e-6)
   p <- c(0.01, 0.3, 0.9)
   q <- qnorm(0.5 + p / 2)

@@ -340,10 +340,10 @@ variance.dist_truncated <- covariance.dist_truncated
 # The mean or variance (`stat`) of truncated distributions
 truncated_moments <- function(x, stat, ...) {
   # Samples, mixtures and similar distributions are computed from their parts
-  parts <- split_masses(x, detect = FALSE)
-  if (!all(parts$simple)) {
+  parts <- split_point_masses(x, detect = FALSE)
+  if (!all(parts$whole)) {
     rest <- function(stat) if (stat == "mean") mean(parts$rest) else variance(parts$rest)
-    return(masses_moments(parts, parts$x, rest, stat))
+    return(combine_moments(parts, parts$x, rest, stat))
   }
 
   dist <- x[["dist"]]

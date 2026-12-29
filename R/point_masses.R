@@ -6,51 +6,49 @@
 #   probability `rest_p` in distribution `rest_id`.
 # * `n`, the number of draws of each distribution that is a sample, or `NA`. The
 #   variance of these has a divisor of n - 1, and their density is smoothed.
-# * `simple`, whether each distribution is unchanged, as the only part of `rest`.
+# * `whole`, whether each distribution is unchanged, as the only part of `rest`.
 #
 # The point masses of families without a method are found from their c.d.f., which
 # is slow. If not `detect`, they are left in `rest`.
-split_masses <- function(x, detect = TRUE) {
-  UseMethod("split_masses")
+#
+# Methods for families only need to be added if this isn't suitable. They give `NULL`
+# if none of the distributions are split.
+split_point_masses <- function(x, detect = TRUE) {
+  UseMethod("split_point_masses")
 }
 
 #' @export
-split_masses.distribution <- function(x, detect = TRUE) {
+split_point_masses.distribution <- function(x, detect = TRUE) {
   row <- as.vector(vecvec:::vv_index(x))
   size <- vapply(x@x, vec_size, integer(1L))
   slot <- rep(seq_along(size), size)[row]
   first <- cumsum(size) - size
+  at <- lapply(seq_along(size), function(s) which(slot == s))
   parts <- lapply(seq_along(size), function(s) {
-    i <- which(slot == s)
-    if (!length(i)) return(NULL)
-    nest_masses(split_masses(vec_slice(x@x[[s]], row[i] - first[s]), detect), i)
+    if (!length(at[[s]])) return(NULL)
+    split <- split_point_masses(vec_slice(x@x[[s]], row[at[[s]]] - first[s]), detect)
+    if (!is.null(split)) nest_parts(split, at[[s]])
   })
-  missing <- which(is.na(row))
-  if (length(missing)) {
-    parts <- c(parts, list(nest_masses(unsplit_masses(dist_missing(length(missing))), missing)))
-  }
-  parts <- Filter(Negate(is.null), parts)
-  if (!length(parts)) return(unsplit_masses(x))
-  out <- bind_masses(parts)
+  is_split <- !vapply(parts, is.null, logical(1L))
+
+  # Missing distributions and those of other families aren't split
+  whole <- which(!slot %in% which(is_split))
+  n <- length(whole)
+  parts <- c(parts[is_split], if (n || !any(is_split)) list(list(
+    id = integer(), x = numeric(), p = numeric(),
+    rest = x[whole], rest_id = whole, rest_p = rep(1, n),
+    n = rep(NA_integer_, n), whole = rep(TRUE, n)
+  )))
+  out <- bind_parts(parts)
   # The results for each distribution are in the order of the slots
-  o <- order(c(unlist(lapply(seq_along(size), function(s) which(slot == s))), missing))
+  o <- order(c(unlist(at[is_split]), whole))
   out$n <- out$n[o]
-  out$simple <- out$simple[o]
+  out$whole <- out$whole[o]
   out
 }
 
-# Distributions `dist` which aren't split
-unsplit_masses <- function(dist) {
-  n <- length(dist)
-  list(
-    id = integer(), x = numeric(), p = numeric(),
-    rest = dist, rest_id = seq_len(n), rest_p = rep(1, n),
-    n = rep(NA_integer_, n), simple = rep(TRUE, n)
-  )
-}
-
 # The parts of distributions that have probability `p` in the distributions `id`
-nest_masses <- function(parts, id, p = rep(1, length(id))) {
+nest_parts <- function(parts, id, p = rep(1, length(id))) {
   parts$p <- parts$p * p[parts$id]
   parts$id <- id[parts$id]
   parts$rest_p <- parts$rest_p * p[parts$rest_id]
@@ -58,7 +56,7 @@ nest_masses <- function(parts, id, p = rep(1, length(id))) {
   parts
 }
 
-bind_masses <- function(parts) {
+bind_parts <- function(parts) {
   if (length(parts) == 1L) return(parts[[1L]])
   fields <- setdiff(names(parts[[1L]]), "rest")
   out <- lapply(stats::setNames(fields, fields), function(f) unlist(lapply(parts, `[[`, f)))
@@ -68,107 +66,106 @@ bind_masses <- function(parts) {
 }
 
 # Remove parts without probability, and mark the `n` distributions as split
-split_result <- function(parts, n) {
+drop_empty_parts <- function(parts, n) {
   use <- which(is.na(parts$p) | parts$p > 0)
   parts[c("id", "x", "p")] <- lapply(parts[c("id", "x", "p")], `[`, use)
   use <- which(is.na(parts$rest_p) | parts$rest_p > 0)
   parts[c("rest", "rest_id", "rest_p")] <- lapply(parts[c("rest", "rest_id", "rest_p")], `[`, use)
   parts$n <- rep(NA_integer_, n)
-  parts$simple <- rep(FALSE, n)
+  parts$whole <- rep(FALSE, n)
   parts
 }
 
 #' @export
-split_masses.dist_default <- function(x, detect = TRUE) {
-  out <- unsplit_masses(wrap_dist(list(x)))
-  if (!detect || !vec_size(x)) return(out)
-  found <- find_masses(x)
+split_point_masses.dist_default <- function(x, detect = TRUE) {
+  if (!detect || !vec_size(x)) return(NULL)
+  found <- find_point_masses(x)
   # Those on the integers don't need to be split
   i <- unique(found$id)
-  found <- found[found$id %in% i[!is_lattice(out$rest[i])], ]
-  if (nrow(found)) remove_masses(x, found) else out
+  found <- found[found$id %in% i[!is_lattice(wrap_dist(list(x))[i])], ]
+  if (nrow(found)) remove_point_masses(x, found)
 }
 
 # Split the point masses `found` (a data frame of `id`, `x` and `p`) from `x`
-remove_masses <- function(x, found) {
+remove_point_masses <- function(x, found) {
   n <- vec_size(x)
-  out <- unsplit_masses(wrap_dist(list(x)))
+  x <- wrap_dist(list(x))
   found <- found[order(found$id, found$x), ]
   i <- unique(found$id)
   total <- sum_by(found$p, found$id, n)[i]
-  dist <- out$rest[found$id]
+  dist <- x[found$id]
   above <- dist_paired(cdf, dist, q = found$x, tail = "upper")
   below <- pmax(dist_paired(cdf, dist, q = found$x) - found$p, 0)
   by_dist <- function(v) unname(split(v, factor(found$id, i)))
   rest <- new_dist(
-    dist = out$rest[i], x = by_dist(found$x), p = by_dist(found$p),
+    dist = x[i], x = by_dist(found$x), p = by_dist(found$p),
     below = by_dist(below), above = by_dist(above), total = total, class = "dist_remainder"
   )
 
   # Point masses are left if there were too many to find
   use <- which(total < 1 - 1e-12)
-  left <- if (length(use)) use[unique(find_masses(dist_record(rest[use]))$id)]
+  left <- if (length(use)) use[unique(find_point_masses(dist_record(rest[use]))$id)]
   found[found$id %in% i[left], c("x", "p")] <- NA_real_
 
   keep <- !seq_len(n) %in% i
   list(
     id = found$id, x = found$x, p = found$p,
-    rest = class_distribution(Filter(length, list(out$rest[keep], rest[use]))),
+    rest = class_distribution(Filter(length, list(x[keep], rest[use]))),
     rest_id = c(which(keep), i[use]), rest_p = c(rep(1, sum(keep)), 1 - total[use]),
-    n = out$n, simple = keep
+    n = rep(NA_integer_, n), whole = keep
   )
 }
 
 # The point masses of a sample are its draws
 #' @export
-split_masses.dist_sample <- function(x, detect = TRUE) {
+split_point_masses.dist_sample <- function(x, detect = TRUE) {
   draws <- x[["x"]]
-  if (length(dim(draws)) != 2L) return(unsplit_masses(wrap_dist(list(x))))
+  if (length(dim(draws)) != 2L) return(NULL)
   n <- nrow(draws)
   m <- ncol(draws)
   list(
     id = rep(seq_len(n), m), x = as.double(draws), p = rep(1 / m, n * m),
     rest = dist_missing(0L), rest_id = integer(), rest_p = numeric(),
-    n = rep(m, n), simple = rep(FALSE, n)
+    n = rep(m, n), whole = rep(FALSE, n)
   )
 }
 
 #' @export
-split_masses.dist_degenerate <- function(x, detect = TRUE) {
-  out <- unsplit_masses(wrap_dist(list(x)))
-  if (!is.numeric(x[["x"]])) return(out)
+split_point_masses.dist_degenerate <- function(x, detect = TRUE) {
+  if (!is.numeric(x[["x"]])) return(NULL)
   n <- vec_size(x)
-  out[c("id", "x", "p")] <- list(seq_len(n), as.double(x[["x"]]), rep(1, n))
-  out$rest_p <- rep(0, n)
-  split_result(out, n)
+  list(
+    id = seq_len(n), x = as.double(x[["x"]]), p = rep(1, n),
+    rest = dist_missing(0L), rest_id = integer(), rest_p = numeric(),
+    n = rep(NA_integer_, n), whole = rep(FALSE, n)
+  )
 }
 
 #' @export
-split_masses.dist_inflated <- function(x, detect = TRUE) {
+split_point_masses.dist_inflated <- function(x, detect = TRUE) {
   n <- vec_size(x)
-  if (!is.numeric(x[["x"]]) || slot_dim(x) > 1L) return(unsplit_masses(wrap_dist(list(x))))
-  out <- nest_masses(split_masses(x[["dist"]], detect), seq_len(n), 1 - x[["p"]])
+  if (!is.numeric(x[["x"]]) || slot_dim(x) > 1L) return(NULL)
+  out <- nest_parts(split_point_masses(x[["dist"]], detect), seq_len(n), 1 - x[["p"]])
   out$id <- c(out$id, seq_len(n))
   out$x <- c(out$x, x[["x"]])
   out$p <- c(out$p, x[["p"]])
-  split_result(out, n)
+  drop_empty_parts(out, n)
 }
 
 #' @export
-split_masses.dist_mixture <- function(x, detect = TRUE) {
-  if (mixture_dim(x) > 1L) return(unsplit_masses(wrap_dist(list(x))))
+split_point_masses.dist_mixture <- function(x, detect = TRUE) {
+  if (mixture_dim(x) > 1L) return(NULL)
   parts <- mixture_parts(x)
-  split_result(nest_masses(split_masses(parts$flat, detect), parts$idx, parts$w), parts$n)
+  drop_empty_parts(nest_parts(split_point_masses(parts$flat, detect), parts$idx, parts$w), parts$n)
 }
 
 # The parts within the bounds, relative to their total probability
 #' @export
-split_masses.dist_truncated <- function(x, detect = TRUE) {
-  out <- unsplit_masses(wrap_dist(list(x)))
-  if (slot_dim(x) > 1L) return(out)
-  inner <- split_masses(x[["dist"]], detect)
-  i <- which(!inner$simple)
-  if (!length(i)) return(out)
+split_point_masses.dist_truncated <- function(x, detect = TRUE) {
+  if (slot_dim(x) > 1L) return(NULL)
+  inner <- split_point_masses(x[["dist"]], detect)
+  i <- which(!inner$whole)
+  if (!length(i)) return(NULL)
   n <- vec_size(x)
   lower <- x[["lower"]]
   upper <- x[["upper"]]
@@ -182,7 +179,7 @@ split_masses.dist_truncated <- function(x, detect = TRUE) {
     p <- inner$rest_p[use] * truncated_probs(dist_record(rest), is_lattice(inner$rest[use]))$mass
   }
   inside <- is.na(inner$x) | (inner$x >= lower[inner$id] & inner$x <= upper[inner$id])
-  parts <- split_result(list(
+  parts <- drop_empty_parts(list(
     id = inner$id[inside], x = inner$x[inside], p = inner$p[inside],
     rest = rest, rest_id = id, rest_p = p
   ), n)
@@ -195,43 +192,45 @@ split_masses.dist_truncated <- function(x, detect = TRUE) {
   parts$rest_p <- parts$rest_p / total[parts$rest_id]
   parts$n <- ifelse(is.na(inner$n), NA_integer_, tabulate(parts$id, n))
 
-  parts$simple <- inner$simple
-  parts$rest <- class_distribution(Filter(length, list(out$rest[parts$simple], parts$rest)))
-  parts$rest_id <- c(which(parts$simple), parts$rest_id)
-  parts$rest_p <- c(rep(1, sum(parts$simple)), parts$rest_p)
+  parts$whole <- inner$whole
+  parts$rest <- class_distribution(Filter(length, list(wrap_dist(list(x))[parts$whole], parts$rest)))
+  parts$rest_id <- c(which(parts$whole), parts$rest_id)
+  parts$rest_p <- c(rep(1, sum(parts$whole)), parts$rest_p)
   parts
 }
 
 # A sum only has point masses if all of its terms do, which aren't found
 #' @export
-split_masses.dist_convolved <- function(x, detect = TRUE) {
-  out <- unsplit_masses(wrap_dist(list(x)))
-  if (!detect) return(out)
-  unknown <- which(vapply(field(x, "dist"), function(d) {
-    all(!split_masses(d)$simple | is_lattice(d))
-  }, logical(1L)) & !is_lattice(out$rest))
-  out[c("id", "x", "p")] <- list(unknown, rep(NA_real_, length(unknown)), rep(NA_real_, length(unknown)))
-  out$simple[unknown] <- FALSE
-  out
+split_point_masses.dist_convolved <- function(x, detect = TRUE) {
+  if (!detect) return(NULL)
+  n <- vec_size(x)
+  rest <- wrap_dist(list(x))
+  unknown <- vapply(field(x, "dist"), function(d) {
+    all(!split_point_masses(d)$whole | is_lattice(d))
+  }, logical(1L)) & !is_lattice(rest)
+  if (!any(unknown)) return(NULL)
+  list(
+    id = which(unknown), x = rep(NA_real_, sum(unknown)), p = rep(NA_real_, sum(unknown)),
+    rest = rest, rest_id = seq_len(n), rest_p = rep(1, n),
+    n = rep(NA_integer_, n), whole = !unknown
+  )
 }
 
 #' @export
-split_masses.dist_tweedie <- function(x, detect = TRUE) {
+split_point_masses.dist_tweedie <- function(x, detect = TRUE) {
   n <- vec_size(x)
-  if (!detect) return(unsplit_masses(wrap_dist(list(x))))
+  if (!detect) return(NULL)
   found <- vctrs::new_data_frame(list(id = seq_len(n), x = numeric(n), p = cdf(x, 0)))
   found <- found[which(found$p > 0), ]
-  if (nrow(found)) remove_masses(x, found) else unsplit_masses(wrap_dist(list(x)))
+  if (nrow(found)) remove_point_masses(x, found)
 }
 
 #' @export
-split_masses.dist_remainder <- function(x, detect = TRUE) {
-  unsplit_masses(wrap_dist(list(x)))
-}
+split_point_masses.dist_remainder <- function(x, detect = TRUE) NULL
 
 # The mean or variance (`stat`) of distributions from their parts, where the point
 # masses have moved to `y`. `rest(stat)` gives the statistic of each of the others.
-masses_moments <- function(parts, y, rest, stat) {
+combine_moments <- function(parts, y, rest, stat) {
   n <- length(parts$n)
   id <- c(parts$id, parts$rest_id)
   p <- c(parts$p, parts$rest_p)
@@ -312,7 +311,7 @@ density.dist_remainder <- function(x, at, ...) {
 # the c.d.f. isn't smooth (it has large 5th differences). A cell with a point mass
 # keeps its probability however narrow it is. Those of less than `tol` aren't found,
 # as a c.d.f. that is computed numerically can have jumps of up to this size.
-find_masses <- function(x, tol = 1e-4) {
+find_point_masses <- function(x, tol = 1e-4) {
   n <- vec_size(x)
   none <- vctrs::new_data_frame(list(id = integer(), x = numeric(), p = numeric()))
   z <- -4:4
