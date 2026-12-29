@@ -62,6 +62,10 @@ the distributions are discretised into the probabilities of the cells of a
 common grid (which is aligned with the integers if any of the
 distributions are discrete, so that their atoms are also exact).
 
+If all of the distributions have point masses then so does their sum, such as
+for two \code{\link[=dist_inflated]{dist_inflated()}}. These are computed exactly, and the grid is used for
+what remains.
+
 The accuracy of the FFT approximation can be controlled by passing \code{n}
 (number of grid cells, default \code{2^12}) and \code{tail_p} (tail probability used
 to find finite grid bounds for distributions with infinite support, default

@@ -126,6 +126,21 @@ parts_bind <- function(parts) {
   out
 }
 
+# Replace the parts `rest[i]`, which are on the integers, with a point mass at each
+# integer. These are `NA` if there are too many.
+parts_enumerate <- function(parts, i) {
+  if (!length(i)) return(parts)
+  x <- lapply(i, function(j) lattice_points(dist_elem(parts$rest, j)) %||% NA_real_)
+  p <- Map(function(j, x) parts$rest_p[j] * density(parts$rest[j], x)[[1L]], i, x)
+  id <- parts$rest_id[i]
+  parts$id <- c(parts$id, rep(id, lengths(x)))
+  parts$x <- c(parts$x, as.double(unlist(x)))
+  parts$p <- c(parts$p, as.double(unlist(p)))
+  parts[c("rest", "rest_id", "rest_p")] <- lapply(parts[c("rest", "rest_id", "rest_p")], `[`, -i)
+  parts$whole[id] <- FALSE
+  parts
+}
+
 # Remove parts without probability, and mark the `n` distributions as split
 parts_drop_empty <- function(parts, n) {
   use <- which(is.na(parts$p) | parts$p > 0)
@@ -261,21 +276,45 @@ point_mass_parts.dist_truncated <- function(x, detect = TRUE) {
   parts
 }
 
-# A sum only has point masses if all of its terms do, which aren't found
+# The parts are transformed if the transformations are strictly monotonic, as others
+# can have more point masses
+#' @export
+point_mass_parts.dist_transformed <- function(x, detect = TRUE) {
+  if (!detect || slot_dim(x) > 1L) return(NULL)
+  dir <- transformed_by_group(x, function(dist, tf, inv, idx) {
+    if (is.null(inv)) rep(0L, length(dist)) else transformed_dir(tf, dist, inv = inv)
+  })
+  if (!all(dir %in% c(-1L, 1L))) return(NextMethod())
+  tf <- x[["transform"]]
+  parts <- point_mass_parts(x[["dist"]])
+  transformed <- function(i) {
+    id <- parts$rest_id[i]
+    new_dist(dist = parts$rest[i], transform = tf[id], inverse = x[["inverse"]][id], class = "dist_transformed")
+  }
+  i <- which(is_lattice(parts$rest))
+  parts <- parts_enumerate(parts, i[!is_lattice(transformed(i))])
+  if (all(parts$whole)) return(NULL)
+  for (j in split(seq_along(parts$x), fn_group_id(tf)[parts$id])) {
+    parts$x[j] <- as.double(tf[[parts$id[j[1L]]]](parts$x[j]))
+  }
+  parts$rest <- transformed(seq_along(parts$rest))
+  parts
+}
+
+# The point masses of a sum are the sums of those of its terms. They are `NA` if those
+# of a term can't be found.
 #' @export
 point_mass_parts.dist_convolved <- function(x, detect = TRUE) {
   if (!detect) return(NULL)
-  n <- vec_size(x)
-  rest <- wrap_dist(list(x))
-  unknown <- vapply(field(x, "dist"), function(d) {
-    all(!point_mass_parts(d)$whole | is_lattice(d))
-  }, logical(1L)) & !is_lattice(rest)
-  if (!any(unknown)) return(NULL)
-  list(
-    id = which(unknown), x = rep(NA_real_, sum(unknown)), p = rep(NA_real_, sum(unknown)),
-    rest = rest, rest_id = seq_len(n), rest_p = rep(1, n),
-    n = rep(NA_integer_, n), whole = !unknown
-  )
+  points <- lapply(x[["dist"]], function(dists) {
+    if (!all(convolve_support(dists)$lattice)) convolve_points(dists)
+  })
+  y <- lapply(points, `[[`, "y")
+  found <- vctrs::new_data_frame(list(
+    id = rep(seq_along(y), lengths(y)), x = as.double(unlist(y)),
+    p = as.double(unlist(lapply(points, `[[`, "mass")))
+  ))
+  if (nrow(found)) point_mass_remove(x, found)
 }
 
 #' @export

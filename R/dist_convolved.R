@@ -56,6 +56,10 @@
 #'   common grid (which is aligned with the integers if any of the
 #'   distributions are discrete, so that their atoms are also exact).
 #'
+#'   If all of the distributions have point masses then so does their sum, such as
+#'   for two [dist_inflated()]. These are computed exactly, and the grid is used for
+#'   what remains.
+#'
 #'   The accuracy of the FFT approximation can be controlled by passing `n`
 #'   (number of grid cells, default `2^12`) and `tail_p` (tail probability used
 #'   to find finite grid bounds for distributions with infinite support, default
@@ -367,9 +371,33 @@ convolve_lattice <- function(dists, info, tail_p) {
   list(dens_fn = dens_fn, cdf_fn = cdf_fn, qtl_fn = qtl_fn)
 }
 
+# The point masses of the sum of `dists`: their locations `y` and probabilities `mass`,
+# and the same for each of the `terms`. This is `NULL` without any (if a term has
+# none), and `y` is `NA` if they can't be found or there are too many.
+convolve_points <- function(dists, max_points = 1e5) {
+  unknown <- list(y = NA_real_, mass = NA_real_)
+  terms <- vector("list", length(dists))
+  for (i in seq_along(terms)) {
+    parts <- point_mass_parts(dists[i])
+    parts <- parts_enumerate(parts, which(is_lattice(parts$rest)))
+    if (!length(parts$x)) return(NULL)
+    if (anyNA(parts$x)) return(unknown)
+    terms[[i]] <- collect_points(parts$x, parts$p)
+  }
+  if (prod(vapply(terms, function(term) length(term$y), integer(1L))) > max_points) {
+    warn("The convolved distributions have too many point masses to separate, so these are approximated on a grid.")
+    return(unknown)
+  }
+  out <- Reduce(function(a, b) {
+    collect_points(as.vector(outer(a$y, b$y, `+`)), as.vector(outer(a$mass, b$mass)))
+  }, terms)
+  c(out[c("y", "mass")], list(terms = terms))
+}
+
 # Approximate convolution on a common continuous grid. Components are
 # discretised into cell probabilities (rather than sampled densities), which
-# preserves mass and captures the jumps of any discrete component.
+# preserves mass and captures the jumps of any discrete component. The point masses
+# of the sum are kept exact, rather than being spread over a cell.
 convolve_grid <- function(dists, info, n) {
   k <- vec_size(dists)
   lattice <- info$lattice
@@ -421,9 +449,9 @@ convolve_grid <- function(dists, info, n) {
   # midpoint. Using probabilities rather than densities is mass preserving,
   # and picks up the atoms of discrete components via the jumps in the cdf.
   x_edges <- x_lo + seq.int(0, n) * dx
-  mass_vecs <- lapply(suppressWarnings(cdf(dists, x_edges)), function(p) {
-    pmax(diff(p), 0)
-  })
+  # Any probability at the lowest edge is in the first cell.
+  cell_mass <- function(p) pmax(diff(c(0, p[-1L])), 0)
+  mass_vecs <- lapply(suppressWarnings(cdf(dists, x_edges)), cell_mass)
 
   # ---- k-way FFT convolution ------------------------------------------------
   # Linear convolution of k vectors each of length n has length k*(n-1)+1.
@@ -449,12 +477,31 @@ convolve_grid <- function(dists, info, n) {
   total <- sum(p_conv)
   if (total > 0) p_conv <- p_conv / total
 
+  # ---- point masses ---------------------------------------------------------
+  # Those in the cells are removed, and added to the results at their location
+  points <- convolve_points(dists)
+  if (anyNA(points$y)) points <- NULL
+  if (!is.null(points)) {
+    ffts <- lapply(points$terms, function(term) {
+      fft(c(cell_mass(points_stat(term, x_edges, "cdf", "lower")), rep(0, L_fft - n)))
+    })
+    p_conv <- p_conv - (Re(fft(Reduce(`*`, ffts), inverse = TRUE)) / L_fft)[seq_len(L)]
+    p_conv <- pmax(p_conv, 0)
+    left <- max(1 - sum(points$mass), 0)
+    p_conv <- if (left > 1e-12) p_conv * left / sum(p_conv) else 0 * p_conv
+  }
+  add_points <- function(f, stat) {
+    force(f)
+    if (is.null(points)) f else function(a) f(a) + points_stat(points, a, stat, "lower")
+  }
+
   # ---- output grid ----------------------------------------------------------
   # Summing k cell midpoints offsets the output grid by k*dx/2.
   x_conv <- k * x_lo + k * dx / 2 + (seq_len(L) - 1) * dx
 
   # ---- density approxfun ----------------------------------------------------
   dens_fn <- approxfun(x_conv, p_conv / dx, rule = 2, yleft = 0, yright = 0)
+  dens_fn <- add_points(dens_fn, "mass")
 
   # ---- CDF from the cumulative cell probabilities ---------------------------
   # The cell probabilities accumulate at the upper edge of each output cell,
@@ -462,14 +509,25 @@ convolve_grid <- function(dists, info, n) {
   x_cdf <- c(x_conv[1L] - dx / 2, x_conv + dx / 2)
   cdf_vals <- pmin(pmax(c(0, cumsum(p_conv)), 0), 1)
 
-  cdf_fn <- approxfun(x_cdf, cdf_vals, rule = 2, yleft = 0, yright = 1)
+  cont_fn <- approxfun(x_cdf, cdf_vals, rule = 2, yleft = 0, yright = max(cdf_vals))
+  cdf_fn <- add_points(cont_fn, "cdf")
 
   # ---- quantile function (inverse CDF) --------------------------------------
-  unique_idx <- !duplicated(cdf_vals)
-  qtl_fn <- approxfun(
-    cdf_vals[unique_idx], x_cdf[unique_idx],
-    rule = 2
-  )
+  if (!is.null(points)) {
+    # The c.d.f. jumps at each point mass
+    at_points <- cdf_fn(points$y)
+    cdf_vals <- c(cdf_fn(x_cdf), at_points - points$mass, at_points)
+    x_cdf <- c(x_cdf, points$y, points$y)
+    o <- order(x_cdf, cdf_vals)
+    x_cdf <- x_cdf[o]
+    cdf_vals <- cummax(cdf_vals[o])
+  }
+  qtl_fn <- function(p) {
+    # Interpolate from the last value below `p`, as the c.d.f. can be flat
+    k <- pmin(pmax(findInterval(p, cdf_vals, left.open = TRUE), 1L), length(cdf_vals) - 1L)
+    w <- (p - cdf_vals[k]) / (cdf_vals[k + 1L] - cdf_vals[k])
+    x_cdf[k] + pmin(pmax(ifelse(is.nan(w), 0, w), 0), 1) * (x_cdf[k + 1L] - x_cdf[k])
+  }
 
   list(dens_fn = dens_fn, cdf_fn = cdf_fn, qtl_fn = qtl_fn)
 }
