@@ -33,7 +33,7 @@ test_that("Multivariate t distribution", {
   # quantiles - equicoordinate
   expect_equivalent(
     quantile(dist, 0.1, kind = "equicoordinate"),
-    rep(mvtnorm::qmvt(0.1, delta = mu, sigma = sigma, df = df)$quantile, 2),
+    rep(mvtnorm::qmvt(0.1, delta = mu, sigma = sigma, df = df, type = "shifted")$quantile, 2),
     tolerance = 1e-3
   )
 
@@ -50,14 +50,17 @@ test_that("Multivariate t distribution", {
   # cdf
   expect_equivalent(
     cdf(dist, cbind(1, 2)),
-    as.numeric(mvtnorm::pmvt(upper = c(1, 2), delta = mu, sigma = sigma, df = df)),
+    as.numeric(mvtnorm::pmvt(upper = c(1, 2), delta = mu, sigma = sigma, df = df, type = "shifted")),
     tolerance = 1e-3
   )
   expect_equivalent(
     cdf(dist, cbind(-3, 4)),
-    as.numeric(mvtnorm::pmvt(upper = c(-3, 4), delta = mu, sigma = sigma, df = df)),
+    as.numeric(mvtnorm::pmvt(upper = c(-3, 4), delta = mu, sigma = sigma, df = df, type = "shifted")),
     tolerance = 1e-3
   )
+  # The location only shifts the distribution
+  centred <- dist_multivariate_t(df, list(c(0, 0)), list(sigma))
+  expect_equal(cdf(dist, cbind(2, 4)), cdf(centred, cbind(1, 2)), tolerance = 1e-3)
 })
 
 test_that("Multivariate t with df = 1 (Cauchy-like)", {
