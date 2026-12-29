@@ -24,6 +24,8 @@
   into rows and columns. Positions which are slices of the array (such as one
   series) have the statistics of the joint distribution of their variates.
   Furling part of the array gives the joint distribution of its variates.
+* Unfurled variates of `dist_multivariate_normal()` are shown with their index,
+  mean and variance, such as `MVN[2](0, 1)` for the second variate.
 * `marginalise()` (or `marginalize()`) replaces each multivariate distribution
   with a bundle of its marginal distributions, removing the dependence between
   its variates. A bundle is the joint distribution of components which are

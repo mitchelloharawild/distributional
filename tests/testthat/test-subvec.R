@@ -7,7 +7,7 @@ test_that("unfurl_longer() gives a position per variate", {
   v <- unfurl_longer(d)
   expect_true(S7::S7_inherits(v, class_variates))
   expect_length(v, 6L)
-  expect_equal(format(v[c(1, 3)]), c("N(1, 4)", "MVN[2][2]"))
+  expect_equal(format(v[c(1, 3)]), c("N(1, 4)", "MVN[2](2, 4)"))
   expect_equal(vctrs::vec_ptype_abbr(v), "variates")
 
   # Univariate distributions take one position each
@@ -253,6 +253,6 @@ test_that("variates are columns of a tibble", {
 
   # Matrices of variates can be a column
   m <- array(unfurl_longer(d), c(2L, 3L))
-  expect_output(print(tibble::tibble(m = t(m))), "MVN[2][1]", fixed = TRUE)
+  expect_output(print(tibble::tibble(m = t(m))), "MVN[1](1, 4)", fixed = TRUE)
   expect_equal(dim(mean(m)), c(2L, 3L))
 })

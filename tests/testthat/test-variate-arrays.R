@@ -329,3 +329,14 @@ test_that("a slice of an array has no value of its own", {
   expect_error(subvalues(s), "marginalise")
   expect_error(vctrs::vec_c(s, dist_normal()), class = "vctrs_error_incompatible_type")
 })
+
+test_that("variates of normal distributions show their index, mean and variance", {
+  dist <- dist_multivariate_normal(list(1:4), list(diag(4:1)))
+  expect_identical(
+    format(subvec::unfurl_longer(c(dist, dist_normal(0, 1), dist_missing(1)))[c(1, 4, 5, 6)]),
+    c("MVN[1](1, 4)", "MVN[4](4, 1)", "N(0, 1)", "NA")
+  )
+  # Arrays of variates have an index for each dimension
+  variates(dist) <- list(c("a", "b"), c("x", "y"))
+  expect_identical(format(subvec::unfurl(dist)$y), c("MVN[1,2](3, 2)", "MVN[2,2](4, 1)"))
+})

@@ -100,7 +100,7 @@
 #' mean(s)
 #' density(s, cbind(1, 2))
 #'
-#' @importFrom subvec unfurl_longer sv_widths sv_dim sv_dimnames sv_subslice sv_subindex sv_wrap
+#' @importFrom subvec unfurl_longer sv_widths sv_dim sv_dimnames sv_subslice sv_subindex sv_subformat sv_wrap
 #' @export
 class_variates <- S7::new_class(
   "variates",
@@ -242,6 +242,18 @@ marginalise.distribution <- function(x, ...) {
   # Marginalising keeps the number of variates, so the positions are unchanged
   x@x <- marginalise(x@x)
   x
+}
+
+# Variates of multivariate normals are shown with their mean and variance, such
+# as `MVN[2](0, 1)` for the second variate
+S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
+  out <- S7::method(sv_subformat, S7::class_any)(x, i, j, ...)
+  for (k in unique(i[family(x)[i] %in% "mvnorm"])) {
+    at <- which(i == k)
+    index <- sub("^MVN\\[[^]]*\\]", "", out[at])
+    out[at] <- paste0("MVN", index, sub("^N", "", format(marginals(dist_elem(x, k), j[at]), ...)))
+  }
+  out
 }
 
 # Distributions can be furled with all of their variates, in order. Bundles
