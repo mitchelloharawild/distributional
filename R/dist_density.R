@@ -195,13 +195,26 @@ format.dist_pdf <- function(x, ...){
   sprintf("density[%s]", lengths(vctrs::field(x, "x")))
 }
 
-#' @export
-density.dist_pdf <- function(x, at, ...){
-  grid_map(vctrs::field(x, "x"), vctrs::field(x, "density"), at, pdf_density)
+# The intervals of the tabulated densities of many distributions, as in
+# `density_intervals()`. The values of all distributions are together, except
+# for `cdf` which is a list, and `last` is the position of each one's last value.
+# The width `w` from the last value of a distribution isn't used.
+pdf_intervals <- function(at, f) {
+  size <- lengths(at)
+  last <- cumsum(size)
+  at <- as.double(unlist(at, use.names = FALSE))
+  f <- as.double(unlist(f, use.names = FALSE))
+  w <- diff(at)
+  prob <- c(0, w * (f[-1L] + f[-length(f)]) / 2)[seq_along(at)]
+  prob[last - size + 1L] <- 0
+  cdf <- lapply(vctrs::vec_chop(prob, sizes = size), cumsum)
+  list(x = at, f = f, w = w, cdf = cdf, last = last)
 }
 
-pdf_density <- function(x, f, at) {
-  out <- stats::approx(x, f, xout = at)$y
+#' @export
+density.dist_pdf <- function(x, at, ...){
+  at <- vctrs::vec_recycle(as.double(at), vctrs::vec_size(x))
+  out <- grid_interp(vctrs::field(x, "x"), vctrs::field(x, "density"), at)
   # The density is zero beyond the tabulated values
   out[is.na(out) & !is.na(at)] <- 0
   out
@@ -209,95 +222,68 @@ pdf_density <- function(x, f, at) {
 
 #' @export
 cdf.dist_pdf <- function(x, q, ..., tail = "lower"){
-  out <- grid_map(vctrs::field(x, "x"), vctrs::field(x, "density"), q, pdf_cdf)
-  if (tail == "lower") out else 1 - out
-}
-
-pdf_cdf <- function(x, f, q) {
-  d <- density_intervals(x, f)
-  n <- length(d$x)
-
-  out <- rep(NA_real_, length(q))
-  ok <- !is.na(q)
-  q <- q[ok]
-
-  i <- findInterval(q, d$x)
-  z <- numeric(length(q))
-  z[i >= n] <- 1
+  q <- vctrs::vec_recycle(as.double(q), vctrs::vec_size(x))
+  at <- vctrs::field(x, "x")
+  f <- vctrs::field(x, "density")
+  runs <- grid_runs(at, f)
+  at <- as.list(at[runs$first])
+  d <- pdf_intervals(at, f[runs$first])
+  j <- grid_interval(at, vctrs::vec_chop(q, sizes = runs$size))
 
   # Integrate the linear density from the start of the interval containing `q`
-  inner <- i > 0L & i < n
-  if(any(inner)) {
-    j <- i[inner]
-    h <- q[inner] - d$x[j]
-    z[inner] <- d$cdf[j] + d$f[j] * h + d$slope[j] * h^2 / 2
-  }
-
-  out[ok] <- pmin(pmax(z, 0), 1)
-  out
+  h <- q - d$x[j]
+  slope <- (d$f[j + 1L] - d$f[j]) / d$w[j]
+  out <- as.double(unlist(d$cdf, use.names = FALSE))[j] + d$f[j] * h + slope * h^2 / 2
+  out <- pmin(pmax(out, 0), 1)
+  last <- rep(d$last, runs$size)
+  out[is.na(j) & !is.na(q)] <- 0
+  out[which(q >= d$x[last])] <- 1
+  if (tail == "lower") out else 1 - out
 }
 
 #' @export
 quantile.dist_pdf <- function(x, p, ..., tail = "lower"){
   if(tail == "upper") p <- 1 - p
-  grid_map(vctrs::field(x, "x"), vctrs::field(x, "density"), p, pdf_quantile)
+  p <- vctrs::vec_recycle(as.double(p), vctrs::vec_size(x))
+  at <- vctrs::field(x, "x")
+  f <- vctrs::field(x, "density")
+  runs <- grid_runs(at, f)
+  pdf_quantile(at[runs$first], f[runs$first], p, runs$size)
 }
 
-pdf_quantile <- function(x, f, p) {
-  d <- density_intervals(x, f)
-  n <- length(d$x)
-
-  out <- rep(NA_real_, length(p))
-  ok <- !is.na(p)
-  p <- p[ok]
-
-  # Probabilities outside [0,1] have no quantile
-  z <- rep(NaN, length(p))
-  valid <- p >= 0 & p <= 1
-  p <- p[valid]
+# The quantiles of the `i`th density at `times[i]` of the probabilities `p`
+pdf_quantile <- function(at, f, p, times) {
+  d <- pdf_intervals(at, f)
+  last <- rep(d$last, times)
 
   # Interval containing each probability. Intervals of zero probability are
-  # skipped, as findInterval() matches the last of any tied values.
-  j <- pmin(pmax(findInterval(p, d$cdf), 1L), n - 1L)
-  target <- p - d$cdf[j]
+  # skipped, as the search matches the last of any tied values. Rounding error
+  # can give a total probability just below `p`.
+  j <- grid_interval(d$cdf, vctrs::vec_chop(p, sizes = times))
+  beyond <- which(is.na(j) & p >= 0 & p <= 1)
+  j[beyond] <- last[beyond] - 1L
 
-  z[valid] <- pmin(d$x[j] + pdf_width(target, d$f[j], d$slope[j]), d$x[n])
-  out[ok] <- z
-  out
-}
-
-# The width `h` from the start of an interval which has probability `target`,
-# given the density `f` at its start and its slope. This solves
-# target = f*h + slope*h^2/2 for h, in the form which is stable as the slope
-# approaches zero (where the solution is target/f).
-pdf_width <- function(target, f, slope) {
+  # Solve target = f*h + slope*h^2/2 for the width h from the start of the
+  # interval, in the form which is stable as the slope approaches zero (where
+  # the solution is target/f).
+  target <- p - as.double(unlist(d$cdf, use.names = FALSE))[j]
+  f <- d$f[j]
+  slope <- (d$f[j + 1L] - f) / d$w[j]
   denom <- f + sqrt(pmax(f^2 + 2 * slope * target, 0))
-  ifelse(denom > 0, 2 * target / denom, 0)
+  h <- ifelse(denom > 0, 2 * target / denom, 0)
+  out <- pmin(d$x[j] + h, d$x[last])
+
+  # Probabilities outside [0,1] have no quantile
+  out[which(p < 0 | p > 1)] <- NaN
+  out
 }
 
 #' @export
 generate.dist_pdf <- function(x, times, ...){
-  at <- vctrs::field(x, "x")
-  size <- lengths(at)
-  times <- vctrs::vec_recycle(times, length(size))
-  id <- rep(seq_along(size), times)
-  u <- stats::runif(length(id))
-
-  # The intervals of all distributions, as in `density_intervals()`. Those from
-  # the last value of a distribution are to the next one, and aren't used.
-  at <- as.double(unlist(at, use.names = FALSE))
-  f <- as.double(unlist(vctrs::field(x, "density"), use.names = FALSE))
-  w <- diff(at)
-  last <- cumsum(size)
-  prob <- c(0, w * (f[-1L] + f[-length(f)]) / 2)[seq_along(at)]
-  prob[last - size + 1L] <- 0
-  cdf <- lapply(vctrs::vec_chop(prob, sizes = size), cumsum)
-
-  # Inverse transform sampling, as in `pdf_quantile()`
-  j <- grid_interval(cdf, vctrs::vec_chop(u, sizes = times))
-  target <- u - as.double(unlist(cdf, use.names = FALSE))[j]
-  slope <- (f[j + 1L] - f[j]) / w[j]
-  draws <- pmin(at[j] + pdf_width(target, f[j], slope), at[last[id]])
+  times <- vctrs::vec_recycle(times, vctrs::vec_size(x))
+  # Inverse transform sampling
+  u <- stats::runif(sum(times))
+  draws <- pdf_quantile(vctrs::field(x, "x"), vctrs::field(x, "density"), u, times)
   vctrs::vec_chop(draws, sizes = times)
 }
 

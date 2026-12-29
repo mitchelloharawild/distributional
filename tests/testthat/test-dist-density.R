@@ -218,3 +218,26 @@ test_that("generate() of density distributions gives the quantiles of uniform dr
   expect_equal(g, lapply(1:4, function(i) quantile(dist[i], runif(times[i]))[[1]]))
   expect_equal(lengths(generate(dist, list(c(2, 0, 0, 1)))), c(2L, 0L, 0L, 1L))
 })
+
+test_that("density distributions give the same results for many points and distributions", {
+  x <- list(c(0, 1), c(0, 1, 2, 3, 4), c(-5, 0, 10), c(-5, 0, 10))
+  f <- list(c(1, 1), c(0, 0.5, 0, 0, 0.5) / 0.75, c(0, 2 / 15, 0), c(0, 2 / 15, 0))
+  dist <- dist_density(x, f)
+  q <- c(-Inf, -5, -1, 0, 0.5, 2.5, 3.7, 4, 10, Inf, NA)
+  p <- c(-0.1, 0, 0.2, 2 / 3, 0.9, 1, 1.1, NA)
+
+  expect_equal(density(dist, q), lapply(1:4, function(i) {
+    d <- approx(x[[i]], f[[i]], q)$y
+    ifelse(is.na(d) & !is.na(q), 0, d)
+  }))
+  each <- function(g, at) lapply(1:4, function(i) vapply(at, function(a) g(dist[i], a), 1))
+  expect_equal(cdf(dist, q), each(cdf, q))
+  expect_equal(quantile(dist, p), each(quantile, p))
+  expect_equal(cdf(dist, q, tail = "upper"), lapply(cdf(dist, q), function(p) 1 - p))
+
+  # The CDF is the integral of the density
+  area <- integrate(function(at) density(dist[2], at)[[1]], 0, 3.7, subdivisions = 1000)$value
+  expect_equal(cdf(dist[2], 3.7), area, tolerance = 1e-4)
+  expect_equal(cdf(dist[3], quantile(dist[3], c(0.2, 0.9))[[1]])[[1]], c(0.2, 0.9))
+  expect_equal(cdf(dist, c(0, 20))[[3]], c(1 / 3, 1))
+})

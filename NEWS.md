@@ -124,6 +124,9 @@
   unchanged, except for `dist_categorical()` with equal probabilities or with 200
   or more categories. `generate()` of multivariate normal and t distributions can
   now also have `times` of 0.
+* `cdf()` and `quantile()` of `dist_cdf()`, `dist_quantile()` and
+  `dist_density()`, and `density()` of `dist_density()`, are now much faster for
+  many distributions or many points.
 * `c()` of many distributions is faster, and distributions from the same family
   are stored together even when they are not adjacent.
 * `cdf()` and `quantile()` gain a `tail` argument (`"lower"` or `"upper"`).

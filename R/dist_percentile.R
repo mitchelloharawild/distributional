@@ -107,12 +107,12 @@ density.dist_quantile <- function(x, at, ...){
 #' @export
 quantile.dist_quantile <- function(x, p, ..., tail = "lower"){
   if(tail == "upper") p <- 1 - p
-  grid_map(x[["x"]], x[["quantile"]], p, interp_quantile)
+  interp_quantile(x[["x"]], x[["quantile"]], p)
 }
 
 #' @export
 cdf.dist_quantile <- function(x, q, ..., tail = "lower"){
-  p <- grid_map(x[["x"]], x[["quantile"]], q, interp_cdf)
+  p <- grid_interp(x[["x"]], x[["quantile"]], q)
   if (tail == "lower") p else 1 - p
 }
 
@@ -143,19 +143,86 @@ grid_map <- function(x, y, at, f, ...) {
   )
 }
 
+# Repeated grids next to each other, as when many points are mapped over each
+# distribution. Gives the position of the first of each run, and its length.
+grid_runs <- function(x, y) {
+  if (length(x) == 1L) return(list(first = 1L, size = 1L))
+  id <- vctrs::vec_identify_runs(vctrs::new_data_frame(list(x = as.list(x), y = as.list(y))))
+  list(first = which(!duplicated(id)), size = tabulate(id, attr(id, "n")))
+}
+
 # The interval of the `i`th sorted grid `at[[i]]` containing each of the values
 # `v[[i]]`, as the position of its start in all of the grids together. This is
-# the last one of any tied values. The search is all that needs to be done for
-# each grid in turn, and `.bincode()` is quick for a single value.
+# the last one of any tied values, and is missing for values outside the grid.
+# The search is all that needs to be done for each grid in turn, and
+# `.bincode()` is quick for a single value.
 grid_interval <- function(at, v) {
   size <- lengths(at)
   j <- .mapply(function(at, v) .bincode(v, at, FALSE, TRUE), list(at, v), NULL)
-  j <- as.integer(unlist(j, use.names = FALSE))
-  # Values can be beyond the last point due to rounding error
-  id <- rep(seq_along(at), lengths(v))
-  beyond <- which(is.na(j))
-  j[beyond] <- size[id[beyond]] - 1L
-  j + (cumsum(size) - size)[id]
+  as.integer(unlist(j, use.names = FALSE)) + rep(cumsum(size) - size, lengths(v))
+}
+
+# Linearly interpolate the `i`th grid of points (`x[[i]]`, `y[[i]]`) at `at[i]`
+# (`at` has size `n` or 1). This gives the same values as
+# `approx(x[[i]], y[[i]], at[i])$y`.
+grid_interp <- function(x, y, at) {
+  at <- vctrs::vec_recycle(as.double(at), length(x))
+  runs <- grid_runs(x, y)
+  grid_interp_each(x[runs$first], y[runs$first], at, runs$size)
+}
+
+# As above, where `at` has `times[i]` values for the `i`th grid
+grid_interp_each <- function(x, y, at, times) {
+  if (any(lengths(x) != lengths(y))) {
+    abort("The values and probabilities of a distribution must be the same length.")
+  }
+  x <- as.list(x)
+  y <- as.list(y)
+  tied <- FALSE
+  for (i in seq_along(x)) {
+    if (anyNA(x[[i]]) || anyNA(y[[i]]) || is.unsorted(x[[i]], strictly = TRUE)) {
+      points <- interp_points(x[[i]], y[[i]])
+      x[[i]] <- points$x
+      y[[i]] <- points$y
+      tied <- tied || points$tied
+    }
+  }
+  if (any(lengths(x) < 2L)) {
+    abort("At least two different points are needed to interpolate a distribution.")
+  }
+  if (tied) warn("Using the mean of tied points to interpolate a distribution.")
+
+  j <- grid_interval(x, vctrs::vec_chop(at, sizes = times))
+  x <- as.double(unlist(x, use.names = FALSE))
+  y <- as.double(unlist(y, use.names = FALSE))
+  x0 <- x[j]
+  x1 <- x[j + 1L]
+  y0 <- y[j]
+  y1 <- y[j + 1L]
+  out <- y0 + (y1 - y0) * ((at - x0) / (x1 - x0))
+  # The points themselves are exact, including next to an infinite value
+  if (anyNA(out)) {
+    i <- which(is.nan(out) & at == x0)
+    out[i] <- y0[i]
+  }
+  i <- which(at == x1)
+  out[i] <- y1[i]
+  out
+}
+
+# The points of a grid as they are used by `approx()`: without missing values,
+# sorted by `x`, and with the mean `y` of tied values
+interp_points <- function(x, y) {
+  ok <- !is.na(x) & !is.na(y)
+  i <- order(x[ok])
+  x <- x[ok][i]
+  y <- y[ok][i]
+  at <- unique(x)
+  point <- match(x, at)
+  list(
+    x = at, y = as.double(rowsum(y, point)) / tabulate(point, length(at)),
+    tied = length(at) < length(x)
+  )
 }
 
 # Core computations shared by dist_quantile() and dist_cdf(), which both
@@ -170,76 +237,33 @@ interp_density <- function(x, p, at, ...) {
   stats::approx(d$x, d$y, xout = at)$y
 }
 
+# The quantiles `at` (of size `n` or 1) paired with each distribution, where `x`
+# and `p` are lists with the grids of each distribution
 interp_quantile <- function(x, p, at) {
-  out <- x[match(at, p)]
-  out[is.na(out)] <- stats::approx(x = p, y = x, xout = at[is.na(out)])$y
+  at <- vctrs::vec_recycle(as.double(at), length(x))
+  runs <- grid_runs(x, p)
+  x <- x[runs$first]
+  p <- p[runs$first]
+  out <- grid_interp_each(p, x, at, runs$size)
+  # Use the first value given for a tied probability
+  tied <- which(vapply(p, anyDuplicated, integer(1L)) > 0L)
+  for (i in tied) {
+    pos <- seq.int(runs$first[i], length.out = runs$size[i])
+    value <- x[[i]][match(at[pos], p[[i]], incomparables = NA)]
+    out[pos] <- ifelse(is.na(value), out[pos], value)
+  }
   out
 }
 
-interp_cdf <- function(x, p, q) {
-  stats::approx(x = x, y = p, xout = q)$y
-}
-
 # Generate `times[i]` draws from the `i`th distribution, where `x` and `p` are
-# lists with the grids of each distribution. This gives the same values as
-# `approx(p[[i]], x[[i]], runif(times[i], min(p[[i]]), max(p[[i]])))`.
+# lists with the grids of each distribution
 interp_generate <- function(x, p, times) {
-  n <- length(x)
-  times <- vctrs::vec_recycle(times, n)
-  size <- lengths(p)
-  if (any(lengths(x) != size)) {
-    abort("The values and probabilities of a distribution must be the same length.")
-  }
-  id <- rep(seq_len(n), times)
+  times <- vctrs::vec_recycle(times, length(x))
+  id <- rep(seq_along(x), times)
   lo <- vapply(p, min, numeric(1L))
   hi <- vapply(p, max, numeric(1L))
   u <- stats::runif(length(id), lo[id], hi[id])
-
-  x <- as.list(x)
-  p <- as.list(p)
-  missing <- FALSE
-  for (i in seq_len(n)) {
-    has_na <- anyNA(x[[i]]) || anyNA(p[[i]])
-    missing <- missing || has_na
-    if (has_na || is.unsorted(p[[i]], strictly = TRUE)) {
-      points <- interp_points(x[[i]], p[[i]])
-      x[[i]] <- points$x
-      p[[i]] <- points$p
-    }
-  }
-  if (any(lengths(p) < 2L)) {
-    abort("At least two values with different probabilities are needed to interpolate a distribution.")
-  }
-
-  j <- grid_interval(p, vctrs::vec_chop(u, sizes = times))
-  x <- as.double(unlist(x, use.names = FALSE))
-  p <- as.double(unlist(p, use.names = FALSE))
-  x0 <- x[j]
-  x1 <- x[j + 1L]
-  p0 <- p[j]
-  p1 <- p[j + 1L]
-  out <- x0 + (x1 - x0) * ((u - p0) / (p1 - p0))
-  # Draws at a point next to an infinite value
-  if (anyNA(out)) {
-    i <- which(is.nan(out) & u == p0)
-    out[i] <- x0[i]
-    i <- which(is.nan(out) & u == p1)
-    out[i] <- x1[i]
-  }
-  # There are no values beyond the points, if those at the ends were missing
-  if (missing) out[which(u < p0 | u > p1)] <- NA_real_
-  vctrs::vec_chop(out, sizes = times)
-}
-
-# The points of a distribution as they are used by `approx()`: without missing
-# values, sorted by probability, and with the mean value of tied probabilities
-interp_points <- function(x, p) {
-  ok <- !is.na(x) & !is.na(p)
-  i <- order(p[ok])
-  x <- x[ok][i]
-  p <- p[ok][i]
-  point <- match(p, unique(p))
-  list(x = as.double(rowsum(x, point)) / tabulate(point), p = unique(p))
+  vctrs::vec_chop(grid_interp_each(p, x, u, times), sizes = times)
 }
 
 interp_mean <- function(x, p) {
