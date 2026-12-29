@@ -16,7 +16,7 @@ need to be monotonic (see Details).}
 known. This is optional, but makes \code{cdf()} and \code{density()} of monotonic
 transformations faster. It is only required for multivariate distributions,
 and for monotonic transformations of distributions with point masses that
-aren't on the integers (such as \code{\link[=dist_inflated]{dist_inflated()}}).}
+can't be found (such as some \code{\link[=dist_convolved]{dist_convolved()}}).}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#maturing}{\figure{lifecycle-maturing.svg}{options: alt='[Maturing]'}}}{\strong{[Maturing]}}
@@ -68,8 +68,10 @@ The density is \code{Inf} where \eqn{g'(x) = 0}, and at a flat section of \eqn{g
 (where \eqn{Y} has a point mass). Quantiles are found by inverting the c.d.f.
 
 The result is \code{NA} with a warning if there are too many pieces to find, such
-as for \code{sin(5000 * dist_normal())}, or if \eqn{X} is a mixture of point masses
-and a continuous distribution. As \eqn{g} can only be evaluated at a finite
+as for \code{sin(5000 * dist_normal())}, or if the point masses of \eqn{X} can't be
+found. The point masses of most distributions are found from their c.d.f. if
+they have a probability of more than about 1e-4. The density is \code{NA} if
+\eqn{X} has both point masses and a continuous part. As \eqn{g} can only be evaluated at a finite
 number of points, very narrow features (less than about 0.03 standard
 deviations wide) may not be found. The probabilities then have an error of up
 to the probability of the feature, without a warning.

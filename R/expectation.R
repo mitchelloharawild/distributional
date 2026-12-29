@@ -219,17 +219,13 @@ score_grid <- local({
 # Gives the `mean` (and `variance`) of each distribution, or `NA` where it isn't
 # known to be accurate: where the two rules in `score_grid` disagree, the
 # integrand isn't negligible at the ends of the grid, or g(X) is infinite or
-# undefined. These are left to `expect_base()`, which is adaptive and
+# undefined. These are left to `expect_dist()`, which is adaptive and
 # identifies divergent and undefined expectations, but is much slower.
 expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
   n <- vec_size(dist)
   out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n))
-  # Distributions on the integers are summed over their support, samples and
-  # mixtures have direct expressions.
-  use <- which(
-    !is_lattice(dist) &
-      !(stats::family(dist) %in% c("sample", "mixture", NA))
-  )
+  # Distributions on the integers are summed over their support
+  use <- which(!is_lattice(dist) & !is.na(stats::family(dist)))
   if (!length(use)) return(out)
 
   group <- fn_group_id(tf)
@@ -281,7 +277,20 @@ transformed_moments <- function(x, stat) {
   dist <- collapsed$dist
   tf <- collapsed$transform
 
-  lattice <- is_lattice(dist) & !(stats::family(dist) %in% c("sample", "mixture", NA))
+  # Samples, mixtures and similar distributions are computed from their parts
+  parts <- split_masses(dist, detect = FALSE)
+  if (!all(parts$simple)) {
+    y <- numeric(length(parts$x))
+    for (j in split(seq_along(y), fn_group_id(tf)[parts$id])) {
+      y[j] <- as.double(suppressWarnings(tf[[parts$id[j[1L]]]](parts$x[j])))
+    }
+    rest <- new_dist(
+      dist = parts$rest, transform = tf[parts$rest_id], inverse = list(NULL), class = "dist_transformed"
+    )
+    return(masses_moments(parts, y, function(stat) transformed_moments(dist_record(rest), stat), stat))
+  }
+
+  lattice <- is_lattice(dist)
   out <- rep(NA_real_, n)
   if (any(lattice)) out[lattice] <- transformed_lattice_moments(dist[lattice], tf[lattice], stat)
   if (!all(lattice)) out[!lattice] <- expect_score_grid(dist[!lattice], tf[!lattice])[[stat]]
@@ -352,16 +361,10 @@ compose_fns <- function(outer, inner) {
 }
 
 expect_moment <- function(dist, g, stat) {
-  mu <- expect_base(dist, g)
+  mu <- expect_dist(dist, g)
   if (stat == "mean") return(mu)
   if (!is.finite(mu)) return(NA_real_)
-  out <- expect_base(dist, function(v) (g(v) - mu)^2)
-  if (inherits(rec <- dist_elem(dist, 1L), "dist_sample")) {
-    # The sample variance, as in `variance.dist_sample()`
-    m <- length(rec[["x"]])
-    out <- out * m / (m - 1)
-  }
-  out
+  expect_dist(dist, function(v) (g(v) - mu)^2)
 }
 
 # The mean or variance (`stat`) of a single distribution without its own method,
@@ -446,15 +449,12 @@ expect_warn <- function(stat, na, failed, undefined, what = "transformed distrib
 # values aren't only in the tails there is no such range, but `p` is approximated.
 #
 # Quantiles over the region of mass are used to find where a transformation
-# becomes undefined, and then bisection between them. The `p` of samples (which
-# have few enough values to transform them all) and mixtures (which are computed
-# from their components) is 0.
+# becomes undefined, and then bisection between them.
 defined_range <- function(dist, tf) {
   n <- vec_size(dist)
   out <- list(lower = rep(-Inf, n), upper = rep(Inf, n), p = numeric(n))
   lattice <- is_lattice(dist)
-  fam <- stats::family(dist)
-  for (i in which(!(fam %in% c("sample", "mixture")))) {
+  for (i in seq_len(n)) {
     d <- dist[i]
     is_na <- function(x) is.na(suppressWarnings(tf[[i]](x)))
     # Upper tail quantiles of discrete distributions can be slow
@@ -501,26 +501,6 @@ defined_range <- function(dist, tf) {
     }
   }
   out
-}
-
-# Expectation E[g(X)] of a univariate base distribution X. This is exact for the
-# draws of a sample, and is the weighted sum of the components' expectations for
-# a mixture (whose quantiles are slow and approximate). All other distributions
-# are integrated or summed by `expect_dist()`.
-expect_base <- function(dist, g) {
-  rec <- dist_elem(dist, 1L)
-  if (inherits(rec, "dist_sample")) {
-    return(mean(g(as.vector(rec[["x"]]))))
-  }
-  if (inherits(rec, "dist_mixture")) {
-    parts <- mixture_parts(rec)
-    w <- parts$w_list[[1L]]
-    comps <- parts$comps[[1L]][w > 0]
-    out <- sum(w[w > 0] * mean(dist_transformed(comps, g, identity)))
-    # Components which diverge in opposite directions are undefined
-    return(if (is.nan(out)) NA_real_ else out)
-  }
-  expect_dist(dist, g)
 }
 
 # The quantiles of a single distribution (a `distribution` vector of size 1)

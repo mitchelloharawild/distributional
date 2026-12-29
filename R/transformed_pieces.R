@@ -51,98 +51,6 @@ change_sign <- function(y1, y2) {
   sign(d) * (abs(d) > rounding_error(y1, y2))
 }
 
-# Whether distributions have point masses (including those on the integers). These
-# aren't supported, as g(X) then has both a density and point masses.
-has_point_mass <- function(x, ...) {
-  UseMethod("has_point_mass")
-}
-
-#' @export
-has_point_mass.distribution <- function(x, ...) {
-  apply_slots(x, has_point_mass, list(...), .ptype = logical()) %in% TRUE
-}
-
-# Point masses are found by repeatedly halving the cells between quantiles in which
-# the c.d.f. isn't smooth (it has large 5th differences). A cell with a point mass
-# keeps its probability however narrow it is. Those of less than `tol` aren't found,
-# as a c.d.f. that is computed numerically can have jumps of up to this size.
-#' @export
-has_point_mass.dist_default <- function(x, ..., tol = 1e-4) {
-  n <- vec_size(x)
-  z <- -4:4
-  m <- length(z)
-  q <- tryCatch(suppressWarnings(
-    quantile(vec_slice(x, rep(seq_len(n), each = m)), rep(stats::pnorm(z), n))
-  ), error = function(e) NULL)
-  # Not found for multivariate distributions, or those without quantiles
-  if (length(q) != m * n) return(logical(n))
-  q <- matrix(as.double(q), m)
-  # Look beyond the outer quantiles, as they could be at a point mass
-  beyond <- pmax(q[m, ] - q[1L, ], 1e-6 * pmax(abs(q[1L, ]), 1))
-  q <- rbind(q[1L, ] - beyond, q, q[m, ] + beyond)
-
-  # The cells of distributions `id`, with a row of 9 points `at` for each
-  id <- rep(seq_len(n), each = m + 1L)
-  lower <- as.vector(q[-(m + 2L), ])
-  upper <- as.vector(q[-1L, ])
-  use <- which(upper > lower)
-  id <- id[use]
-  at <- cbind(lower[use] + outer(upper[use] - lower[use], 0:7 / 8), upper[use])
-  p <- function(at) {
-    out <- tryCatch(
-      suppressWarnings(cdf(vec_slice(x, rep(id, ncol(at))), as.vector(at))),
-      error = function(e) NA_real_
-    )
-    matrix(out, nrow(at), ncol(at))
-  }
-  y <- p(at)
-  for (step in 1:40) {
-    rough <- do.call(pmax, as.data.frame(abs(y %*% t(diff(diag(9), differences = 5L)))))
-    use <- which(rough > tol & rowSums(y[, -1L, drop = FALSE] - y[, -9L, drop = FALSE] > tol) > 0)
-    # At most 8 cells for each distribution
-    use <- use[order(id[use], -rough[use])]
-    use <- use[sequence(tabulate(id[use], n)) <= 8L]
-    if (!length(use)) return(logical(n))
-    id <- id[use]
-    at <- at[use, , drop = FALSE]
-    mid <- at[, -9L, drop = FALSE] / 2 + at[, -1L, drop = FALSE] / 2
-    o <- order(c(1:9, 1:8 + 0.5))
-    at <- cbind(at, mid)[, o, drop = FALSE]
-    y <- cbind(y[use, , drop = FALSE], p(mid))[, o, drop = FALSE]
-    at <- rbind(at[, 1:9], at[, 9:17])
-    y <- rbind(y[, 1:9], y[, 9:17])
-    id <- rep(id, 2L)
-  }
-  # Compare with the probability of much wider cells
-  wide <- 2^12 * (at[, 9L] - at[, 1L]) + 1e-12 * abs(at[, 1L])
-  around <- p(cbind(at[, 1L] - wide, at[, 9L] + wide))
-  mass <- y[, 9L] - y[, 1L]
-  seq_len(n) %in% id[which(mass > tol & mass > 0.9 * (around[, 2L] - around[, 1L]))]
-}
-
-#' @export
-has_point_mass.dist_sample <- function(x, ...) {
-  rep_len(TRUE, vec_size(x))
-}
-
-#' @export
-has_point_mass.dist_inflated <- function(x, ...) {
-  x[["p"]] > 0 | has_point_mass(x[["dist"]])
-}
-
-#' @export
-has_point_mass.dist_mixture <- function(x, ...) {
-  parts <- mixture_parts(x)
-  atoms <- has_point_mass(parts$flat) | is_lattice(parts$flat)
-  seq_len(parts$n) %in% parts$idx[atoms & parts$w > 0]
-}
-
-# A sum is continuous if any of its terms are
-#' @export
-has_point_mass.dist_convolved <- function(x, ...) {
-  vapply(x[["dist"]], function(d) all(has_point_mass(d) | is_lattice(d)), logical(1L))
-}
-
 # Split the distributions `dist` into pieces on which `tf` is monotonic. This gives:
 # * nodes `x` (in order) with values `y`, which are shared by all distributions
 # * pieces from node `start` to node `end`, for distribution `piece_id` with
@@ -151,7 +59,7 @@ has_point_mass.dist_convolved <- function(x, ...) {
 # * `undefined`, the probability that g is undefined
 # * `unresolved`, the probability of cells (between neighbouring nodes) in which
 #   g isn't monotonic. This limits the error of the c.d.f.
-# * `ok`, which is `FALSE` if the quantiles of X are missing or have point masses
+# * `ok`, which is `FALSE` if the quantiles of X are missing or repeated
 transformed_pieces <- function(dist, tf) {
   pieces_of(search_pieces(dist, tf))
 }
@@ -255,27 +163,13 @@ pieces_unresolved <- function(search) {
 # scores, and is in separate parts `id` where the ranges don't overlap.
 pieces_grids <- function(dist) {
   n <- vec_size(dist)
-  point_mass <- has_point_mass(dist)
   lo <- hi <- median <- narrow <- rep(NA_real_, n)
   body <- matrix(NA_real_, 2L, n)
   ok <- logical(n)
 
-  # Only whether these are missing is needed
-  median[point_mass] <- tryCatch(
-    as.double(unlist(quantile(dist[point_mass], 0.5))), error = function(e) NA_real_
-  )
-  use <- which(!point_mass)
-
-  # Most distributions are smooth, so points between fewer quantiles are enough. The
-  # narrow parts of a mixture are found from the grids of its components instead, as
-  # its quantiles are slow.
-  fam <- stats::family(dist)
-  fine <- fam %in% c("convolved", "truncated", "wrap", "percentile")
-  components <- unlist(lapply(use[fam[use] == "mixture"], function(i) {
-    inner <- mixture_parts(dist_elem(dist[i], 1L))$flat
-    if (is_distribution(inner)) list(inner) else as.list(inner)
-  }), recursive = FALSE)
-  if (length(components)) components <- pieces_grids(class_distribution(components))$x
+  # Most distributions are smooth, so points between fewer quantiles are enough
+  use <- seq_len(n)
+  fine <- stats::family(dist) %in% c("convolved", "truncated", "wrap", "percentile", "remainder")
   # Limit how many quantiles are held in memory at once
   chunks <- split(use, list(fine[use], (seq_along(use) - 1L) %/% 1000L), drop = TRUE)
   nodes <- lapply(unname(chunks), function(i) {
@@ -286,7 +180,7 @@ pieces_grids <- function(dist) {
       matrix(unlist(quantile(dist[i], stats::pnorm(-z[z > 0]), tail = "upper")), ncol = length(i))
     )), error = function(e) matrix(NA_real_, length(z), length(i)))
     centre <- q[abs(z) <= 4, , drop = FALSE]
-    ok[i] <<- !point_mass[i] & colSums(!is.finite(centre)) == 0 &
+    ok[i] <<- colSums(!is.finite(centre)) == 0 &
       colSums(centre[-1L, , drop = FALSE] <= centre[-nrow(centre), , drop = FALSE]) %in% 0
     median[i] <<- q[z == 0, ]
     # Cells narrower than this have a negligible probability
@@ -311,7 +205,6 @@ pieces_grids <- function(dist) {
 
   # Join the ranges that overlap
   use <- which(ok)
-  x <- c(x, components[components > min(lo[use], Inf)])
   use <- use[order(lo[use])]
   furthest <- cummax(hi[use])
   new <- c(TRUE, lo[use][-1L] > furthest[-length(use)])[seq_along(use)]
@@ -988,66 +881,204 @@ search_further <- function(pieces) {
 # probabilities) `a` paired with them:
 # * "cdf": P(g(X) <= a), or P(g(X) > a) for the upper `tail`
 # * "mass": P(g(X) = a)
-# * "density": the density of g(X) at a (the mass, for X on the integers)
+# * "density": the density of g(X) at a (the mass, for X on the integers). This is
+#   `NA` for distributions with other point masses.
 # * "quantile": the quantile of g(X) at the probability a
+#
+# The distributions are split by `split_masses()` into their point masses, which are
+# transformed directly, and other parts which use the pieces of g.
 #
 # As for the moments, these are given that g is defined if it is undefined with a
 # probability of at most 1e-4, and are otherwise `NA`. They are also `NA` if they
 # can't be computed accurately. There is one warning for all of these.
 #
 # The direction `dir` of `tf` is given for transformations that can be monotonic,
-# as their inverse would then allow point masses.
+# as their inverse could then be used instead.
 transformed_nonmonotonic <- function(dist, tf, a, stat, tail = "lower", dir = 0L) {
   out <- rep(NA_real_, vec_size(dist))
-  undefined <- numeric(length(out))
-  failed <- logical(length(out))
   valid <- !is.na(a)
   if (stat == "quantile") valid <- valid & a >= 0 & a <= 1
 
   # Everything that depends only on the distribution is computed once for each
-  id <- vec_group_id(dist)
-  dist <- dist[!duplicated(id)]
-  dir <- vec_recycle(dir, length(id))
-  groups <- split(which(valid), factor(id[valid], levels = seq_len(vec_size(dist))))
+  id <- as.vector(vec_group_id(dist))
+  split <- split_masses(dist[!duplicated(id)])
+  parts <- transformed_parts(split, tf)
+  use <- valid & parts$undefined[id] <= 1e-4
+  if (stat == "density") use <- use & !parts$has_mass[id]
+  k <- which(use)
+  out[k] <- if (stat == "quantile") {
+    parts_quantile(parts, id[k], a[k], tail)
+  } else {
+    parts_stat(parts, id[k], a[k], stat, tail)
+  }
+  # The limits of the support can be known from only some of the parts
+  end <- if (stat == "quantile") k[is.na(out[k]) & a[k] %in% c(0, 1) & !split$simple[id[k]]]
+  if (length(end)) {
+    range <- transformed_range(split, tf)
+    out[end] <- ifelse(a[end] == (tail == "upper"), range$lower[id[end]], range$upper[id[end]])
+  }
+
+  undefined <- ifelse(valid, parts$undefined[id], 0)
+  failed <- valid & is.na(out) & !parts$missing[id]
+  inverse <- any(failed & parts$has_mass[id] & dir != 0L)
+  warn_transformed(stat, is.na(out), failed, undefined, inverse)
+  out
+}
+
+# The parts of distributions from `split_masses()` transformed by `tf`:
+# * `points`, a list of the point masses of each distribution (or `NULL`)
+# * `rest_stat()`, the statistics of the other parts, with probability `rest_p` in
+#   distribution `rest_id`
+# These probabilities are given that g is defined, and `undefined` is the probability
+# that it isn't.
+transformed_parts <- function(parts, tf) {
+  n <- length(parts$n)
+  y <- if (length(parts$x)) as.double(suppressWarnings(tf(parts$x))) else numeric()
+  y <- rep_len(y, length(parts$x))
+  lost <- is.na(y) & !is.na(parts$x)
+  rest <- transformed_rest(parts$rest, tf)
+  undefined <- sum_by(ifelse(lost, parts$p, 0), parts$id, n) + sum_by(parts$rest_p * rest$undefined, parts$rest_id, n)
+  undefined[undefined < 1e-13] <- 0
+
+  points <- vector("list", n)
+  keep <- which(!lost)
+  for (k in split(keep, parts$id[keep])) {
+    i <- parts$id[k[1L]]
+    points[[i]] <- collect_points(y[k], parts$p[k] / (1 - undefined[i]))
+  }
+  p <- parts$rest_p * (1 - rest$undefined) / (1 - undefined[parts$rest_id])
+  use <- which(p > 0)
+  list(
+    points = points, has_mass = seq_len(n) %in% parts$id, undefined = undefined,
+    rest_stat = rest$stat, rest_p = p, missing = seq_len(n) %in% parts$rest_id[rest$missing],
+    rest_of = split(use, factor(parts$rest_id[use], seq_len(n)))
+  )
+}
+
+# The distinct values `y` (in order) and their masses
+collect_points <- function(y, mass) {
+  if (anyNA(y)) return(list(y = NA_real_, mass = NA_real_, open = c(FALSE, FALSE)))
+  o <- order(y)
+  y <- y[o]
+  # Values within rounding error of each other are the same point. As in
+  # `transformed_preimage()`, this is wide enough for most transformations.
+  gap <- y[-1L] - y[-length(y)]
+  same <- y[-1L] == y[-length(y)] |
+    (is.finite(gap) & gap <= 1e-12 * pmax(abs(y[-1L]), abs(y[-length(y)])))
+  group <- cumsum(c(TRUE, !same))
+  list(
+    y = y[!duplicated(group, fromLast = TRUE)],
+    mass = as.vector(rowsum(mass[o], group)), open = c(FALSE, FALSE)
+  )
+}
+
+# The statistics of distributions without other point masses transformed by `tf`.
+# `stat()` gives these for the distributions `i` at `a`, given that g is defined.
+transformed_rest <- function(dist, tf) {
+  n <- length(dist)
   lattice <- is_lattice(dist)
-  for (i in which(lattice & lengths(groups) > 0L)) {
-    k <- groups[[i]]
-    points <- transformed_points(dist[i], tf)
-    failed[k] <- is.null(points)
-    if (is.null(points)) next
-    undefined[k] <- points$undefined
-    if (points$undefined <= 1e-4) {
-      out[k] <- points_stat(points, a[k], stat, tail)
-      failed[k] <- is.na(out[k])
+  undefined <- numeric(n)
+  missing <- ok <- logical(n)
+  points <- vector("list", n)
+  for (i in which(lattice)) {
+    x <- transformed_points(dist[i], tf)
+    ok[i] <- !is.null(x)
+    if (!ok[i]) next
+    undefined[i] <- x$undefined
+    points[[i]] <- x
+  }
+
+  other <- which(!lattice)
+  chunks <- list()
+  if (length(other)) {
+    search <- search_pieces(dist[other], tf)
+    # Limit how many pieces are held in memory at once
+    chunks <- unname(split(seq_along(other), cumsum(as.double(search$size)) %/% 1e6))
+    for (b in chunks) {
+      pieces <- pieces_of(search, b)
+      undefined[other[b]] <- ifelse(pieces$ok, pieces$undefined, 0)
+      missing[other[b]] <- pieces$missing
+      ok[other[b]] <- pieces$ok & pieces$unresolved <= pieces_tol
     }
   }
 
-  todo <- which(!lattice & lengths(groups) > 0L)
-  search <- if (length(todo)) search_pieces(dist[todo], tf)
-  # Limit how many pieces are held in memory at once
-  for (b in split(seq_along(todo), cumsum(as.double(search$size)) %/% 1e6)) {
-    pieces <- pieces_of(search, b)
-    i <- todo[b]
-    k <- unlist(groups[i], use.names = FALSE)
-    j <- rep(seq_along(i), lengths(groups[i]))
-    undefined[k] <- ifelse(pieces$ok, pieces$undefined, 0)[j]
-    failed[k] <- (!pieces$missing & (!pieces$ok | pieces$unresolved > pieces_tol))[j]
-    use <- (pieces$ok & pieces$undefined <= 1e-4 & pieces$unresolved <= pieces_tol)[j]
-    k <- k[use]
-    j <- j[use]
-    for (b in split(seq_along(k), cumsum(as.double(pieces$piece_n[j])) %/% 1e6)) {
-      out[k[b]] <- switch(stat,
-        cdf = pieces_cdf(pieces, j[b], a[k[b]], tail),
-        mass = pieces_mass(pieces, j[b], a[k[b]]),
-        density = pieces_density(pieces, j[b], a[k[b]]),
-        quantile = pieces_quantile(pieces, j[b], a[k[b]], tail)
-      )
+  stat <- function(i, a, stat, tail) {
+    out <- rep(NA_real_, length(i))
+    for (k in split(seq_along(i), i)) {
+      j <- i[k[1L]]
+      if (lattice[j] && ok[j]) out[k] <- points_stat(points[[j]], a[k], stat, tail)
     }
-    failed[k] <- is.na(out[k])
+    for (b in chunks) {
+      j <- match(i, other[b])
+      k <- which(!is.na(j) & ok[i])
+      if (!length(k)) next
+      if (length(chunks) > 1L) pieces <- pieces_of(search, b)
+      for (k in split(k, cumsum(as.double(pieces$piece_n[j[k]])) %/% 1e6)) {
+        out[k] <- switch(stat,
+          cdf = pieces_cdf(pieces, j[k], a[k], tail),
+          mass = pieces_mass(pieces, j[k], a[k]),
+          density = pieces_density(pieces, j[k], a[k]),
+          quantile = pieces_quantile(pieces, j[k], a[k], tail)
+        )
+      }
+    }
+    out
   }
-  invertible <- which(failed & dir != 0L & !lattice[id])
-  inverse <- any(has_point_mass(dist[unique(id[invertible])]))
-  warn_transformed(stat, is.na(out), failed, undefined, inverse)
+  list(undefined = undefined, missing = missing, stat = stat)
+}
+
+# The sum of a `stat` other than quantiles over the parts of the distributions `i`
+parts_stat <- function(parts, i, a, stat, tail) {
+  out <- numeric(length(i))
+  for (k in split(seq_along(i), i)) {
+    points <- parts$points[[i[k[1L]]]]
+    if (!is.null(points)) out[k] <- points_stat(points, a[k], stat, tail)
+  }
+  r <- unlist(parts$rest_of[i], use.names = FALSE)
+  if (!length(r)) return(out)
+  k <- rep(seq_along(i), lengths(parts$rest_of)[i])
+  out + sum_by(parts$rest_p[r] * parts$rest_stat(r, a[k], stat, tail), k, length(i))
+}
+
+parts_quantile <- function(parts, i, p, tail) {
+  # The quantile is between the smallest and largest quantiles of the parts
+  k <- rep(seq_along(i), lengths(parts$rest_of)[i])
+  r <- as.integer(unlist(parts$rest_of[i], use.names = FALSE))
+  q <- parts$rest_stat(r, p[k], "quantile", tail)
+  for (j in split(seq_along(i), i)) {
+    points <- parts$points[[i[j[1L]]]]
+    if (is.null(points)) next
+    points$mass <- points$mass / sum(points$mass)
+    q <- c(q, points_stat(points, p[j], "quantile", tail))
+    k <- c(k, j)
+  }
+  q <- split(q, factor(k, seq_along(i)))
+  lo <- vapply(q, min, numeric(1L), USE.NAMES = FALSE)
+  hi <- vapply(q, max, numeric(1L), USE.NAMES = FALSE)
+  out <- if (tail == "lower") ifelse(p == 0, lo, hi) else ifelse(p == 0, hi, lo)
+  todo <- which(p > 0 & p < 1 & lo < hi)
+
+  # The quantiles that are at a point mass
+  for (j in split(todo, i[todo])) {
+    points <- parts$points[[i[j[1L]]]]
+    if (is.null(points)) next
+    at <- parts_stat(parts, rep(i[j[1L]], length(points$y)), points$y, "cdf", tail)
+    if (anyNA(at)) next
+    if (tail == "lower") {
+      m <- findInterval(p[j] * (1 - 1e-12), cummax(at), left.open = TRUE) + 1L
+      on <- m <= length(at) & c(at - points$mass, Inf)[m] < p[j]
+    } else {
+      m <- length(at) - findInterval(p[j] * (1 + 1e-12), rev(cummin(at))) + 1L
+      on <- m <= length(at) & c(at + points$mass, -Inf)[m] > p[j]
+    }
+    out[j[on]] <- points$y[m[on]]
+    todo <- setdiff(todo, j[on])
+  }
+  if (length(todo)) {
+    out[todo] <- cdf_search(
+      function(q, k) parts_stat(parts, i[todo[k]], q, "cdf", tail), lo[todo], hi[todo], p[todo], tail
+    )
+  }
   out
 }
 
@@ -1069,26 +1100,19 @@ transformed_points <- function(dist, tf) {
   y <- y[!is.na(y)]
   if (!length(y)) return(list(undefined = 1))
 
-  o <- order(y)
-  y <- y[o]
-  # Values within rounding error of each other are the same point. As in
-  # `transformed_preimage()`, this is wide enough for most transformations.
-  gap <- y[-1L] - y[-length(y)]
-  same <- y[-1L] == y[-length(y)] |
-    (is.finite(gap) & gap <= 1e-12 * pmax(abs(y[-1L]), abs(y[-length(y)])))
-  group <- cumsum(c(TRUE, !same))
-  mass <- as.vector(rowsum(mass[o], group)) / (1 - undefined)
-  y <- y[!duplicated(group, fromLast = TRUE)]
+  points <- collect_points(y, mass / (1 - undefined))
+  y <- points$y
 
   lim <- as.double(field(support(dist), "lim")[[1L]])
   lim <- suppressWarnings(as.double(tf(lim[is.infinite(lim)])))
   lim <- c(min(lim, y), max(lim, y))
   open <- c(!isTRUE(lim[1L] >= y[1L]), !isTRUE(lim[2L] <= y[length(y)]))
-  list(y = y, mass = mass, undefined = undefined, open = open, lim = lim)
+  list(y = y, mass = points$mass, undefined = undefined, open = open, lim = lim)
 }
 
 # A `stat` of `transformed_points()` at `a` (see `transformed_nonmonotonic()`)
 points_stat <- function(points, a, stat, tail) {
+  if (anyNA(points$y)) return(rep(NA_real_, length(a)))
   y <- points$y
   n <- length(y)
   lower <- cumsum(points$mass)

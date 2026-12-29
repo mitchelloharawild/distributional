@@ -19,7 +19,7 @@
 #' known. This is optional, but makes `cdf()` and `density()` of monotonic
 #' transformations faster. It is only required for multivariate distributions,
 #' and for monotonic transformations of distributions with point masses that
-#' aren't on the integers (such as [dist_inflated()]).
+#' can't be found (such as some [dist_convolved()]).
 #'
 #' @details
 #'
@@ -59,8 +59,10 @@
 #'   (where \eqn{Y} has a point mass). Quantiles are found by inverting the c.d.f.
 #'
 #'   The result is `NA` with a warning if there are too many pieces to find, such
-#'   as for `sin(5000 * dist_normal())`, or if \eqn{X} is a mixture of point masses
-#'   and a continuous distribution. As \eqn{g} can only be evaluated at a finite
+#'   as for `sin(5000 * dist_normal())`, or if the point masses of \eqn{X} can't be
+#'   found. The point masses of most distributions are found from their c.d.f. if
+#'   they have a probability of more than about 1e-4. The density is `NA` if
+#'   \eqn{X} has both point masses and a continuous part. As \eqn{g} can only be evaluated at a finite
 #'   number of points, very narrow features (less than about 0.03 standard
 #'   deviations wide) may not be found. The probabilities then have an error of up
 #'   to the probability of the feature, without a warning.
@@ -447,24 +449,75 @@ support.dist_transformed <- function(x, ...) {
       length(to) == 2L && !anyNA(from) &&
         (all(is.na(to)) || is.null(inv) && any(is.infinite(from)) && any(is.finite(to)))
     }, list(field(base_sup, "lim"), lim), NULL) == TRUE)
-    lattice <- support_is_lattice(base_sup)[unknown]
-    for (i in unknown[lattice]) {
-      points <- transformed_points(dist[i], tf)
-      if (is.null(points) || points$undefined > 1e-4) next
-      lim[[i]] <- points$lim
-      closed[[i]] <- !points$open
-    }
-    if (!all(lattice)) {
-      i <- unknown[!lattice]
-      pieces <- transformed_pieces(dist[i], tf)
-      range <- pieces_range(pieces)
-      ok <- pieces$ok & pieces$undefined <= 1e-4 & pieces$unresolved <= pieces_tol &
-        !is.na(range$lower) & !is.na(range$upper)
-      lim[i[ok]] <- Map(c, range$lower, range$upper)[ok]
-      closed[i[ok]] <- range$closed[ok]
+    if (length(unknown)) {
+      range <- transformed_range(split_masses(dist[unknown]), tf)
+      ok <- !is.na(range$lower) & !is.na(range$upper)
+      lim[unknown[ok]] <- Map(c, range$lower, range$upper)[ok]
+      closed[unknown[ok]] <- range$closed[ok]
     }
     vec_slice(new_support_region(field(sup, "x"), lim, closed), id)
   })
+}
+
+# The limits of the support of distributions transformed by `tf`, from their parts
+# (see `split_masses()`). These are `NA` if they are unknown.
+transformed_range <- function(parts, tf) {
+  y <- if (length(parts$x)) rep_len(as.double(suppressWarnings(tf(parts$x))), length(parts$x)) else numeric()
+  m <- length(parts$rest)
+  lower <- upper <- rep(NA_real_, m)
+  closed <- matrix(FALSE, m, 2L)
+  undefined <- numeric(m)
+  lattice <- is_lattice(parts$rest)
+  for (i in which(lattice)) {
+    points <- transformed_points(parts$rest[i], tf)
+    if (is.null(points)) next
+    undefined[i] <- points$undefined
+    if (points$undefined == 1) next
+    lower[i] <- points$lim[1L]
+    upper[i] <- points$lim[2L]
+    closed[i, ] <- !points$open
+  }
+  i <- which(!lattice)
+  if (length(i)) {
+    pieces <- transformed_pieces(parts$rest[i], tf)
+    range <- pieces_range(pieces)
+    ok <- pieces$ok & pieces$unresolved <= pieces_tol
+    undefined[i] <- ifelse(pieces$ok, pieces$undefined, 0)
+    lower[i] <- ifelse(ok, range$lower, NA)
+    upper[i] <- ifelse(ok, range$upper, NA)
+    closed[i, ] <- do.call(rbind, range$closed)
+  }
+
+  # Parts of a distribution with the same support have the same limits, which can
+  # be unknown for those that are far from them
+  key <- vec_group_id(vctrs::new_data_frame(list(
+    id = parts$rest_id, lim = vapply(field(support(parts$rest), "lim"), paste, character(1L), collapse = " ")
+  )))
+  same <- match(key, ifelse(is.na(lower), NA, key))
+  i <- which(is.na(lower) & !is.na(same) & undefined < 1)
+  lower[i] <- lower[same[i]]
+  upper[i] <- upper[same[i]]
+  closed[i, ] <- closed[same[i], ]
+
+  # The limits of all parts for which g is defined
+  n <- length(parts$n)
+  id <- c(parts$id, parts$rest_id)
+  p <- c(ifelse(is.na(y) & !is.na(parts$x), parts$p, 0), parts$rest_p * undefined)
+  use <- !(c(is.na(y) & !is.na(parts$x), undefined == 1))
+  lower <- c(y, lower)
+  upper <- c(y, upper)
+  closed <- rbind(matrix(TRUE, length(y), 2L), closed)
+  group <- lapply(split(seq_along(id), factor(id, seq_len(n))), function(k) k[use[k]])
+  lo <- vapply(group, function(k) if (length(k)) min(lower[k]) else NA_real_, numeric(1L))
+  hi <- vapply(group, function(k) if (length(k)) max(upper[k]) else NA_real_, numeric(1L))
+  lo[!(sum_by(p, id, n) <= 1e-4)] <- NA_real_
+  list(
+    lower = unname(lo), upper = unname(hi),
+    closed = lapply(seq_len(n), function(i) {
+      k <- group[[i]]
+      c(any(closed[k[lower[k] == lo[i]], 1L]), any(closed[k[upper[k] == hi[i]], 2L]))
+    })
+  )
 }
 
 # The preimage `inv(at)` of `at` in the base distributions, for finding their

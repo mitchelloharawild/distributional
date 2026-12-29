@@ -350,40 +350,46 @@ quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
   todo <- which(p > 0 & p < 1 & lo < hi)
   if (!length(todo)) return(out)
 
-  # Search the cdf() of all mixtures together for the smallest value which
-  # reaches `p`, so a cdf() of exactly `p` is also above the quantile.
-  excess <- function(pos, i) {
+  # Search the cdf() of all mixtures together
+  out[todo] <- cdf_search(function(q, i) {
     row <- match(parts$idx, todo[i])
     use <- which(!is.na(row))
     # Slicing distributions is slow, and usually all are needed
     flat <- if (length(use) == length(row)) parts$flat else vec_slice(parts$flat, use)
-    prob <- dist_paired(cdf, flat, q = pos[row[use]], ..., tail = tail)
-    d <- as.vector(rowsum(parts$w[use] * prob, row[use])) - p[todo[i]]
+    prob <- dist_paired(cdf, flat, q = q[row[use]], ..., tail = tail)
+    as.vector(rowsum(parts$w[use] * prob, row[use]))
+  }, lo[todo], hi[todo], p[todo], tail)
+  out
+}
+
+# The quantiles at `p` of many distributions together, between `lo` and `hi`. These
+# are the smallest values where the c.d.f. reaches `p`, so a c.d.f. of exactly `p` is
+# also above the quantile. `prob(q, i)` gives the c.d.f. at `q` for `p[i]`.
+cdf_search <- function(prob, lo, hi, p, tail) {
+  excess <- function(q, i) {
+    d <- prob(q, i) - p[i]
     if (tail != "lower") d <- -d
     d[d %in% 0] <- 1e-300
     d
   }
-  i <- seq_along(todo)
-  lo <- lo[todo]
-  hi <- hi[todo]
+  i <- seq_along(p)
   f_lo <- excess(lo, i)
   f_hi <- excess(hi, i)
   # The cdf() can be past `p` at the limits, such as for discrete components
   x <- ifelse(f_lo > 0, lo, hi)
   search <- which(f_lo < 0 & f_hi > 0)
   root <- find_roots(
-    function(pos, i) excess(pos, search[i]),
+    function(q, i) excess(q, search[i]),
     lo[search], hi[search], f_lo[search], f_hi[search]
   )
   # The cdf() of discrete distributions jumps slightly before each integer
   whole <- round(root$x) + 0
   gap <- abs(root$x - whole)
-  tail_p <- pmin(p, 1 - p)[todo[search]]
+  tail_p <- pmin(p, 1 - p)[search]
   jump <- which(gap < 1e-14 | (gap < 1e-6 & abs(root$f) > 1e-8 * tail_p + 1e-15))
   root$x[jump] <- whole[jump]
   x[search] <- root$x
-  out[todo] <- x
-  out
+  x
 }
 
 #' @export

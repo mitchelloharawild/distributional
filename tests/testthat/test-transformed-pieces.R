@@ -103,8 +103,8 @@ test_that("cdf() and density() of difficult transformations", {
   expect_warning(p <- cdf(transformed(dist_normal(), function(x) sin(5000 * x)), 0.5), "accurately")
   expect_equal(p, NA_real_)
   # Point masses of the base distribution
-  expect_warning(p <- cdf(abs(dist_inflated(dist_normal(), 0.2)), 1), "accurately")
-  expect_equal(p, NA_real_)
+  expect_no_warning(p <- cdf(abs(dist_inflated(dist_normal(), 0.2)), 1))
+  expect_equal(p, 0.2 + 0.8 * (2 * pnorm(1) - 1))
 })
 
 test_that("the direction of transformations is checked in the tails", {
@@ -374,6 +374,7 @@ test_that("point masses are found for any family", {
     rzi = function(n, pi, at) ifelse(runif(n) < pi, at, rnorm(n))
   ))
   zi <- function(pi, at = 0) dist_wrap("zi", pi = pi, at = at, package = env)
+  has_point_mass <- function(x) seq_along(x) %in% split_masses(x)$id
   expect_equal(has_point_mass(zi(c(0, 0.001, 0.1, 0.9), 0.7)), c(FALSE, TRUE, TRUE, TRUE))
   expect_equal(has_point_mass(zi(0.01, c(-3, -1, 0, 1.23, 50))), rep(TRUE, 5))
 
@@ -386,12 +387,14 @@ test_that("point masses are found for any family", {
   )
   expect_equal(has_point_mass(x), rep(FALSE, length(x)))
   x <- c(
-    dist_normal(1, 0), dist_degenerate(c(0, 1.5)), dist_poisson(3), dist_sample(list(rnorm(10))),
+    dist_normal(1, 0), dist_degenerate(c(0, 1.5)), dist_sample(list(rnorm(10))),
     exp(dist_poisson(3)), dist_transformed(dist_normal(), function(x) pmax(x, 0)),
-    dist_mixture(dist_normal(), dist_poisson(1e6), weights = c(0.99, 0.01)),
+    dist_mixture(dist_normal(), dist_degenerate(1e6), weights = c(0.99, 0.01)),
     dist_convolved(dist_inflated(dist_normal(), 0.1), dist_poisson(2))
   )
   expect_equal(has_point_mass(x), rep(TRUE, length(x)))
+  # Distributions on the integers aren't split
+  expect_false(has_point_mass(dist_poisson(3)))
   x <- dist_inflated(dist_normal(), 0.1)
   expect_equal(has_point_mass(c(x, dist_inflated(dist_normal(), 0))), c(TRUE, FALSE))
   expect_equal(has_point_mass(dist_truncated(x, c(-1, 1), 2)), c(TRUE, FALSE))
@@ -400,13 +403,10 @@ test_that("point masses are found for any family", {
   skip_if_not_installed("gk")
   expect_false(has_point_mass(dist_gk(0, 1, 0.5, 0.2)))
 
-  # Non-monotonic transformations aren't incorrect without this probability
-  expect_warning(p <- cdf((zi(0.1, 0.7) - 1)^2, 0.09), "accurately")
-  expect_equal(p, NA_real_)
-  expect_warning(p <- point_mass(x^2, 0), "accurately")
-  expect_equal(p, NA_real_)
+  # Non-monotonic transformations include this probability
+  expect_equal(cdf((zi(0.1, 0.7) - 1)^2, 0.0901), 0.1 + 0.9 * (pnorm(1 + sqrt(0.0901)) - pnorm(1 - sqrt(0.0901))), tolerance = 1e-6)
+  expect_equal(point_mass(x^2, 0), 0.1)
   skip_if_not_installed("tweedieDistr")
-  expect_equal(has_point_mass(dist_tweedie(c(1, 200), 1, 1.5)), c(TRUE, FALSE))
-  expect_warning(p <- cdf((dist_tweedie(1, 1, 1.5) - 1)^2, 1), "accurately")
-  expect_equal(p, NA_real_)
+  expect_equal(split_masses(dist_tweedie(c(1, 200), 1, 1.5))$p, cdf(dist_tweedie(c(1, 200), 1, 1.5), 0))
+  expect_equal(cdf((dist_tweedie(1, 1, 1.5) - 1)^2, 1), cdf(dist_tweedie(1, 1, 1.5), 2), tolerance = 1e-6)
 })

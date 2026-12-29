@@ -53,7 +53,16 @@
   they can't be computed accurately (see `?dist_transformed`).
 * The `inverse` of `dist_transformed()` is now optional. It is only required for
   multivariate distributions, and for monotonic transformations of distributions
-  with point masses that aren't on the integers (such as `dist_inflated()`).
+  with point masses that can't be found (such as some `dist_convolved()`).
+* Distributions with point masses, such as `dist_inflated()`, `dist_sample()`,
+  Tweedie and wrapped distributions, are now transformed and truncated by
+  separating the point masses from the rest of the distribution. Their `cdf()`,
+  `quantile()` and `support()` are now available for non-monotonic
+  transformations, such as `(dist_inflated(dist_normal(), 0.2) - 1)^2`. The
+  moments of transformed or truncated mixtures, inflated distributions and
+  samples are also faster, and are exact for samples.
+* `mean()` of a truncated mixture is now `NA` rather than 0 if the bounds have too
+  little probability to be computed.
 * `cdf()`, `density()` and `quantile()` of a transformed distribution at many
   points now check its transformation once rather than for each point, which
   makes `cdf()` about 10 times faster at 2,000 points.

@@ -50,15 +50,10 @@ test_that("inverses are checked where they are needed", {
   g <- function(x) 2 * x
   expect_no_warning(p <- cdf(dist_transformed(x, g, function(x) x / 2), 11))
   expect_equal(p, cdf(x, 5.5))
-  expect_warning(p <- cdf(dist_transformed(x, g), 11), "without its inverse")
-  expect_equal(p, NA_real_)
-  # (which isn't needed for quantiles)
+  expect_no_warning(p <- cdf(dist_transformed(x, g), 11))
+  expect_equal(p, cdf(x, 5.5))
   expect_no_warning(q <- quantile(dist_transformed(x, g), 0.3))
   expect_equal(q, 2 * quantile(x, 0.3))
-  # An inverse wouldn't help if it isn't monotonic
-  w <- testthat::capture_warnings(cdf(abs(dist_inflated(dist_normal(), 0.2)), 1))
-  expect_length(w, 1L)
-  expect_no_match(w, "inverse")
 
   # Multivariate distributions
   x <- dist_multivariate_normal(mu = list(c(1, 2)), sigma = list(diag(2)))

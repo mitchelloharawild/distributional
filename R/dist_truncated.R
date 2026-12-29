@@ -339,23 +339,19 @@ variance.dist_truncated <- covariance.dist_truncated
 
 # The mean or variance (`stat`) of truncated distributions
 truncated_moments <- function(x, stat, ...) {
+  # Samples, mixtures and similar distributions are computed from their parts
+  parts <- split_masses(x, detect = FALSE)
+  if (!all(parts$simple)) {
+    rest <- function(stat) if (stat == "mean") mean(parts$rest) else variance(parts$rest)
+    return(masses_moments(parts, parts$x, rest, stat))
+  }
+
   dist <- x[["dist"]]
-  fam <- family(dist)
-  is_sample <- fam %in% "sample"
-  is_normal <- fam %in% "normal"
-  is_discrete <- !is_sample & is_lattice(dist)
-  is_other <- !(is_sample | is_normal | is_discrete)
+  is_normal <- family(dist) %in% "normal"
+  is_discrete <- !is_normal & is_lattice(dist)
+  is_other <- !(is_normal | is_discrete)
 
   out <- numeric(vec_size(x))
-  if (any(is_sample)) {
-    # The moments of the draws within the bounds
-    .f <- if (stat == "mean") mean else stats::var
-    out[is_sample] <- unlist(.mapply(
-      function(y, lwr, upr) .f(y[y >= lwr & y <= upr]),
-      list(parameters(vec_slice(dist, is_sample))$x, x[["lower"]][is_sample], x[["upper"]][is_sample]),
-      NULL
-    ))
-  }
   if (any(is_normal)) {
     out[is_normal] <- truncated_normal_moments(vec_slice(x, is_normal))[[stat]]
   }
@@ -364,11 +360,6 @@ truncated_moments <- function(x, stat, ...) {
     # Use the other methods when the points can't be enumerated
     is_other <- is_other | (is_discrete & is.nan(out))
   }
-  is_mixed <- is_other & fam %in% c("mixture", "inflated")
-  for (i in which(is_mixed)) {
-    out[i] <- truncated_mixture_moment(vec_slice(x, i), stat)
-  }
-  is_other <- is_other & !is_mixed
   if (any(is_other)) {
     y <- truncated_store_probs(vec_slice(x, is_other))
     # Most can be integrated together, and the others one at a time
@@ -387,39 +378,6 @@ truncated_moments <- function(x, stat, ...) {
     out[is_other] <- res
   }
   out
-}
-
-# The mean or variance of a single truncated mixture or inflated distribution.
-# This is a mixture of its truncated components, weighted by their probabilities
-# within the bounds.
-truncated_mixture_moment <- function(x, stat) {
-  lower <- x[["lower"]]
-  upper <- x[["upper"]]
-  rec <- dist_elem(x[["dist"]], 1L)
-  if (inherits(rec, "dist_inflated")) {
-    comps <- rec[["dist"]]
-    w <- 1 - rec[["p"]]
-    point <- rec[["x"]]
-    w_point <- rec[["p"]] * (point >= lower & point <= upper)
-  } else {
-    comps <- field(rec, "dist")[[1L]]
-    w <- field(rec, "w")[[1L]]
-    point <- w_point <- numeric()
-  }
-  comps <- dist_truncated(comps, lower, upper)
-  w <- w * truncated_probs(dist_record(comps), is_lattice(field(dist_record(comps), "dist")))$mass
-  if (anyNA(c(w, w_point))) return(NA_real_)
-  # Components outside of the bounds have no moments
-  comps <- comps[w > 0]
-  w <- c(w[w > 0], w_point)
-  w <- w / sum(w)
-
-  m <- c(mean(comps), point)
-  mu <- sum(w * m)
-  # Components which diverge in opposite directions are undefined
-  if (stat == "mean") return(if (is.nan(mu)) NA_real_ else mu)
-  if (!is.finite(mu)) return(NA_real_)
-  sum(w * (c(variance(comps), 0 * point) + (m - mu)^2))
 }
 
 # The mean and variance of truncated normal distributions.
