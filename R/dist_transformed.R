@@ -122,7 +122,12 @@
 #'   [dist_cauchy()] and [dist_student_t()], the mean is `Inf` (or `-Inf`)
 #'   when the expectation diverges in one direction, and `NA` when it is
 #'   undefined (it diverges in both directions). Divergence is identified from
-#'   the growth of the integral over successive blocks of the tails. If the
+#'   the growth of the integral over successive blocks of the tails, and from
+#'   whether \eqn{|g(x)| f_X(x)} is growing where \eqn{g(x)} overflows. For
+#'   example, the mean of `exp(dist_student_t(df, mu, sigma))` is `Inf`, however
+#'   small `sigma` is. This can't be noticed if the growth only starts beyond the
+#'   overflow, so the mean is finite when `df` is in the thousands. The
+#'   `median()` is a more useful point forecast in these cases. If the
 #'   expectation can't be computed accurately, including when it can't be
 #'   determined whether it diverges, `NA` is returned with a warning.
 #'

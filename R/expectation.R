@@ -304,8 +304,14 @@ transformed_moments <- function(x, stat) {
     out[!lattice] <- grid[[stat]]
     is_defined[!lattice] <- grid$defined
   }
+  # The grid doesn't reach tails which are infinite but have a tiny probability
+  infinite_tails <- function(out, use) {
+    use <- which(use & !is.na(out) & !lattice)
+    if (length(use)) out[use] <- diverging_moments(dist[use], tf[use], stat, out[use])
+    out
+  }
   todo <- which(is.na(out))
-  if (!length(todo)) return(out)
+  if (!length(todo)) return(infinite_tails(out, TRUE))
 
   # Limit the distributions to where the transformation is defined, if it is
   # undefined with only a small probability
@@ -348,6 +354,8 @@ transformed_moments <- function(x, stat) {
     )
   }
   out[undefined > 1e-12 & !is.finite(out)] <- NA_real_
+  # (Without a warning, as for other undefined moments)
+  out <- infinite_tails(out, undefined <= 1e-12)
   expect_warn(stat, is.na(out), failed, undefined)
   out
 }

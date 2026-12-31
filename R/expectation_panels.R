@@ -270,6 +270,80 @@ panel_moments <- function(dist, tf, stat, chunk = 500L) {
   out
 }
 
+# The signs of the infinite tails of E[g(X)^power], as a matrix with a column for
+# each tail (0 if none is found). These are for tails where |g(x)| f(x) grows
+# without limit, but so far into the tail that it isn't noticed by integrating.
+# For example, exp(x) f(x) of a Student-t distribution with 30 degrees of freedom
+# and a scale of 0.02 falls below 1e-70 before it grows.
+#
+# This only looks at tails where g(x) overflows, as other functions don't grow
+# enough to be missed. Just before it does, log|g(x)| + log f(x) is increasing if
+# the expectation diverges. It can still be missed if that only grows beyond this,
+# such as for thousands of degrees of freedom, or if log f(x) isn't available.
+growing_tails <- function(dist, tf, power = 1) {
+  n <- length(tf)
+  fns <- paired_fns(tf)
+  g <- function(x, i) suppressWarnings(fns(x, i))^power
+  out <- matrix(0, n, 2L)
+  i <- rep(seq_len(n), 2L)
+  upper <- rep(c(FALSE, TRUE), each = n)
+  x0 <- c(paired_quantile(dist, rep(1e-12, n), FALSE), paired_quantile(dist, rep(1e-12, n), TRUE))
+  x1 <- c(paired_quantile(dist, rep(1e-11, n), FALSE), paired_quantile(dist, rep(1e-11, n), TRUE))
+  width <- ifelse(upper, 1, -1) * pmax(abs(x0 - x1), 1e-8 * pmax(abs(x0), 1))
+
+  # Bisect the (log2) distance into the tail for where g(x) overflows
+  lower <- rep(0, 2L * n)
+  over <- rep(900, 2L * n)
+  use <- which(is.finite(x0) & is.finite(width))
+  use <- use[is.infinite(g(x0[use] + width[use] * 2^900, i[use]))]
+  if (!length(use)) return(out)
+  for (step in 1:20) {
+    mid <- (lower[use] + over[use]) / 2
+    v <- g(x0[use] + width[use] * 2^mid, i[use])
+    lower[use] <- ifelse(is.finite(v), mid, lower[use])
+    over[use] <- ifelse(is.finite(v), over[use], mid)
+  }
+
+  k <- seq(0.75, 1, length.out = 8L)
+  x <- rep(x0[use], each = 8L) + rep(width[use] * 2^lower[use], each = 8L) * k
+  id <- rep(i[use], each = 8L)
+  v <- g(x, id)
+  log_f <- matrix(as.double(dist_paired(log_density, dist[id], at = x, .ptype = double())), 8L)
+  log_h <- matrix(log(abs(v)), 8L) + log_f
+  # The density should be falling, or else it is limited by its accuracy
+  grows <- colSums(diff(log_h) > 0 & diff(log_f) < 0) == 7 & log_h[8L, ] - log_h[1L, ] > 1
+  grows <- which(grows & is.finite(log_h[8L, ]))
+  if (!length(grows)) return(out)
+
+  out[cbind(i, upper + 1L)[use[grows], , drop = FALSE]] <- sign(matrix(v, 8L)[8L, grows])
+  out
+}
+
+# Replace the moments `value` which diverge according to `growing_tails()`
+diverging_moments <- function(dist, tf, stat, value) {
+  signs <- function(power) {
+    # A distribution with an error is left as it is
+    out <- isolate_errors(seq_along(tf), function(i) {
+      vec_chop(growing_tails(dist[i], tf[i], power))
+    }, list(matrix(0, 1L, 2L)))
+    do.call(rbind, out)
+  }
+  s <- signs(1)
+  diverges <- rowSums(s != 0) > 0
+  if (stat == "mean") {
+    # Tails which diverge in opposite directions are undefined
+    known <- ifelse(is.infinite(value), sign(value), 0)
+    positive <- rowSums(s > 0) > 0 | known > 0
+    negative <- rowSums(s < 0) > 0 | known < 0
+    value[diverges] <- ifelse(positive & negative, NA_real_, ifelse(positive, Inf, -Inf))[diverges]
+    return(value)
+  }
+  value[rowSums(signs(2) != 0) > 0] <- Inf
+  # The variance is undefined when the mean isn't finite
+  value[diverges] <- NA_real_
+  value
+}
+
 # `g(x, i)`, which applies the `i`th functions of `fns` to `x`, calling functions
 # which are the same only once.
 paired_fns <- function(fns) {

@@ -95,3 +95,30 @@ test_that("an error for one distribution doesn't affect the others", {
   both <- tryCatch(suppressWarnings(mean(c(good, bad))), error = conditionMessage)
   if (is.character(alone)) expect_identical(both, alone) else expect_equal(both, c(rep(Inf, 5), alone))
 })
+
+test_that("means are infinite when they diverge very far into the tail", {
+  df <- c(4, 5.5, 6, 10, 30, 100, 300)
+  for (scale in c(0.02, 0.3, 1)) {
+    x <- exp(dist_student_t(df, 5, scale))
+    expect_equal(mean(x), rep(Inf, length(df)))
+    expect_equal(mean(-x), rep(-Inf, length(df)))
+    expect_equal(suppressWarnings(variance(x)), rep(NA_real_, length(df)))
+  }
+  t30 <- dist_student_t(30, 0, 0.02)
+  expect_equal(mean(c(transformed(t30, sinh), transformed(t30, cosh))), c(NA, Inf))
+  expect_equal(mean(exp(dist_inflated(t30, 0.1))), Inf)
+  expect_equal(mean(exp(dist_truncated(t30, 0, Inf))), Inf)
+  # The variance can diverge when the mean doesn't
+  expect_equal(variance(transformed(dist_normal(), function(x) exp(0.4 * x^2))), Inf)
+
+  # Finite moments are unchanged
+  s <- c(0.02, 1, 5, 10, 15)
+  expect_equal(mean(exp(dist_normal(5, s))), exp(5 + s^2 / 2))
+  s <- c(0.02, 0.3, 0.9)
+  expect_equal(mean(exp(dist_laplace(0, s))), 1 / (1 - s^2))
+  expect_equal(mean(exp(dist_logistic(0, s))), pi * s / sin(pi * s))
+  expect_true(is.finite(mean(exp(dist_truncated(t30, -1, 1)))))
+  expect_equal(mean(transformed(dist_student_t(c(5, 30)), function(x) x^2)), c(5 / 3, 30 / 28))
+  # Oscillates, but converges
+  expect_true(is.finite(variance(transformed(t30, function(x) x^2 * sin(x)))))
+})
