@@ -937,6 +937,8 @@ median.distribution <- function(x, na.rm = FALSE, ...){
 #' they are found by searching the density between `n` quantiles, which can miss
 #' peaks that are narrower than the distance between quantiles. The quantiles of each
 #' component are also used for `dist_mixture()`.
+#' At most 128 quantiles are used for monotonic transformations of distributions that
+#' are known to have one peak.
 #'
 #' The peaks of `dist_sample()` are from a kernel density estimate, which can have
 #' false peaks. These are common for large samples, and in the tails.

@@ -432,7 +432,7 @@ modes_mixed <- function(x, n) {
 # Search for the peaks in the density of one raw distribution `x`
 modes_search <- function(x, n) {
   dx <- wrap_dist(list(x))
-  f <- function(at) {
+  f <- function(at, id) {
     # Precision warnings for the far tails don't affect the search
     y <- suppressWarnings(log_density(dx, c(at, at[1L])), classes = "simpleWarning")
     y <- y[[1L]][seq_along(at)]
@@ -446,7 +446,7 @@ modes_search <- function(x, n) {
   i <- modes_peaks(y)
   if (!length(i)) return(NA_real_)
   if (isTRUE(is_dist_unimodal(x))) i <- i[which.max(y[i])]
-  modes_refine(f, pts, y, i)
+  modes_refine(f, list(pts), list(y), list(i))[[1L]]
 }
 
 # The positions of the peaks in the log densities `y`, which are higher than the lowest
@@ -476,23 +476,31 @@ modes_peaks <- function(y, tol = 1e-6) {
 
 # Find the highest point near each of the peaks `i` in the log densities `y` at `x`, or
 # the middle of flat peaks. The range around each peak is repeatedly divided into 16, with
-# all points evaluated together.
+# all points evaluated together. `x`, `y` and `i` are lists with an element for each
+# distribution, and `f(at, id)` gives the log densities of the distributions `id`.
 modes_refine <- function(f, x, y, i) {
-  out <- x[i]
-  lower <- first <- x[pmax(i - 1L, 1L)]
-  upper <- last <- x[pmin(i + 1L, length(x))]
-  todo <- which(y[i] < Inf & upper > lower)
-  top <- y[i]
+  id <- rep(seq_along(i), lengths(i))
+  at_peaks <- function(v, by = 0L) {
+    unlist(Map(function(v, i) v[pmin(pmax(i + by, 1L), length(v))], v, i))
+  }
+  out <- at_peaks(x)
+  top <- at_peaks(y)
+  lower <- first <- at_peaks(x, -1L)
+  upper <- last <- at_peaks(x, 1L)
+  todo <- which(top < Inf & upper > lower)
   # Flat peaks with a large probability, with a tolerance for numerical error
-  flat <- vapply(seq_along(i), function(k) {
-    top[k] < Inf && diff(modes_flat_ends(NULL, x, y, out[k], top[k], 1e-7)) * exp(top[k]) > 0.01
+  flat <- vapply(seq_along(id), function(k) {
+    top[k] < Inf && diff(modes_flat_ends(NULL, x[[id[k]]], y[[id[k]]], out[k], top[k], 1e-7)) * exp(top[k]) > 0.01
   }, logical(1L))
-  for (k in which(flat)) out[k] <- mean(modes_flat_ends(f, x, y, out[k], top[k], 1e-7))
+  f_peak <- function(k) function(at) f(at, rep(id[k], length(at)))
+  for (k in which(flat)) {
+    out[k] <- mean(modes_flat_ends(f_peak(k), x[[id[k]]], y[[id[k]]], out[k], top[k], 1e-7))
+  }
   todo <- setdiff(todo, which(flat))
   for (iter in seq_len(20L)) {
     if (!length(todo)) break
     at <- rep(lower[todo], each = 17L) + rep((upper - lower)[todo], each = 17L) * (0:16 / 16)
-    at_y <- matrix(f(at), nrow = 17L)
+    at_y <- matrix(f(at, rep(id[todo], each = 17L)), nrow = 17L)
     at <- matrix(at, nrow = 17L)
     done <- logical(length(todo))
     for (j in seq_along(todo)) {
@@ -506,7 +514,7 @@ modes_refine <- function(f, x, y, i) {
       done[j] <- TRUE
       if (top[k] == Inf) next
       if (sum(at_y[, j] > top[k] - 1e-12) >= 3L) {
-        out[k] <- modes_flat_centre(f, c(xk, x), c(yk, y), out[k], top[k])
+        out[k] <- modes_flat_centre(f_peak(k), c(xk, x[[id[k]]]), c(yk, y[[id[k]]]), out[k], top[k])
       } else if (!is.na(vertex <- modes_vertex(xk, yk))) {
         out[k] <- vertex
       } else {
@@ -523,7 +531,7 @@ modes_refine <- function(f, x, y, i) {
   near <- 1e-9 * (last - first)
   out <- ifelse(out > first & out - first < near & lower == first, first, out)
   out <- ifelse(out < last & last - out < near & upper == last, last, out)
-  sort(unique(out))
+  unname(lapply(split(out, factor(id, seq_along(i))), function(v) sort(unique(v))))
 }
 
 # The middle of the flat peak around `at` with log density `top`, from the points `x`
@@ -565,7 +573,10 @@ modes_vertex <- function(x, y) {
   if (height < 1e-9 || best == min(x) || best == max(x)) return(best)
   z <- (x - best) / (max(x) - min(x))
   fit <- stats::lm.fit(cbind(1, z, z^2, z^3), y - max(y))
-  if (anyNA(fit$coefficients) || max(abs(fit$residuals)) > 0.1 * height) return(NA_real_)
+  if (anyNA(fit$coefficients)) return(NA_real_)
+  # Narrower ranges aren't more accurate if there is numerical error between the points
+  noisy <- length(rle(sign(diff(y[order(x)])))$lengths) > 2L
+  if (!noisy && max(abs(fit$residuals)) > 0.1 * height) return(NA_real_)
   b <- fit$coefficients * 1:4 - fit$coefficients
   z <- 2 * b[[2L]] / (sqrt(pmax(b[[3L]]^2 - 4 * b[[2L]] * b[[4L]], 0)) - b[[3L]])
   out <- best + z * (max(x) - min(x))

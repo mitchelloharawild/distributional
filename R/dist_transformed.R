@@ -314,12 +314,18 @@ is_identity <- function(f) {
 # The derivative of the vectorised function `f` at each of `x`, with the same
 # Richardson extrapolation as `numDeriv::grad()`
 derivative <- function(f, x) {
-  h <- abs(1e-4 * x) + 1e-4 * (abs(x) < sqrt(.Machine$double.eps / 7e-7))
+  derivative_error(f, x, abs(1e-4 * x) + 1e-4 * (abs(x) < sqrt(.Machine$double.eps / 7e-7)))$value
+}
+
+# The same with steps of size `h`, and an estimate of the relative error (`Inf` if undefined)
+derivative_error <- function(f, x, h) {
   d <- lapply(2^(0:3), function(v) (f(x + h / v) - f(x - h / v)) / (2 * h / v))
   for (m in 1:3) {
+    last <- d[[length(d)]]
     d <- .mapply(function(a, b) (b * 4^m - a) / (4^m - 1), list(d[-length(d)], d[-1L]), NULL)
   }
-  d[[1L]]
+  error <- abs(1 - last / d[[1L]])
+  list(value = d[[1L]], error = ifelse(is.na(error), Inf, error))
 }
 
 # Direction of the transformation `f` for each of the distributions in `dist`:
@@ -855,11 +861,92 @@ is_dist_unimodal.dist_transformed <- function(x, ...) {
 }
 
 #' @export
-modes.dist_transformed <- function(x, ...) {
+modes.dist_transformed <- function(x, n = 512, ...) {
   if (all(vapply(x[["transform"]], is_identity, logical(1L)))) {
-    return(apply_dist(x[["dist"]], modes, ..., .ptype = list()))
+    return(apply_dist(x[["dist"]], modes, n = n, ..., .ptype = list()))
   }
-  NextMethod()
+  transformed_by_group(x, function(dist, tf, inv, idx) {
+    out <- vector("list", length(idx))
+    # Distributions which may be unimodal (`NA`) can have narrow peaks, as for mixtures
+    one <- is_dist_unimodal(dist)
+    i <- which(!is.na(one) & is_dist_continuous(dist) & !is_dist_multivariate(dist))
+    if (length(i)) {
+      out[i] <- transformed_modes(dist[i], tf, inv, if (all(one[i])) min(n, 128L) else n)
+    }
+    # Other distributions are searched one at a time
+    for (i in which(lengths(out) == 0L)) {
+      out[i] <- modes.dist_default(vec_slice(x, idx[i]), n = n, ...)
+    }
+    out
+  })
+}
+
+# The modes of the continuous distributions `dist` transformed by a monotonic
+# `tf`, found together from their density at values of `dist`. These are `NULL` if `tf`
+# isn't strictly monotonic, and for peaks that are flat or beside a limit.
+transformed_modes <- function(dist, tf, inv, n) {
+  out <- vector("list", length(dist))
+  g <- function(x) suppressWarnings(tf(x))
+  tail <- 10^-(12:4)
+  p <- c(0, tail, stats::ppoints(n), 1 - tail, 1)
+  q <- suppressWarnings(quantile(dist, p), classes = "simpleWarning")
+  x <- lapply(q, function(q) {
+    # The distance to a limit isn't precise for points close to it
+    edge <- pmin(q - q[1L], q[length(q)] - q)
+    q <- q[!edge > 0 | edge > 1e-8 * abs(q)]
+    q <- sort(unique(q[is.finite(q)]))
+    q <- sort(unique(c(q, q[-1L] - diff(q) / 2)))
+    y <- g(q)
+    q[is.finite(y) & !duplicated(y)]
+  })
+  dir <- transformed_dir(tf, dist, inv = inv)
+  i <- which(dir != 0L & lengths(x) > 2L)
+  if (!length(i)) return(out)
+
+  lower <- vapply(q, `[`, numeric(1L), 1L)
+  upper <- vapply(q, `[`, numeric(1L), length(p))
+  scale <- vapply(q, stats::IQR, numeric(1L), na.rm = TRUE)
+  # The log density of the transformed distributions at `tf(at)`
+  f <- function(at, id) {
+    slope <- transformed_slope(g, at, scale[id], lower[id], upper[id])
+    y <- suppressWarnings(dist_paired(log_density, dist[id], at = at) - log(abs(slope)))
+    replace(y, is.na(y), -Inf)
+  }
+  id <- rep(i, lengths(x[i]))
+  y <- split(f(unlist(x[i]), id), factor(id, seq_along(x)))
+  peaks <- vector("list", length(x))
+  peaks[i] <- lapply(y[i], modes_peaks)
+
+  ok <- vapply(i, function(i) {
+    x <- x[[i]]
+    y <- y[[i]]
+    k <- peaks[[i]]
+    # Limits of the support are only used if they have a density
+    inside <- !x %in% q[[i]][c(1L, length(p))]
+    ends <- range(which(y > -Inf))
+    # Steps, such as from rounding
+    mid <- x[x > q[[i]][2L + length(tail)] & x < q[[i]][length(p) - length(tail) - 1L]]
+    steps <- g(mid) == g(mid + 1e-6 * scale[i])
+    level <- abs(diff(y)) < 1e-8
+    length(k) > 0L && all(diff(g(x)) * dir[i] > 0) && !any(y[inside] == Inf) &&
+      !any(k %in% ends & inside[k]) && !any(steps, na.rm = TRUE) &&
+      !any(level[-1L] & level[-length(level)], na.rm = TRUE)
+  }, logical(1L))
+  i <- i[ok]
+  if (!length(i)) return(out)
+  found <- modes_refine(function(at, id) f(at, i[id]), x[i], y[i], peaks[i])
+  out[i] <- lapply(found, function(x) sort(tf(x)))
+  out
+}
+
+# The derivative of `tf` at each of `x`, with steps relative to the `scale` of the
+# distribution or the distance to its limits, whichever has less numerical error
+transformed_slope <- function(tf, x, scale, lower, upper) {
+  step <- pmax(abs(x), scale)
+  edge <- pmin(x - lower, upper - x)
+  wide <- derivative_error(tf, x, 1e-4 * step)
+  near <- derivative_error(tf, x, pmin(1e-4 * step, ifelse(edge > 0, 0.1 * edge, Inf)))
+  ifelse(near$error < wide$error, near$value, wide$value)
 }
 
 #' @export

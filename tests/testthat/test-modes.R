@@ -94,6 +94,47 @@ test_that("Modes of continuous distributions from their density", {
   expect_equal(mode_list(x), list(c(0.5, 8.5)), tolerance = 1e-3)
 })
 
+test_that("Modes of monotonic transformations", {
+  shape <- c(0.2, 1, 3, 200)
+  rate <- c(5, 0.01, 1, 30)
+  x <- dist_gamma(shape, rate)
+  expect_equal(mode_list(log10(x)), as.list(log10(shape / rate)), tolerance = 1e-6)
+  # Without an inverse
+  y <- dist_transformed(x, function(x) log(x))
+  expect_equal(mode_list(y), as.list(log(shape / rate)), tolerance = 1e-6)
+  # Decreasing
+  y <- dist_transformed(x, function(x) 1 / x, function(x) 1 / x)
+  expect_equal(mode_list(y), as.list(rate / (shape + 1)), tolerance = 1e-6)
+  expect_equal(mode_list(exp(dist_normal(c(0, 1), c(0.5, 1)))), list(exp(-0.25), 1), tolerance = 1e-6)
+
+  # No false peaks in the tails
+  a <- c(0.9043, 26.82, 0.5475, 16, 50, 0.3)
+  b <- c(0.4196, 0.7497, 0.472, 0.5534, 0.3, 50)
+  x <- dist_transformed(dist_beta(a, b), qlogis, plogis)
+  expect_no_warning(m <- mode_list(x))
+  expect_equal(m, as.list(log(a / b)), tolerance = 1e-6)
+
+  # Transformations can add peaks
+  x <- dist_transformed(dist_normal(c(0, 0.8948), c(1, 3.651)), plogis, qlogis)
+  h <- function(z) z - 0.8948 - 3.651^2 * (2 * plogis(z) - 1)
+  peaks <- c(uniroot(h, c(-30, -5), tol = 1e-12)$root, uniroot(h, c(5, 30), tol = 1e-12)$root)
+  m <- modes(x)
+  expect_equal(m[[1]], 0.5)
+  expect_length(m[[2]], 2L)
+  expect_equal(m[[2]], plogis(peaks), tolerance = 1e-8)
+
+  # Monotonic for only some of the distributions
+  x <- dist_transformed(dist_normal(c(0, 20)), function(x) x^2, sqrt)
+  expect_equal(mode_list(x), list(0, (10 + sqrt(99))^2), tolerance = 1e-6)
+  # At a limit
+  expect_equal(mode_list(exp(dist_exponential(c(1, 3)))), list(1, 1))
+  expect_equal(mode_list(dist_transformed(dist_gamma(c(0.5, 0.2), 1), function(x) x^2, sqrt)), list(0, 0))
+  # Rounding isn't smooth
+  step <- function(x) round(x * 1e4) / 1e4
+  expect_equal(transformed_modes(dist_normal(0, 1), step, NULL, 512), list(NULL))
+  expect_equal(modes(c(log(dist_gamma(2, 1)), NA), global = TRUE), c(log(2), NA), tolerance = 1e-6)
+})
+
 test_that("Modes of mixtures", {
   x <- dist_mixture(dist_normal(-3, 1), dist_normal(3, 0.5), weights = c(0.6, 0.4))
   expect_equal(mode_list(x), list(c(-3, 3)), tolerance = 1e-6)
