@@ -288,6 +288,35 @@ quantile.dist_truncated <- function(x, p, ..., tail = "lower"){
 }
 
 #' @export
+modes.dist_truncated <- function(x, n = 512, ...) {
+  dist <- x[["dist"]]
+  out <- vector("list", vec_size(x))
+  i <- which(is_dist_unimodal(dist) & is_dist_continuous(dist) & !is_dist_multivariate(dist))
+  if (length(i)) {
+    lower <- x[["lower"]][i]
+    upper <- x[["upper"]][i]
+    dist <- dist[i]
+    mode <- modes(dist, global = TRUE, n = n)
+    q <- matrix(unlist(quantile(dist, c(0, 0.25, 0.75, 1))), nrow = 4L)
+    # Flat peaks are level beside their midpoint
+    step <- 1e-3 * (q[3L, ] - q[2L, ])
+    top <- dist_paired(log_density, dist, at = mode)
+    beside <- pmax(
+      dist_paired(log_density, dist, at = mode - step),
+      dist_paired(log_density, dist, at = mode + step)
+    )
+    ok <- which(beside < top - 1e-9 & lower < q[4L, ] & upper > q[1L, ])
+    # The highest density is at the mode, or the bound nearest to it
+    out[i[ok]] <- as.list(pmin(pmax(mode, lower), upper)[ok])
+  }
+  # Other distributions are searched one at a time
+  for (i in which(lengths(out) == 0L)) {
+    out[i] <- modes.dist_default(vec_slice(x, i), n = n, ...)
+  }
+  out
+}
+
+#' @export
 mode_points.dist_truncated <- function(x, n) {
   pts <- mode_points(dist_elem(x[["dist"]], 1L), n)
   pts <- c(NextMethod(), pts[pts >= x[["lower"]] & pts <= x[["upper"]]])

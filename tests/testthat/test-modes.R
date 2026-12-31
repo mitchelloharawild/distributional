@@ -135,6 +135,31 @@ test_that("Modes of monotonic transformations", {
   expect_equal(modes(c(log(dist_gamma(2, 1)), NA), global = TRUE), c(log(2), NA), tolerance = 1e-6)
 })
 
+test_that("Modes of truncated distributions", {
+  x <- dist_truncated(dist_normal(c(0, 5, -5, NA), 1), -1, 2)
+  expect_identical(mode_list(x), list(0, 2, -1, NA_real_))
+  # Found by searching
+  x <- c(
+    dist_normal(1, 2), dist_gamma(c(0.5, 4), 2), dist_student_t(5, 1), dist_gumbel(0, 1),
+    dist_laplace(1, 2), dist_beta(2, 3), dist_weibull(2, 1), dist_lognormal(0, 0.5)
+  )
+  for (lim in list(c(-0.1, 0.2), c(0.3, 0.6), c(0.1, 3))) {
+    y <- dist_truncated(x, lim[1], lim[2])
+    searched <- lapply(seq_along(y), function(i) modes.dist_default(dist_elem(y, i))[[1L]])
+    expect_equal(mode_list(y), searched, tolerance = 1e-6)
+  }
+  # Flat peaks use the midpoint within the bounds
+  x <- dist_truncated(dist_uniform(0, 4), c(-1, 1, 3), c(1, 2, 9))
+  expect_equal(mode_list(x), list(0.5, 1.5, 3.5))
+  expect_equal(mode_list(dist_truncated(dist_beta(1, 1), 0.2, 0.5)), list(0.35))
+  # Bounds that aren't possible values
+  expect_equal(mode_list(dist_truncated(dist_poisson(5.5), 6.5, 9)), list(7))
+  # The far tail, where the probability within the bounds is 0
+  expect_identical(mode_list(dist_truncated(dist_normal(), 50, 60)), list(50))
+  x <- dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.5, 0.5))
+  expect_equal(mode_list(dist_truncated(x, -4, 4)), list(c(-3, 3)), tolerance = 1e-6)
+})
+
 test_that("Modes of mixtures", {
   x <- dist_mixture(dist_normal(-3, 1), dist_normal(3, 0.5), weights = c(0.6, 0.4))
   expect_equal(mode_list(x), list(c(-3, 3)), tolerance = 1e-6)
