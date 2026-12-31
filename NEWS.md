@@ -2,6 +2,8 @@
 
 ## Improvements
 
+* Added `modes()` to find the peaks of each distribution, or only the highest with
+  `modes(global = TRUE)`.
 * Added `is_dist_discrete()`, `is_dist_continuous()`, `is_dist_degenerate()` and
   `is_dist_multivariate()` to check the type of each distribution.
 * Added `is_dist_unimodal()` and `is_dist_symmetric()` to check properties of each

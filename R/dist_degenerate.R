@@ -198,6 +198,13 @@ mean.dist_degenerate_mv <- function(x, ...){
 median.dist_degenerate_mv <- mean.dist_degenerate_mv
 
 #' @export
+modes.dist_degenerate_mv <- function(x, ...){
+  pts <- x[["x"]]
+  pts <- if (is.numeric(pts) || is.logical(pts)) pts + 0 else matrix(NA_real_, nrow(pts), ncol(pts))
+  lapply(seq_len(nrow(pts)), function(i) pts[i, , drop = FALSE])
+}
+
+#' @export
 covariance.dist_degenerate_mv <- function(x, ...){
   k <- ncol(x[["x"]])
   rep_len(list(matrix(0, k, k)), nrow(x[["x"]]))
@@ -308,6 +315,13 @@ mean.dist_degenerate <- function(x, ...){
 #' @export
 median.dist_degenerate <- function(x, ...){
   x[["x"]]
+}
+
+#' @export
+modes.dist_degenerate <- function(x, ...){
+  pts <- x[["x"]]
+  if (!is.numeric(pts) && !is.logical(pts)) return(rep_len(list(NA_real_), vctrs::vec_size(x)))
+  as.list(as.double(pts))
 }
 
 #' @export

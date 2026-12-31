@@ -39,6 +39,7 @@ reference:
   contents:
     - mean.distribution
     - median.distribution
+    - modes
     - variance
     - variance.distribution
     - covariance

@@ -893,6 +893,88 @@ median.distribution <- function(x, na.rm = FALSE, ...){
   apply_dist(x, median, na.rm = na.rm, ..., .ptype = variate_ptype(x))
 }
 
+#' Modes of a probability distribution
+#'
+#' @description
+#' `r lifecycle::badge('experimental')`
+#'
+#' Finds the peaks of a distribution's density, or its most likely values if it is
+#' discrete.
+#'
+#' @param x The distribution(s).
+#' @param global Should only the highest peak of each distribution be returned?
+#' @param n The number of quantiles used to search for the peaks of distributions
+#'   without known modes.
+#' @param ... Additional arguments used by methods.
+#'
+#' @return
+#' If `global = FALSE`, a list with the modes of each distribution in increasing
+#' order. The modes of a multivariate distribution are the rows of a matrix.
+#'
+#' If `global = TRUE`, the mode of each distribution in the same form as
+#' [`median()`][median.distribution]: a numeric vector, or a matrix with one row for
+#' each multivariate distribution.
+#'
+#' @details
+#' A mode is a value with a higher density than those around it:
+#'
+#' * The mode of a flat peak (such as `dist_uniform()`) is its midpoint. If
+#'   neighbouring values of a discrete distribution are tied, each is a mode.
+#' * Peaks can be at the limits of the support, such as 0 for `dist_exponential()`.
+#' * All points with infinite density are modes, such as 0 and 1 for
+#'   `dist_beta(0.5, 0.5)`.
+#' * Each point mass of a mixed distribution (such as `dist_inflated()`) is a mode.
+#'   The global mode is the largest point mass however small it is, as probabilities
+#'   can't be compared with densities.
+#'
+#' The global mode is the lowest one if several are equally high. Modes are `NA` for
+#' missing and categorical distributions.
+#'
+#' @section Accuracy:
+#'
+#' Modes are found directly from the parameters of many distributions. Otherwise
+#' they are found by searching the density between `n` quantiles, which can miss
+#' peaks that are narrower than the distance between quantiles. The quantiles of each
+#' component are also used for `dist_mixture()`.
+#'
+#' The peaks of `dist_sample()` are from a kernel density estimate, which can have
+#' false peaks. These are common for large samples, and in the tails.
+#'
+#' Only some multivariate distributions are supported, such as
+#' `dist_multivariate_normal()`, `dist_multivariate_t()`, and `dist_dirichlet()` if
+#' all of its concentrations are above 1.
+#'
+#' @seealso [`hdr.distribution()`], [`is_dist_unimodal()`]
+#'
+#' @examples
+#' dist <- c(
+#'   dist_normal(),
+#'   dist_mixture(dist_normal(-3, 1), dist_normal(3, 0.5), weights = c(0.6, 0.4))
+#' )
+#' modes(dist)
+#' modes(dist, global = TRUE)
+#'
+#' # Both 2 and 3 are equally likely
+#' modes(dist_poisson(3))
+#'
+#' @name modes
+#' @export
+modes <- function(x, ...) {
+  UseMethod("modes")
+}
+
+#' @rdname modes
+#' @export
+modes.distribution <- function(x, global = FALSE, n = 512, ...){
+  if (global) return(apply_dist(x, global_mode, n = n, ..., .ptype = variate_ptype(x)))
+  out <- apply_dist(x, modes, n = n, ..., .ptype = list())
+  miss <- vapply(out, is.null, logical(1L))
+  dims <- unique(slot_dims(x))
+  k <- if (length(dims) == 1L) dims else max(ncol(variate_ptype(x)), 1L)
+  out[miss] <- list(if (k > 1L) matrix(NA_real_, 1L, k, dimnames = list(NULL, variates(x))) else NA_real_)
+  if (any(vapply(out, is.matrix, logical(1L)))) out else new_list_of(out, ptype = double())
+}
+
 #' Probability intervals of a probability distribution
 #'
 #' @description

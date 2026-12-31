@@ -272,6 +272,11 @@ covariance.dist_categorical <- function(x, ...){
 }
 
 #' @export
+modes.dist_categorical <- function(x, ...){
+  rep_len(list(NA_real_), vctrs::vec_size(x))
+}
+
+#' @export
 skewness.dist_categorical <- function(x, ...) {
   rep_len(NA_real_, vctrs::vec_size(x))
 }

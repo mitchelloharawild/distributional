@@ -351,6 +351,111 @@ median.dist_default <- function(x, na.rm = FALSE, ...){
   quantile(x, p = 0.5, ...)
 }
 
+# `x` is a slot of distributions, giving a list with all modes of each
+#' @export
+modes.dist_default <- function(x, n = 512, ...){
+  if (vctrs::vec_size(x) != 1L) return(per_dist(x, modes, n = n, ..., .combine = bind_c))
+  if (dist_is_multivariate(x)) {
+    abort(sprintf(
+      "The modes of multivariate `%s` distributions are not supported.", family(x)
+    ))
+  }
+  dx <- wrap_dist(list(x))
+  if (anyNA(suppressWarnings(quantile(dx, 0.5)))) return(list(NA_real_))
+  if (!is_dist_discrete(x) %in% TRUE) {
+    abort(sprintf("The modes of `%s` distributions are not supported.", family(x)))
+  }
+  list(modes_discrete(x, n))
+}
+
+# The highest mode of each distribution in the slot `x`, or the first if tied
+global_mode <- function(x, n, ...) {
+  out <- modes(x, n = n, ...)
+  if (is.matrix(out[[1L]])) return(do.call(rbind, out))
+  for (i in which(lengths(out) > 1L)) {
+    out[[i]] <- modes_highest(vctrs::vec_slice(x, i), out[[i]])
+  }
+  as.double(unlist(out))
+}
+
+# The highest of the modes `at` of one raw distribution `x`. Point masses are higher
+# than any density.
+modes_highest <- function(x, at) {
+  x <- hdr_unwrap(x)
+  y <- if (is_dist_continuous(x) %in% FALSE) log(modes_mass(x, at))
+  if (is.null(y) || all(y == -Inf)) y <- log_density(vctrs::vec_rep(x, length(at)), at)
+  at[which(y == Inf | y >= max(y) - 1e-8)[1L]]
+}
+
+# The possible values of a discrete distribution which are tied with, or more likely
+# than, both of the values beside them
+modes_discrete <- function(x, n) {
+  pts <- discrete_points(x, n)
+  pts[modes_runs(modes_mass(x, pts))]
+}
+
+# The possible values of one raw discrete distribution `x`, or those found by searching
+# its quantiles until all values beside each mode are found
+discrete_points <- function(x, n) {
+  pts <- if (is_dist_lattice_based(x)) lattice_points(x)
+  if (!is.null(pts)) return(as.double(pts))
+  if (inherits(x, "dist_mixture")) {
+    # The numerical quantiles of mixtures aren't exactly at the values
+    pts <- sort(unlist(lapply(mixture_components(x), discrete_points, n = n)))
+    return(pts[c(TRUE, diff(pts) > 1e-8 * pmax(1, abs(pts[-1L])))])
+  }
+  dx <- wrap_dist(list(x))
+  p <- c(stats::ppoints(n), 10^-(4:12), 1 - 10^-(4:12))
+  pts <- numeric()
+  for (i in seq_len(20L)) {
+    new <- as.double(quantile(dx, p)[[1L]])
+    pts <- sort(unique(c(pts, new[is.finite(new)])))
+    if (length(pts) == 1L) break
+    mass <- modes_mass(x, pts)
+    is_mode <- modes_runs(mass)
+    # The probability between each pair of values
+    upper <- cdf(dx, pts)[[1L]]
+    lower <- upper[-length(pts)]
+    upper <- (upper - mass)[-1L]
+    gap <- which((is_mode[-1L] | is_mode[-length(pts)]) & upper - lower > 1e-12)
+    if (!length(gap)) break
+    p <- unlist(lapply(gap, function(j) {
+      lower[j] + (upper[j] - lower[j]) * stats::ppoints(n)
+    }))
+  }
+  pts
+}
+
+# The probability of each value `at` of one raw distribution `x`
+modes_mass <- function(x, at) {
+  if (is_dist_discrete(x) %in% TRUE && !is_dist_lattice_based(x)) {
+    # The size of each step in the c.d.f.
+    at <- c(at, at - 1e-7 * pmax(1, abs(at)))
+    p <- matrix(cdf(wrap_dist(list(x)), at)[[1L]], ncol = 2L)
+    return(p[, 1L] - p[, 2L])
+  }
+  mass <- point_mass(vctrs::vec_rep(x, length(at)), at)
+  mass[is.na(mass)] <- 0
+  mass
+}
+
+# Which of the probabilities `mass` are at least that of both neighbours, allowing for
+# rounding error
+modes_runs <- function(mass) {
+  n <- length(mass)
+  tol <- 1e-10 * pmax(mass[-1L], mass[-n]) + 1e-14 * max(mass)
+  id <- cumsum(c(TRUE, abs(diff(mass)) > tol))
+  height <- c(-Inf, mass[!duplicated(id)], -Inf)
+  run <- unique(id) + 1L
+  (height[run] > height[run - 1L] & height[run] > height[run + 1L])[id] & mass > 0
+}
+
+# Whether the values of `x` are integers, or transformations of integers
+is_dist_lattice_based <- function(x) {
+  while (inherits(x, "dist_transformed")) x <- dist_elem(x[["dist"]], 1L)
+  is_lattice(x)
+}
+
 #' @export
 hilo.dist_default <- function(x, size = 95, ...){
   lower <- quantile(x, (100-size)/200, ...)

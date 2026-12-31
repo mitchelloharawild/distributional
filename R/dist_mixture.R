@@ -287,6 +287,12 @@ mixture_apply <- function(parts, .f, ...) {
   apply_slots(parts$flat, .f, list2(...))
 }
 
+# The raw components of one mixture which have a weight above 0
+mixture_components <- function(x) {
+  comps <- field(x, "dist")[[1L]]
+  lapply(which(field(x, "w")[[1L]] > 0), dist_elem, x = comps)
+}
+
 mixture_dim <- function(x) {
   dim(dist_elem(field(x, "dist")[[1L]], 1L))
 }
