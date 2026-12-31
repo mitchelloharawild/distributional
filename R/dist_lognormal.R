@@ -161,6 +161,9 @@ kurtosis.dist_lognormal <- function(x, ...) {
 }
 
 #' @export
+modes.dist_lognormal <- function(x, ...) as.list(exp(x[["mu"]] - x[["sigma"]]^2))
+
+#' @export
 is_dist_unimodal.dist_lognormal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 # make a normal distribution from a lognormal distribution using the

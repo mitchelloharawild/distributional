@@ -305,4 +305,14 @@ covariance.dist_gev <- function(x, ...) {
 }
 
 #' @export
+modes.dist_gev <- function(x, ...) {
+  shape <- x[["shape"]]
+  # Avoid dividing by zero
+  sh <- ifelse(shape == 0, 1, shape)
+  as.list(x[["location"]] + x[["scale"]] * ifelse(
+    shape == 0, 0, ifelse(shape <= -1, -1 / sh, ((1 + pmax(sh, -1))^-sh - 1) / sh)
+  ))
+}
+
+#' @export
 is_dist_unimodal.dist_gev <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

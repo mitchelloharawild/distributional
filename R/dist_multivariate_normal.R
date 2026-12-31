@@ -256,6 +256,12 @@ mean.dist_mvnorm <- function(x, ...){
 median.dist_mvnorm <- mean.dist_mvnorm
 
 #' @export
+modes.dist_mvnorm <- function(x, ...) {
+  mu <- x[["mu"]]
+  lapply(seq_len(nrow(mu)), function(i) mu[i, , drop = FALSE])
+}
+
+#' @export
 covariance.dist_mvnorm <- function(x, ...){
   sigma <- x[["sigma"]]
   lapply(seq_len(nrow(sigma)), param_slice, x = sigma)

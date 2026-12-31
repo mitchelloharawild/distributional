@@ -216,6 +216,14 @@ kurtosis.dist_chisq <- function(x, ...) {
 }
 
 #' @export
+modes.dist_chisq <- function(x, ...) {
+  out <- as.list(pmax(x[["df"]] - 2, 0))
+  noncentral <- which(x[["ncp"]] != 0)
+  if (length(noncentral)) out[noncentral] <- modes.dist_default(vctrs::vec_slice(x, noncentral), ...)
+  out
+}
+
+#' @export
 is_dist_unimodal.dist_chisq <- function(x, ...) {
   # Noncentral distributions can have a second mode at 0
   ifelse(x[["ncp"]] == 0, TRUE, NA)

@@ -250,6 +250,12 @@ median.dist_mvt <- function(x, ...) {
 }
 
 #' @export
+modes.dist_mvt <- function(x, ...) {
+  mu <- x[["mu"]]
+  lapply(seq_len(nrow(mu)), function(i) mu[i, , drop = FALSE])
+}
+
+#' @export
 covariance.dist_mvt <- function(x, ...) {
   df <- x[["df"]]
   if (any(df <= 2, na.rm = TRUE)) {

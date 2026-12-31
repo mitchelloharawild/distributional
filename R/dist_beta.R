@@ -167,6 +167,20 @@ kurtosis.dist_beta <- function(x, ...) {
 }
 
 #' @export
+modes.dist_beta <- function(x, ...) {
+  a <- x[["shape1"]]
+  b <- x[["shape2"]]
+  out <- ifelse(
+    a > 1 & b > 1, (a - 1) / (a + b - 2),
+    ifelse(a == 1 & b == 1, 0.5, ifelse(a <= 1 & b >= 1, 0, 1))
+  )
+  out[is.na(a) | is.na(b)] <- NA_real_
+  out <- as.list(out)
+  out[which(a < 1 & b < 1)] <- list(c(0, 1))
+  out
+}
+
+#' @export
 is_dist_unimodal.dist_beta <- function(x, ...) {
   # The density is U-shaped if both shapes are below 1
   pmax(x[["shape1"]], x[["shape2"]]) >= 1

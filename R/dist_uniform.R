@@ -147,6 +147,9 @@ skewness.dist_uniform <- function(x, ...) rep_len(0, vec_size(x))
 kurtosis.dist_uniform <- function(x, ...) rep_len(-6/5, vec_size(x))
 
 #' @export
+modes.dist_uniform <- function(x, ...) as.list((x[["l"]] + x[["u"]]) / 2)
+
+#' @export
 is_dist_unimodal.dist_uniform <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

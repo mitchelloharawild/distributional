@@ -164,6 +164,9 @@ kurtosis.dist_laplace <- function(x, ...) {
 }
 
 #' @export
+modes.dist_laplace <- function(x, ...) as.list(x[["mu"]])
+
+#' @export
 is_dist_unimodal.dist_laplace <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

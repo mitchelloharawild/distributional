@@ -138,6 +138,9 @@ skewness.dist_logistic <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 kurtosis.dist_logistic <- function(x, ...) rep_len(6 / 5, vctrs::vec_size(x))
 
 #' @export
+modes.dist_logistic <- function(x, ...) as.list(x[["l"]])
+
+#' @export
 is_dist_unimodal.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

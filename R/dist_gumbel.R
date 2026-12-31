@@ -211,4 +211,7 @@ skewness.dist_gumbel <- function(x, ...) {
 kurtosis.dist_gumbel <- function(x, ...) rep_len(12/5, vctrs::vec_size(x))
 
 #' @export
+modes.dist_gumbel <- function(x, ...) as.list(x[["a"]])
+
+#' @export
 is_dist_unimodal.dist_gumbel <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

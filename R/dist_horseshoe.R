@@ -119,6 +119,9 @@ support.dist_horseshoe <- function(x, ...) {
 }
 
 #' @export
+modes.dist_horseshoe <- function(x, ...) as.list(ifelse(is.na(x[["tau"]]), NA_real_, 0))
+
+#' @export
 is_dist_unimodal.dist_horseshoe <- function(x, ...) rep_len(TRUE, vec_size(x))
 
 #' @export

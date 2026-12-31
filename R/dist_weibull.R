@@ -200,4 +200,10 @@ kurtosis.dist_weibull <- function(x, ...) {
 }
 
 #' @export
+modes.dist_weibull <- function(x, ...) {
+  shape <- x[["shape"]]
+  as.list(x[["scale"]] * (pmax(shape - 1, 0) / shape)^(1 / shape))
+}
+
+#' @export
 is_dist_unimodal.dist_weibull <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

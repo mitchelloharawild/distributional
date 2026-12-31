@@ -265,6 +265,14 @@ covariance.dist_student_t <- function(x, ...){
 }
 
 #' @export
+modes.dist_student_t <- function(x, ...) {
+  out <- as.list(x[["mu"]])
+  skewed <- which(!is_dist_symmetric(x))
+  if (length(skewed)) out[skewed] <- modes.dist_default(vctrs::vec_slice(x, skewed), ...)
+  out
+}
+
+#' @export
 is_dist_unimodal.dist_student_t <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

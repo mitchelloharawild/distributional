@@ -158,6 +158,9 @@ skewness.dist_gamma <- function(x, ...) 2 / sqrt(x[["shape"]])
 kurtosis.dist_gamma <- function(x, ...) 6 / x[["shape"]]
 
 #' @export
+modes.dist_gamma <- function(x, ...) as.list(pmax(x[["shape"]] - 1, 0) / x[["rate"]])
+
+#' @export
 is_dist_unimodal.dist_gamma <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 S7::method(`+`, list(class_dist_gamma, class_dist_gamma)) <- function(e1, e2) {

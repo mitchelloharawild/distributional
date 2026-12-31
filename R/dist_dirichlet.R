@@ -142,6 +142,16 @@ quantile.dist_dirichlet <- function(x, p, kind = c("marginal", "equicoordinate")
 }
 
 #' @export
+modes.dist_dirichlet <- function(x, ...) {
+  alpha <- x[["alpha"]]
+  if (any(alpha <= 1, na.rm = TRUE)) {
+    abort("The modes of a Dirichlet distribution are only supported if all `alpha` are above 1.")
+  }
+  out <- (alpha - 1) / (rowSums(alpha) - ncol(alpha))
+  lapply(seq_len(nrow(out)), function(i) out[i, , drop = FALSE])
+}
+
+#' @export
 variance.dist_dirichlet <- function(x, ...) {
   alpha <- x[["alpha"]]
   alpha_0 <- rowSums(alpha)

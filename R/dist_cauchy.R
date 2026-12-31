@@ -143,6 +143,9 @@ kurtosis.dist_cauchy <- function(x, ...){
 }
 
 #' @export
+modes.dist_cauchy <- function(x, ...) as.list(x[["location"]])
+
+#' @export
 is_dist_unimodal.dist_cauchy <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

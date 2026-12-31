@@ -155,4 +155,7 @@ covariance.dist_inverse_gamma <- function(x, ...){
 }
 
 #' @export
+modes.dist_inverse_gamma <- function(x, ...) as.list(1 / (x[["r"]] * (x[["s"]] + 1)))
+
+#' @export
 is_dist_unimodal.dist_inverse_gamma <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

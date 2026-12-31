@@ -140,4 +140,7 @@ covariance.dist_inverse_exponential <- function(x, ...){
 }
 
 #' @export
+modes.dist_inverse_exponential <- function(x, ...) as.list(1 / (2 * x[["r"]]))
+
+#' @export
 is_dist_unimodal.dist_inverse_exponential <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

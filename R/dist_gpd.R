@@ -255,6 +255,15 @@ covariance.dist_gpd <- function(x, ...) {
 }
 
 #' @export
+modes.dist_gpd <- function(x, ...) {
+  shape <- x[["shape"]]
+  # The density is level if the shape is -1, and increasing if it is lower
+  as.list(x[["location"]] + x[["scale"]] * ifelse(
+    shape > -1, 0, ifelse(shape == -1, 0.5, -1 / shape)
+  ))
+}
+
+#' @export
 is_dist_unimodal.dist_gpd <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export

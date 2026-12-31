@@ -157,4 +157,11 @@ covariance.dist_inverse_gaussian <- function(x, ...){
 }
 
 #' @export
+modes.dist_inverse_gaussian <- function(x, ...) {
+  # m * (sqrt(1 + a^2) - a) for a = 3 * m / (2 * s), without rounding error for large `a`
+  a <- 3 / (2 * x[["s"]])
+  as.list(1 / (sqrt(1 / x[["m"]]^2 + a^2) + a))
+}
+
+#' @export
 is_dist_unimodal.dist_inverse_gaussian <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

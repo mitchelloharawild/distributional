@@ -140,6 +140,9 @@ skewness.dist_exponential <- function(x, ...) rep_len(2, vctrs::vec_size(x))
 kurtosis.dist_exponential <- function(x, ...) rep_len(6, vctrs::vec_size(x))
 
 #' @export
+modes.dist_exponential <- function(x, ...) as.list(ifelse(is.na(x[["rate"]]), NA_real_, 0))
+
+#' @export
 is_dist_unimodal.dist_exponential <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 S7::method(`+`, list(class_dist_exponential, class_dist_exponential)) <- function(e1, e2) {

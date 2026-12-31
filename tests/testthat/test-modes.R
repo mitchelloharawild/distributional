@@ -187,3 +187,71 @@ test_that("Modes of families with only a density and quantiles", {
   expect_equal(modes(x, global = TRUE), c(1, 2), tolerance = 1e-6)
   expect_equal(mode_list(x), list(1, 2), tolerance = 1e-6)
 })
+
+test_that("Formulas for modes agree with a search of the density", {
+  x <- c(
+    dist_normal(2, 3), dist_cauchy(1, 2), dist_laplace(1, 2), dist_logistic(1, 2),
+    dist_gumbel(1, 2), dist_student_t(3, 1, 2), dist_student_t(Inf, 1, 2),
+    dist_uniform(1, 4), dist_exponential(c(0.5, 2)),
+    dist_gamma(c(0.5, 1, 1.01, 3), c(1, 2, 2, 5)),
+    dist_beta(c(3, 0.5, 1, 1, 2, 0.5, 2), c(2, 0.4, 1, 3, 1, 2, 0.5)), dist_beta(1, 0.5),
+    dist_beta(0.5, 1), dist_chisq(c(1, 2, 3, 9)), dist_f(c(1, 2, 3, 9), c(4, 5, 1, 7)),
+    dist_f(9, Inf), dist_weibull(c(0.5, 1, 1.5, 4), c(1, 2, 3, 4)),
+    dist_lognormal(c(0, 1), c(0.5, 2)), dist_inverse_gaussian(c(1, 10, 1e4), c(3, 1, 2)),
+    dist_inverse_gaussian(Inf, 3),
+    dist_gev(1, 2, c(-0.9, -0.5, 0, 1e-3, 0.5, 2)), dist_gpd(1, 2, c(-2, -1, -0.5, 0, 2))
+  )
+  if (requireNamespace("actuar", quietly = TRUE)) {
+    x <- c(
+      x, dist_pareto(2, 3), dist_burr(c(1, 2, 3), c(0.5, 1, 4), rate = 2),
+      dist_inverse_gamma(c(0.5, 3), rate = c(2, 5)), dist_inverse_exponential(3)
+    )
+  }
+  # Without the closed form
+  searched <- lapply(seq_along(x), function(i) modes.dist_default(dist_elem(x, i))[[1L]])
+  expect_equal(mode_list(x), searched, tolerance = 1e-5)
+})
+
+test_that("Modes where the density of dist_gev() isn't bounded or is 0", {
+  # The upper limit of the support
+  expect_equal(modes(dist_gev(1, 2, c(-1, -2)), global = TRUE), c(3, 2))
+  expect_equal(modes(dist_gev(1, 2, -1.0001), global = TRUE), modes(dist_gev(1, 2, -0.9999), global = TRUE), tolerance = 1e-3)
+})
+
+test_that("Formulas for modes with missing and degenerate parameters", {
+  expect_identical(modes(dist_normal(c(2, NA), 0), global = TRUE), c(2, NA))
+  expect_identical(modes(dist_exponential(c(NA, 1)), global = TRUE), c(NA, 0))
+  expect_identical(modes(dist_beta(c(NA, 1, 0.5), 0.5))[[1]], NA_real_)
+  expect_identical(modes(dist_gev(1, 2, NA_real_), global = TRUE), NA_real_)
+  expect_identical(modes(dist_gamma(c(NA, 3), 2), global = TRUE), c(NA, 1))
+  # Some of the distributions need a search
+  expect_equal(modes(dist_chisq(c(5, 3), c(0, 2)), global = TRUE)[1], 3)
+  expect_equal(modes(dist_student_t(4, 1, 2, c(0, 1)), global = TRUE)[1], 1)
+  # Identity transformations
+  x <- dist_transformed(dist_normal(1:2), function(x) x, function(x) x)
+  expect_identical(modes(x, global = TRUE), c(1, 2))
+  expect_identical(modes(dist_horseshoe(1, 2), global = TRUE), 0)
+})
+
+test_that("Modes of multivariate distributions", {
+  mu <- list(c(a = 1, b = 2), c(a = 3, b = 4))
+  sigma <- list(diag(2), matrix(c(2, 1, 1, 2), 2))
+  x <- dist_multivariate_normal(mu, sigma)
+  expect_equal(modes(x), list(rbind(c(a = 1, b = 2)), rbind(c(a = 3, b = 4))))
+  expect_equal(modes(x, global = TRUE), median(x))
+  x <- dist_multivariate_t(3, mu, sigma)
+  expect_equal(modes(x, global = TRUE), median(x))
+
+  alpha <- c(2, 3, 5)
+  x <- dist_dirichlet(list(alpha))
+  m <- modes(x, global = TRUE)
+  expect_equal(m, rbind((alpha - 1) / 7))
+  p <- rbind(m, m + c(0.01, -0.01, 0), m + c(0, 0.01, -0.01), m + c(-0.01, 0, 0.01))
+  y <- apply(p, 1, function(v) sum((alpha - 1) * log(v)))
+  expect_equal(which.max(y), 1)
+  expect_error(modes(dist_dirichlet(list(c(1, 2)))), "above 1")
+
+  # Different numbers of variates
+  x <- c(dist_normal(5), x, NA)
+  expect_equal(modes(x, global = TRUE), list(5, m, NA_real_))
+})

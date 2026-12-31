@@ -154,4 +154,7 @@ covariance.dist_pareto <- function(x, ...){
 }
 
 #' @export
+modes.dist_pareto <- function(x, ...) as.list(ifelse(is.na(x[["shape"]] + x[["scale"]]), NA_real_, 0))
+
+#' @export
 is_dist_unimodal.dist_pareto <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

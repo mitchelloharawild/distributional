@@ -279,6 +279,12 @@ kurtosis.dist_f <- function(x, ...) {
 }
 
 #' @export
+modes.dist_f <- function(x, ...) {
+  if (!is.null(x[["ncp"]])) return(NextMethod())
+  as.list(pmax(1 - 2 / x[["df1"]], 0) / (1 + 2 / x[["df2"]]))
+}
+
+#' @export
 is_dist_unimodal.dist_f <- function(x, ...) {
   # Noncentral distributions can have a second mode at 0
   rep_len(if (is.null(x[["ncp"]])) TRUE else NA, vctrs::vec_size(x))

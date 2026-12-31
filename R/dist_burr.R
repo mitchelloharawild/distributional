@@ -155,4 +155,11 @@ covariance.dist_burr <- function(x, ...){
 }
 
 #' @export
+modes.dist_burr <- function(x, ...) {
+  s1 <- x[["s1"]]
+  s2 <- x[["s2"]]
+  as.list((pmax(s2 - 1, 0) / (s1 * s2 + 1))^(1 / s2) / x[["r"]])
+}
+
+#' @export
 is_dist_unimodal.dist_burr <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))

@@ -170,6 +170,9 @@ skewness.dist_normal <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 kurtosis.dist_normal <- function(x, ...) rep_len(0, vctrs::vec_size(x))
 
 #' @export
+modes.dist_normal <- function(x, ...) as.list(x[["mu"]])
+
+#' @export
 is_dist_unimodal.dist_normal <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
 
 #' @export
