@@ -117,3 +117,9 @@ support.dist_horseshoe <- function(x, ...) {
     rep_len(list(c(FALSE, FALSE)), n)
   )
 }
+
+#' @export
+is_dist_unimodal.dist_horseshoe <- function(x, ...) rep_len(TRUE, vec_size(x))
+
+#' @export
+is_dist_symmetric.dist_horseshoe <- function(x, ...) rep_len(TRUE, vec_size(x))

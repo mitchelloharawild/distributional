@@ -99,3 +99,9 @@ test_that("Horseshoe distribution is vectorised over several distributions", {
   p <- cdf(dist, 0)
   expect_equal(p, rep(0.5, 3), tolerance = 0.02)
 })
+
+test_that("Horseshoe distribution - predicates", {
+  dist <- dist_horseshoe(c(1, 2), 1)
+  expect_identical(is_dist_unimodal(dist), c(TRUE, TRUE))
+  expect_identical(is_dist_symmetric(dist), c(TRUE, TRUE))
+})
