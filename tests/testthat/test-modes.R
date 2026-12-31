@@ -81,6 +81,7 @@ test_that("Modes of continuous distributions from their density", {
   # At the limits of the support
   expect_identical(modes_search(dist_elem(dist_exponential(2), 1L), 512), 0)
   expect_identical(mode_list(dist_truncated(dist_normal(), 1, 4)), list(1))
+  expect_equal(modes(dist_truncated(dist_normal(), c(0, -1), c(1, 0)), global = TRUE), c(0, 0), tolerance = 1e-12)
   # No formula
   expect_no_warning(m <- modes(dist_student_t(4, 1, 2, ncp = 1), global = TRUE))
   expect_equal(m, 1 + 2 * optimize(dt, c(0, 2), df = 4, ncp = 1, maximum = TRUE, tol = 1e-9)$maximum, tolerance = 1e-6)
@@ -128,6 +129,8 @@ test_that("Modes of flat peaks are their midpoints", {
   expect_equal(mode_list(dist_truncated(dist_uniform(0, 4), 1, 2)), list(1.5))
   x <- dist_quantile(list(0:3), list(c(0, 0.4, 0.6, 1)))
   expect_equal(mode_list(x), list(c(0.5, 2.5)))
+  expect_equal(modes(dist_truncated(dist_uniform(0, 4), 0, 1), global = TRUE), 0.5)
+  expect_equal(modes(dist_transformed(dist_uniform(0, 1), function(x) 3 * x, function(x) x / 3), global = TRUE), 1.5)
   # Narrow steps
   p <- c(seq(0, 0.5, length.out = 500), 0.503, seq(0.504, 1, length.out = 500))
   expect_equal(modes(dist_quantile(list(0:1000), list(p)), global = TRUE), 499.5)

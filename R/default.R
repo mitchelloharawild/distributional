@@ -483,6 +483,12 @@ modes_refine <- function(f, x, y, i) {
   upper <- last <- x[pmin(i + 1L, length(x))]
   todo <- which(y[i] < Inf & upper > lower)
   top <- y[i]
+  # Flat peaks with a large probability, with a tolerance for numerical error
+  flat <- vapply(seq_along(i), function(k) {
+    top[k] < Inf && diff(modes_flat_ends(NULL, x, y, out[k], top[k], 1e-7)) * exp(top[k]) > 0.01
+  }, logical(1L))
+  for (k in which(flat)) out[k] <- mean(modes_flat_ends(f, x, y, out[k], top[k], 1e-7))
+  todo <- setdiff(todo, which(flat))
   for (iter in seq_len(20L)) {
     if (!length(todo)) break
     at <- rep(lower[todo], each = 17L) + rep((upper - lower)[todo], each = 17L) * (0:16 / 16)
@@ -523,16 +529,30 @@ modes_refine <- function(f, x, y, i) {
 # The middle of the flat peak around `at` with log density `top`, from the points `x`
 # with log densities `y`
 modes_flat_centre <- function(f, x, y, at, top) {
-  is_top <- function(y) y >= top - 1e-10
+  ends <- modes_flat_ends(f, x, y, at, top, 1e-10)
+  # Any density is level over a small enough range
+  if (diff(ends) * exp(top) < 1e-8) return(at)
+  # A smooth peak at a limit has a wider level range with a larger tolerance
+  limit <- ends[ends %in% range(x)]
+  if (length(limit) && diff(modes_flat_ends(f, x, y, at, top, 1e-8)) > 2 * diff(ends)) {
+    limit <- limit[y[match(limit, x)] >= top - 1e-12]
+    return(c(limit, at)[1L])
+  }
+  mean(ends)
+}
+
+# The ends of the range around `at` with log densities within `tol` of `top`. These are
+# points in `x`, or found between them if there is a function `f` for the log density.
+modes_flat_ends <- function(f, x, y, at, top, tol) {
+  is_top <- function(y) y >= top - tol
   o <- order(x)
   x <- x[o]
   runs <- hdr_runs(is_top(y[o]), x)
   r <- which(x[runs$start] <= at & x[runs$end] >= at)[1L]
   ends <- c(runs$start[r], runs$end[r])
+  if (is.null(f)) return(x[ends])
   beyond <- pmin(pmax(ends + c(-1L, 1L), 1L), length(x))
-  ends <- hdr_bisect(x[ends], x[beyond], function(at) is_top(f(at)))
-  # Any density is level over a small enough range
-  if (diff(ends) * exp(top) < 1e-8) at else mean(ends)
+  hdr_bisect(x[ends], x[beyond], function(at) is_top(f(at)))
 }
 
 # The highest point of a cubic fitted to the log densities `y` at `x`, once they are level
