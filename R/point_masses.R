@@ -432,6 +432,7 @@ point_mass_search <- function(x, tol = 1e-4) {
   lower <- as.vector(q[-(m + 2L), ])
   upper <- as.vector(q[-1L, ])
   use <- which(upper > lower)
+  if (!length(use)) return(none)
   id <- id[use]
   at <- cbind(lower[use] + outer(upper[use] - lower[use], 0:7 / 8), upper[use])
   p <- function(at) {

@@ -120,3 +120,12 @@ test_that("generate.dist_default() finds the quantiles of all draws at once", {
   ))
   expect_error(generate(mv, 2), "needs a `generate\\(\\)` method")
 })
+
+test_that("Families without quantiles have no point masses to find", {
+  # The c.d.f. of no distributions can be `NULL` for families in other packages
+  x <- new_test_dist("dist_test_no_quantiles", list(
+    quantile = function(x, p, ...) rep(NA_real_, vctrs::vec_size(x)),
+    cdf = function(x, q, ...) if (vctrs::vec_size(x)) rep(NA_real_, vctrs::vec_size(x))
+  ))
+  expect_length(point_mass_parts(x)$x, 0)
+})
