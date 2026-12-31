@@ -236,7 +236,7 @@ is_dist_symmetric.dist_default <- function(x, ...){
     pts <- if (is_lattice(x)) lattice_points(x)
     if (length(pts)) {
       # The points and their masses are the same when reversed
-      mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
+      mass <- density(vctrs::vec_rep(x, length(pts)), pts)
       pts <- as.double(pts[mass > 0])
       mass <- mass[mass > 0]
       return(all(abs(mass - rev(mass)) < 1e-10) && diff(range(pts + rev(pts))) < 1e-8)
@@ -570,7 +570,7 @@ modes_mass <- function(x, at) {
     p <- matrix(cdf(wrap_dist(list(x)), at)[[1L]], ncol = 2L)
     return(p[, 1L] - p[, 2L])
   }
-  mass <- point_mass(vctrs::vec_rep(x, length(at)), at)
+  mass <- point_mass_at(wrap_dist(list(vctrs::vec_rep(x, length(at)))), at)
   mass[is.na(mass)] <- 0
   mass
 }
@@ -657,7 +657,7 @@ hdr_threshold <- function(x, size, n) {
   # Distributions on the integers have a threshold from their point masses
   pts <- if (is_lattice(x)) lattice_points(x)
   if (length(pts)) {
-    mass <- point_mass(vctrs::vec_rep(x, length(pts)), pts)
+    mass <- density(vctrs::vec_rep(x, length(pts)), pts)
     if (!anyNA(mass)) {
       return(hdr_threshold_mass(log(mass[mass > 0]), mass[mass > 0], size))
     }

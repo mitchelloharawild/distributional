@@ -185,7 +185,7 @@ hdr_intervals <- function(dist, threshold, level, n) {
   }
   pts <- if (is_lattice(raw)) lattice_points(raw)
   if (length(pts)) {
-    mass <- point_mass(rep(dist, length(pts)), pts)
+    mass <- density(dist, c(pts, pts[1L]))[[1L]][seq_along(pts)]
     keep <- mass > 0
     pts <- as.double(pts[keep])
     mass <- mass[keep]
@@ -278,7 +278,7 @@ hdr_limits <- function(dist, threshold, x, y, lim, inside = NULL) {
 # The probability in each interval of a continuous `dist`
 hdr_mass <- function(dist, lower, upper) {
   if (!length(lower)) return(numeric())
-  mass <- point_mass(rep(dist, length(lower)), lower)
+  mass <- point_mass_at(rep(dist, length(lower)), lower)
   mass[is.na(mass)] <- 0
   cdf(dist, upper)[[1L]] - cdf(dist, lower)[[1L]] + mass
 }
