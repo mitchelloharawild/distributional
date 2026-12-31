@@ -112,13 +112,17 @@ requiring the inverse of \eqn{g} (so \eqn{g} may be non-monotonic):
 where \eqn{Q_X} is the quantile function of \eqn{X}. For smooth
 transformations this is computed for all of the distributions together with
 a fixed quadrature rule, using the substitution \eqn{p = \Phi(z)}{p = Phi(z)}.
-If a second rule doesn't agree (to a relative tolerance of 1e-10), it is
-integrated adaptively with \code{\link[stats:integrate]{stats::integrate()}}, which is much slower.
-This is usually because \eqn{g(Q_X(p))} has a kink, jump or singularity, or
-is heavy tailed. In adaptive integration the far tails of \eqn{X}, which can't be resolved
-by probabilities near 1, are instead integrated as
+If a second rule doesn't agree (to a relative tolerance of 1e-10), these
+are integrated adaptively, which is slower. This is usually because
+\eqn{g(Q_X(p))} has a kink, jump or singularity, or is heavy tailed. Any
+that still aren't accurate are integrated one at a time with
+\code{\link[stats:integrate]{stats::integrate()}}, which is much slower. In adaptive integration the far
+tails of \eqn{X}, which can't be resolved by probabilities near 1, are
+instead integrated as
 \eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
-\eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
+\eqn{X}. A narrow peak of \eqn{g} between the points used can be missed
+without a warning, such as an indicator of a very short interval. The
+probability of an interval is better found with \code{cdf()}. When \eqn{X} is discrete on the integers, the expectation is
 instead summed over its support,
 \eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}. When \eqn{X} is a sample
 (\code{\link[=dist_sample]{dist_sample()}}), its draws are transformed.

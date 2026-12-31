@@ -37,6 +37,10 @@
   expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
   that can't be computed accurately return `NA` with a warning. The returned
   values change for any non-linear transformation (#180).
+* `mean()` and `variance()` of transformations with kinks, jumps, or heavy or
+  infinite tails are computed for all of the distributions together, such as
+  `mean(exp(dist_student_t(4, mu, 0.02)))`. They are also more accurate for
+  transformations with jumps, such as `floor()`.
 * `mean()` and `variance()` of transformations which are undefined for some
   values, such as `sqrt(dist_normal(5, 1))`, ignore these values if they are in
   the tails with a probability of at most 1e-4. This is the same as limiting the
