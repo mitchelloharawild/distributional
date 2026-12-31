@@ -87,6 +87,8 @@ test_that("Modes of continuous distributions from their density", {
   expect_equal(modes(log(dist_gamma(2, 1)), global = TRUE), log(2), tolerance = 1e-6)
   expect_equal(modes(exp(dist_normal(0, 0.5) + 0), global = TRUE), exp(-0.25), tolerance = 1e-6)
   expect_equal(modes(dist_uniform(0, 1) + dist_uniform(0, 1), global = TRUE), 1, tolerance = 1e-4)
+  x <- dist_mixture(dist_normal(), dist_normal(8), weights = c(0.5, 0.5)) + dist_uniform(0, 1)
+  expect_equal(mode_list(x), list(c(0.5, 8.5)), tolerance = 1e-3)
 })
 
 test_that("Modes of mixtures", {

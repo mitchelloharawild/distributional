@@ -517,7 +517,9 @@ mode_points <- function(x, n) {
 
 #' @export
 mode_points.dist_default <- function(x, n) {
-  p <- c(0, 10^-(12:4), stats::ppoints(n - 1), 0.5, 1 - 10^-(4:12), 1)
+  # The density of a convolution isn't accurate in the far tails
+  tail <- if (inherits(x, "dist_convolved")) numeric() else 10^-(12:4)
+  p <- c(0, tail, stats::ppoints(n - 1), 0.5, 1 - tail, 1)
   pts <- suppressWarnings(quantile(wrap_dist(list(x)), p), classes = "simpleWarning")
   pts <- as.double(pts[[1L]])
   sort(unique(pts[is.finite(pts)]))
