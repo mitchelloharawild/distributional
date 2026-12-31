@@ -297,6 +297,30 @@ mixture_dim <- function(x) {
   dim(dist_elem(field(x, "dist")[[1L]], 1L))
 }
 
+#' @export
+modes.dist_mixture <- function(x, ...) {
+  if (vec_size(x) != 1L || mixture_dim(x) > 1L) return(NextMethod())
+  # The density of a sample is found from a new estimate at each point, so use one
+  # estimate for all points
+  comps <- mixture_components(x)
+  drawn <- vapply(comps, function(d) inherits(d, "dist_sample") && is.double(d[["x"]]), logical(1L))
+  if (any(drawn)) {
+    comps[drawn] <- lapply(comps[drawn], function(d) {
+      d <- stats::density(d[["x"]], n = 4096, na.rm = TRUE)
+      dist_elem(suppressMessages(dist_density(list(d$x), list(d$y))), 1L)
+    })
+    w <- field(x, "w")[[1L]]
+    x <- dist_elem(inject(dist_mixture(!!!lapply(comps, function(d) wrap_dist(list(d))), weights = w[w > 0])), 1L)
+  }
+  modes.dist_default(x, ...)
+}
+
+# Components with a small weight can be missed by the quantiles of the mixture
+#' @export
+mode_points.dist_mixture <- function(x, n) {
+  sort(unique(c(NextMethod(), unlist(lapply(mixture_components(x), mode_points, n = n)))))
+}
+
 mixture_family <- function(object, fam, recursive = FALSE, ...) {
   if (!recursive) return(rep_len(fam, vec_size(object)))
   comps <- field(object, "dist")

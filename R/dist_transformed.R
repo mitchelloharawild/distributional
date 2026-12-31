@@ -855,6 +855,22 @@ is_dist_unimodal.dist_transformed <- function(x, ...) {
 }
 
 #' @export
+modes.dist_transformed <- function(x, ...) {
+  if (all(vapply(x[["transform"]], is_identity, logical(1L)))) {
+    return(apply_dist(x[["dist"]], modes, ..., .ptype = list()))
+  }
+  NextMethod()
+}
+
+#' @export
+mode_points.dist_transformed <- function(x, n) {
+  lim <- as.double(quantile(wrap_dist(list(x)), c(0, 1))[[1L]])
+  pts <- mode_points(dist_elem(x[["dist"]], 1L), n)
+  pts <- c(lim, suppressWarnings(x[["transform"]][[1L]](pts)))
+  sort(unique(pts[is.finite(pts)]))
+}
+
+#' @export
 variance.dist_transformed <- covariance.dist_transformed
 
 #' @method Math dist_transformed

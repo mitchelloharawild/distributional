@@ -90,3 +90,9 @@ generate.dist_studentized_range <- function(x, times, ...){
     sizes = times
   )
 }
+
+#' @export
+modes.dist_studentized_range <- function(x, ...){
+  warn("The modes of the studentized range distribution are not supported, as it has no `density()`, returning `NA`.")
+  rep_len(list(NA_real_), vec_size(x))
+}

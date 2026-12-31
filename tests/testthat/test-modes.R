@@ -68,3 +68,122 @@ test_that("Return types of modes() for multivariate distributions", {
 
   expect_error(modes(dist_multinomial(3, list(c(0.3, 0.7)))), "multivariate `multinomial`")
 })
+
+test_that("Modes of continuous distributions from their density", {
+  expect_mode <- function(x, m, tolerance = 1e-6) {
+    expect_equal(modes_search(dist_elem(x, 1L), 512), m, tolerance = tolerance)
+  }
+  expect_mode(dist_normal(2, 3), 2)
+  expect_mode(dist_cauchy(1e6, 1e-3), 1e6, tolerance = 1e-12)
+  expect_mode(dist_gamma(3, 2), 1)
+  expect_mode(dist_laplace(1, 2), 1)
+  expect_mode(dist_lognormal(0, 5), exp(-25))
+  # At the limits of the support
+  expect_identical(modes_search(dist_elem(dist_exponential(2), 1L), 512), 0)
+  expect_identical(mode_list(dist_truncated(dist_normal(), 1, 4)), list(1))
+  # No formula
+  expect_no_warning(m <- modes(dist_student_t(4, 1, 2, ncp = 1), global = TRUE))
+  expect_equal(m, 1 + 2 * optimize(dt, c(0, 2), df = 4, ncp = 1, maximum = TRUE, tol = 1e-9)$maximum, tolerance = 1e-6)
+  expect_equal(modes(log(dist_gamma(2, 1)), global = TRUE), log(2), tolerance = 1e-6)
+  expect_equal(modes(exp(dist_normal(0, 0.5) + 0), global = TRUE), exp(-0.25), tolerance = 1e-6)
+  expect_equal(modes(dist_uniform(0, 1) + dist_uniform(0, 1), global = TRUE), 1, tolerance = 1e-4)
+})
+
+test_that("Modes of mixtures", {
+  x <- dist_mixture(dist_normal(-3, 1), dist_normal(3, 0.5), weights = c(0.6, 0.4))
+  expect_equal(mode_list(x), list(c(-3, 3)), tolerance = 1e-6)
+  expect_equal(modes(x, global = TRUE), 3, tolerance = 1e-6)
+  expect_equal(mode_list(0.3 * x), list(c(-0.9, 0.9)), tolerance = 1e-6)
+  # Components that aren't separate
+  x <- dist_mixture(dist_normal(-1, 1), dist_normal(1, 1), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(0), tolerance = 1e-6)
+  # Equal peaks give the lowest
+  x <- dist_mixture(dist_normal(-3), dist_normal(3), weights = c(0.5, 0.5))
+  expect_equal(modes(x, global = TRUE), -3, tolerance = 1e-6)
+})
+
+test_that("Modes of narrow peaks in mixtures", {
+  narrow <- function(w) {
+    dist_mixture(dist_normal(0, 1), dist_normal(5, 0.001), weights = c(1 - w, w))
+  }
+  for (w in c(1e-3, 1e-4, 1e-6)) {
+    expect_equal(modes(narrow(w))[[1]], c(0, 5), tolerance = 1e-7)
+  }
+  expect_equal(modes(c(narrow(0.002), narrow(1e-4)), global = TRUE), c(5, 0), tolerance = 1e-7)
+  expect_equal(modes(0.5 * narrow(1e-4))[[1]], c(0, 2.5), tolerance = 1e-7)
+  expect_equal(modes(dist_truncated(narrow(1e-4), -1, 6))[[1]], c(0, 5), tolerance = 1e-7)
+})
+
+test_that("Modes of flat peaks are their midpoints", {
+  x <- dist_mixture(dist_uniform(0, 1), dist_uniform(2, 3), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(c(0.5, 2.5)))
+  expect_equal(modes(x, global = TRUE), 0.5)
+  # A lower flat part beside a peak isn't a mode
+  x <- dist_mixture(dist_uniform(0, 1), dist_uniform(0, 4), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(0.5))
+  expect_equal(mode_list(dist_truncated(dist_uniform(0, 4), 1, 2)), list(1.5))
+  x <- dist_quantile(list(0:3), list(c(0, 0.4, 0.6, 1)))
+  expect_equal(mode_list(x), list(c(0.5, 2.5)))
+  # Narrow steps
+  p <- c(seq(0, 0.5, length.out = 500), 0.503, seq(0.504, 1, length.out = 500))
+  expect_equal(modes(dist_quantile(list(0:1000), list(p)), global = TRUE), 499.5)
+})
+
+test_that("Modes with an infinite density", {
+  expect_equal(mode_list(dist_beta(0.5, 0.5)), list(c(0, 1)))
+  expect_equal(modes(dist_beta(0.5, 0.5), global = TRUE), 0)
+  expect_equal(mode_list(dist_normal()^2), list(0))
+  x <- dist_mixture(dist_beta(0.5, 0.5), dist_normal(3), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(c(0, 1, 3)), tolerance = 1e-6)
+  expect_equal(modes(x, global = TRUE), 0)
+  # At a limit that isn't in the support
+  x <- exp(dist_student_t(5))
+  expect_equal(mode_list(x), list(c(0, exp(-1))), tolerance = 1e-6)
+  expect_equal(modes(x, global = TRUE), 0)
+})
+
+test_that("Modes of samples", {
+  x <- c(qnorm(ppoints(200)), qnorm(ppoints(100), 8))
+  expect_equal(modes(dist_sample(list(x)))[[1]], c(0, 8), tolerance = 0.01)
+  expect_equal(modes(dist_sample(list(x)), global = TRUE), 0, tolerance = 0.01)
+  mix <- dist_mixture(dist_sample(list(x)), dist_normal(20), weights = c(0.5, 0.5))
+  expect_equal(modes(mix)[[1]], c(0, 8, 20), tolerance = 0.01)
+  expect_equal(modes(dist_sample(list(c(2, NA), c(3, 3))), global = TRUE), c(2, 3))
+  expect_error(modes(dist_sample(list(cbind(x, x)))), "multivariate `sample`")
+})
+
+test_that("Distributions without a density have unknown modes", {
+  expect_warning(m <- modes(dist_studentized_range(3, 10, 1), global = TRUE), "studentized range")
+  expect_identical(m, NA_real_)
+})
+
+test_that("Returned modes are the highest points", {
+  x <- c(
+    dist_mixture(dist_gamma(2, 1), dist_normal(6), dist_student_t(3, 12), weights = c(0.5, 0.3, 0.2)),
+    dist_gh(0, 1, 0.5, 0.1), dist_gk(0, 1, 0.5, 0.1), dist_chisq(3, 2), dist_f(5, 8, 2),
+    exp(dist_mixture(dist_normal(0, 0.3), dist_normal(2, 0.3), weights = c(0.5, 0.5))),
+    dist_beta(3, 2), dist_poisson(3.5), dist_uniform(0, 1)
+  )
+  all <- modes(x)
+  top <- modes(x, global = TRUE)
+  for (i in seq_along(x)) {
+    expect_true(top[i] %in% all[[i]])
+    expect_false(is.unsorted(all[[i]]))
+    if (isTRUE(is_dist_unimodal(x[i]))) expect_length(all[[i]], 1L)
+    if (is_dist_discrete(x[i])) next
+    s <- diff(quantile(x[i], c(0.4, 0.6))[[1]])
+    near <- outer(all[[i]], c(0, -0.1, -0.01, 0.01, 0.1) * s, `+`)
+    y <- matrix(density(x[i], as.vector(near), log = TRUE)[[1]], nrow = nrow(near))
+    expect_true(all(y[, 1] >= y[, -1] - 1e-8))
+    q <- quantile(x[i], ppoints(500))[[1]]
+    expect_gte(density(x[i], top[i]), max(density(x[i], q)[[1]]) - 1e-8)
+  }
+})
+
+test_that("Modes of families with only a density and quantiles", {
+  registerS3method("density", "dist_modes_ext", function(x, at, ...) stats::dnorm(at, x[["m"]]), asNamespace("stats"))
+  registerS3method("quantile", "dist_modes_ext", function(x, p, ...) stats::qnorm(p, x[["m"]]), asNamespace("stats"))
+  x <- new_dist(m = c(1, 2), class = "dist_modes_ext")
+  expect_equal(modes(x, global = TRUE), c(1, 2), tolerance = 1e-6)
+  expect_equal(mode_list(x), list(1, 2), tolerance = 1e-6)
+})

@@ -288,6 +288,13 @@ quantile.dist_truncated <- function(x, p, ..., tail = "lower"){
 }
 
 #' @export
+mode_points.dist_truncated <- function(x, n) {
+  pts <- mode_points(dist_elem(x[["dist"]], 1L), n)
+  pts <- c(NextMethod(), pts[pts >= x[["lower"]] & pts <= x[["upper"]]])
+  sort(unique(pts))
+}
+
+#' @export
 cdf.dist_truncated <- function(x, q, ..., tail = "lower"){
   q_lwr <- q < x[["lower"]]
   q_upr <- q > x[["upper"]]

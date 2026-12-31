@@ -362,10 +362,7 @@ modes.dist_default <- function(x, n = 512, ...){
   }
   dx <- wrap_dist(list(x))
   if (anyNA(suppressWarnings(quantile(dx, 0.5)))) return(list(NA_real_))
-  if (!is_dist_discrete(x) %in% TRUE) {
-    abort(sprintf("The modes of `%s` distributions are not supported.", family(x)))
-  }
-  list(modes_discrete(x, n))
+  list(if (is_dist_discrete(x) %in% TRUE) modes_discrete(x, n) else modes_search(x, n))
 }
 
 # The highest mode of each distribution in the slot `x`, or the first if tied
@@ -383,8 +380,147 @@ global_mode <- function(x, n, ...) {
 modes_highest <- function(x, at) {
   x <- hdr_unwrap(x)
   y <- if (is_dist_continuous(x) %in% FALSE) log(modes_mass(x, at))
-  if (is.null(y) || all(y == -Inf)) y <- log_density(vctrs::vec_rep(x, length(at)), at)
+  if (is.null(y) || all(y == -Inf)) {
+    y <- log_density(vctrs::vec_rep(x, length(at)), at)
+    # The density beside a limit that isn't in the support
+    if (any(y == -Inf)) {
+      beside <- c(at - 1e-9 * diff(range(at)), at + 1e-9 * diff(range(at)))
+      beside <- log_density(vctrs::vec_rep(x, length(beside)), beside)
+      y <- pmax(y, apply(matrix(beside, ncol = 2L), 1L, max))
+    }
+  }
   at[which(y == Inf | y >= max(y) - 1e-8)[1L]]
+}
+
+# Search for the peaks in the density of one raw distribution `x`
+modes_search <- function(x, n) {
+  dx <- wrap_dist(list(x))
+  f <- function(at) {
+    # Precision warnings for the far tails don't affect the search
+    y <- suppressWarnings(log_density(dx, c(at, at[1L])), classes = "simpleWarning")
+    y <- y[[1L]][seq_along(at)]
+    replace(y, is.na(y), -Inf)
+  }
+  pts <- mode_points(x, n)
+  # Gaps in the support are between the quantiles
+  pts <- sort(unique(c(pts, pts[-1L] - diff(pts) / 2)))
+  if (length(pts) < 2L) return(pts)
+  y <- f(pts)
+  i <- modes_peaks(y)
+  if (!length(i)) return(NA_real_)
+  if (isTRUE(is_dist_unimodal(x))) i <- i[which.max(y[i])]
+  modes_refine(f, pts, y, i)
+}
+
+# The positions of the peaks in the log densities `y`, which are higher than the lowest
+# points on either side by more than `tol` so that numerical error is ignored
+modes_peaks <- function(y, tol = 1e-6) {
+  out <- integer()
+  high <- low <- 1L
+  rising <- TRUE
+  for (i in seq_along(y)) {
+    if (rising) {
+      if (y[i] > y[high]) high <- i
+      if (y[i] < y[high] - tol) {
+        out <- c(out, high)
+        low <- i
+        rising <- FALSE
+      }
+    } else {
+      if (y[i] < y[low]) low <- i
+      if (y[i] > y[low] + tol) {
+        high <- i
+        rising <- TRUE
+      }
+    }
+  }
+  if (rising && y[high] > -Inf) c(out, high) else out
+}
+
+# Find the highest point near each of the peaks `i` in the log densities `y` at `x`, or
+# the middle of flat peaks. The range around each peak is repeatedly divided into 16, with
+# all points evaluated together.
+modes_refine <- function(f, x, y, i) {
+  out <- x[i]
+  lower <- first <- x[pmax(i - 1L, 1L)]
+  upper <- last <- x[pmin(i + 1L, length(x))]
+  todo <- which(y[i] < Inf & upper > lower)
+  top <- y[i]
+  for (iter in seq_len(20L)) {
+    if (!length(todo)) break
+    at <- rep(lower[todo], each = 17L) + rep((upper - lower)[todo], each = 17L) * (0:16 / 16)
+    at_y <- matrix(f(at), nrow = 17L)
+    at <- matrix(at, nrow = 17L)
+    done <- logical(length(todo))
+    for (j in seq_along(todo)) {
+      k <- todo[j]
+      # The current point is kept unless another is higher
+      xk <- c(out[k], at[, j])
+      yk <- c(top[k], at_y[, j])
+      best <- which.max(yk)
+      out[k] <- xk[best]
+      top[k] <- yk[best]
+      done[j] <- TRUE
+      if (top[k] == Inf) next
+      if (sum(at_y[, j] > top[k] - 1e-12) >= 3L) {
+        out[k] <- modes_flat_centre(f, c(xk, x), c(yk, y), out[k], top[k])
+      } else if (top[k] - min(yk) < 1e-8) {
+        out[k] <- modes_vertex(xk, yk)
+      } else {
+        # The current point can be repeated in `at` with rounding error
+        eps <- (upper[k] - lower[k]) / 1000
+        lower[k] <- max(xk[xk < out[k] - eps], lower[k])
+        upper[k] <- min(xk[xk > out[k] + eps], upper[k])
+        done[j] <- upper[k] - lower[k] <= 4 * .Machine$double.eps * abs(out[k])
+      }
+    }
+    todo <- todo[!done]
+  }
+  # Peaks can be at a limit which isn't in the support
+  near <- 1e-9 * (last - first)
+  out <- ifelse(out > first & out - first < near & lower == first, first, out)
+  out <- ifelse(out < last & last - out < near & upper == last, last, out)
+  sort(unique(out))
+}
+
+# The middle of the flat peak around `at` with log density `top`, from the points `x`
+# with log densities `y`
+modes_flat_centre <- function(f, x, y, at, top) {
+  is_top <- function(y) y >= top - 1e-10
+  o <- order(x)
+  x <- x[o]
+  runs <- hdr_runs(is_top(y[o]), x)
+  r <- which(x[runs$start] <= at & x[runs$end] >= at)[1L]
+  ends <- c(runs$start[r], runs$end[r])
+  beyond <- pmin(pmax(ends + c(-1L, 1L), 1L), length(x))
+  ends <- hdr_bisect(x[ends], x[beyond], function(at) is_top(f(at)))
+  # Any density is level over a small enough range
+  if (diff(ends) * exp(top) < 1e-8) at else mean(ends)
+}
+
+# The highest point of a parabola fitted to the log densities `y` at `x`, or the point
+# with the highest density if this is at one end
+modes_vertex <- function(x, y) {
+  best <- x[which.max(y)]
+  if (best == min(x) || best == max(x)) return(best)
+  z <- (x - best) / (max(x) - min(x))
+  b <- qr.coef(qr(cbind(1, z, z^2)), y - max(y))
+  out <- best - b[[2L]] / (2 * b[[3L]]) * (max(x) - min(x))
+  if (b[[3L]] < 0 && out > min(x) && out < max(x)) out else best
+}
+
+# The points used to search for the peaks in the density of one raw distribution `x`,
+# which are close together where its values are likely
+mode_points <- function(x, n) {
+  UseMethod("mode_points")
+}
+
+#' @export
+mode_points.dist_default <- function(x, n) {
+  p <- c(0, 10^-(12:4), stats::ppoints(n - 1), 0.5, 1 - 10^-(4:12), 1)
+  pts <- suppressWarnings(quantile(wrap_dist(list(x)), p), classes = "simpleWarning")
+  pts <- as.double(pts[[1L]])
+  sort(unique(pts[is.finite(pts)]))
 }
 
 # The possible values of a discrete distribution which are tied with, or more likely

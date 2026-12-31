@@ -239,6 +239,19 @@ median.dist_sample <- function(x, na.rm = FALSE, ...){
 }
 
 #' @export
+modes.dist_sample <- function(x, n = 512, ...){
+  if (sample_is_mv(x) || !is.double(x[["x"]])) return(NextMethod())
+  lapply(seq_len(nrow(x[["x"]])), function(i) {
+    xs <- x[["x"]][i, ]
+    xs <- xs[!is.na(xs)]
+    if (length(unique(xs)) < 2L) return(c(xs, NA_real_)[1L])
+    d <- stats::density(xs, n = max(4096, n))
+    # Very small densities are only rounding error
+    d$x[modes_peaks(log(ifelse(d$y < 1e-12 * max(d$y), 0, d$y)))]
+  })
+}
+
+#' @export
 covariance.dist_sample <- function(x, ...){
   xs <- x[["x"]]
   if(sample_is_mv(x)) {
