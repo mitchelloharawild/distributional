@@ -94,8 +94,47 @@ test_that("Horseshoe distribution is vectorised over several distributions", {
   draws <- generate(dist, list(c(2L, 0L, 5L)))
   expect_equal(lengths(draws), c(2L, 0L, 5L))
 
-  # The numerical cdf() is Monte Carlo, so compare with a tolerance
+  expect_equal(cdf(dist, 0), rep(0.5, 3))
+})
+
+test_that("Horseshoe distribution - quantile and cdf", {
+  lambda <- c(0.5, 1, 2, 3)
+  tau <- c(1, 1, 3, 0.1)
+  dist <- dist_horseshoe(lambda, tau)
+  p <- c(0, 0.01, 0.3, 0.5, 0.975, 1)
+  q <- c(-Inf, -3, 0, 1, Inf)
+
+  for (i in seq_along(dist)) {
+    sigma <- lambda[i] * tau[i]
+    expect_equal(quantile(dist, p)[[i]], qnorm(p, 0, sigma))
+    expect_equal(quantile(dist, p, tail = "upper")[[i]], qnorm(p, 0, sigma, lower.tail = FALSE))
+    expect_equal(quantile(dist, log(p), log = TRUE)[[i]], qnorm(p, 0, sigma))
+    expect_equal(cdf(dist, q)[[i]], pnorm(q, 0, sigma))
+    expect_equal(cdf(dist, q, tail = "upper")[[i]], pnorm(q, 0, sigma, lower.tail = FALSE))
+    expect_equal(cdf(dist, q, log = TRUE)[[i]], pnorm(q, 0, sigma, log.p = TRUE))
+  }
+  expect_equal(quantile(dist, 0), rep(-Inf, 4))
+  expect_equal(quantile(dist, 1), rep(Inf, 4))
+})
+
+test_that("Horseshoe distribution - density, cdf and draws are consistent", {
+  dist <- dist_horseshoe(c(0.5, 2, 3), c(1, 3, 0.1))
+
   set.seed(1)
-  p <- cdf(dist, 0)
-  expect_equal(p, rep(0.5, 3), tolerance = 0.02)
+  draws <- generate(dist, 1e4)
+  for (i in seq_along(dist)) {
+    area <- integrate(function(x) density(dist[i], x)[[1]], -Inf, 0.4)$value
+    expect_equal(cdf(dist[i], 0.4), area, tolerance = 1e-5)
+    expect_equal(mean(draws[[i]] <= 0.4), cdf(dist[i], 0.4), tolerance = 0.05)
+  }
+})
+
+test_that("Horseshoe distribution - moments", {
+  dist <- dist_horseshoe(c(0.001, 1, 2, NA), c(1, 1, 3, 1))
+
+  expect_equal(mean(dist), rep(0, 4))
+  expect_equal(variance(dist), c(1e-6, 1, 36, NA))
+  expect_equal(skewness(dist), rep(0, 4))
+  expect_equal(kurtosis(dist), rep(0, 4))
+  expect_equal(has_symmetry(dist), rep(TRUE, 4))
 })

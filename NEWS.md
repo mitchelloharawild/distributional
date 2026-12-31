@@ -353,6 +353,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   than those of the distribution, such as `dist_normal(-10, 1)^2` (as `sqrt()` is
   positive) and `sin(dist_normal(3, 0.1))`, are no longer 0 or 1. The inverse
   isn't used for these.
+* `cdf()`, `quantile()`, `mean()`, `variance()`, `skewness()`, `kurtosis()` and
+  `has_symmetry()` of `dist_horseshoe()` are now exact, matching its `density()`
+  and `generate()` given `lambda` and `tau`. The c.d.f. and quantiles were slow
+  and varied between calls, `quantile(dist_horseshoe(1, 1), 0)` was finite, and
+  `skewness()` and `kurtosis()` gave an error.
 
 ## Other changes
 

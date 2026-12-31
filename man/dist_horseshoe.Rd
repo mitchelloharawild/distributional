@@ -31,9 +31,9 @@ scale parameter \code{lambda} = \eqn{\lambda > 0} and global scale parameter
 
 \strong{Support}: \eqn{x \in \mathbb{R}}, the set of all real numbers.
 
-\strong{Mean}: \eqn{E(X)} — not available in closed form.
+\strong{Mean}: \eqn{E(X \mid \lambda, \tau) = 0}{E(X | lambda, tau) = 0}
 
-\strong{Variance}: \eqn{\mathrm{Var}(X)} — not available in closed form.
+\strong{Variance}: \eqn{\mathrm{Var}(X \mid \lambda, \tau) = \lambda^2 \tau^2}{Var(X | lambda, tau) = lambda^2 * tau^2}
 
 \strong{Probability density function (p.d.f)}:
 
@@ -52,6 +52,13 @@ characteristic horseshoe shrinkage behaviour.
 \examples{
 dist <- dist_horseshoe(lambda = c(0.5, 1, 2), tau = 1)
 dist
+
+mean(dist)
+variance(dist)
+
+cdf(dist, 1)
+
+quantile(dist, 0.7)
 
 \dontshow{if (requireNamespace("LaplacesDemon", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 support(dist)

@@ -23,9 +23,9 @@
 #'
 #'   **Support**: \eqn{x \in \mathbb{R}}, the set of all real numbers.
 #'
-#'   **Mean**: \eqn{E(X)} — not available in closed form.
+#'   **Mean**: \eqn{E(X \mid \lambda, \tau) = 0}{E(X | lambda, tau) = 0}
 #'
-#'   **Variance**: \eqn{\mathrm{Var}(X)} — not available in closed form.
+#'   **Variance**: \eqn{\mathrm{Var}(X \mid \lambda, \tau) = \lambda^2 \tau^2}{Var(X | lambda, tau) = lambda^2 * tau^2}
 #'
 #'   **Probability density function (p.d.f)**:
 #'
@@ -56,6 +56,13 @@
 #' @examples
 #' dist <- dist_horseshoe(lambda = c(0.5, 1, 2), tau = 1)
 #' dist
+#'
+#' mean(dist)
+#' variance(dist)
+#'
+#' cdf(dist, 1)
+#'
+#' quantile(dist, 0.7)
 #'
 #' @examplesIf requireNamespace("LaplacesDemon", quietly = TRUE)
 #' support(dist)
@@ -100,6 +107,26 @@ log_density.dist_horseshoe <- function(x, at, ..., na.rm = FALSE) {
 }
 
 #' @export
+quantile.dist_horseshoe <- function(x, p, ..., tail = "lower") {
+  stats::qnorm(p, 0, x[["lambda"]] * x[["tau"]], lower.tail = tail == "lower")
+}
+
+#' @export
+log_quantile.dist_horseshoe <- function(x, p, ..., tail = "lower") {
+  stats::qnorm(p, 0, x[["lambda"]] * x[["tau"]], log.p = TRUE, lower.tail = tail == "lower")
+}
+
+#' @export
+cdf.dist_horseshoe <- function(x, q, ..., tail = "lower") {
+  stats::pnorm(q, 0, x[["lambda"]] * x[["tau"]], lower.tail = tail == "lower")
+}
+
+#' @export
+log_cdf.dist_horseshoe <- function(x, q, ..., tail = "lower") {
+  stats::pnorm(q, 0, x[["lambda"]] * x[["tau"]], log.p = TRUE, lower.tail = tail == "lower")
+}
+
+#' @export
 generate.dist_horseshoe <- function(x, times, ..., na.rm = FALSE) {
   require_package("LaplacesDemon")
   vec_chop(
@@ -117,3 +144,20 @@ support.dist_horseshoe <- function(x, ...) {
     rep_len(list(c(FALSE, FALSE)), n)
   )
 }
+
+#' @export
+mean.dist_horseshoe <- function(x, ...) rep_len(0, vec_size(x))
+
+#' @export
+covariance.dist_horseshoe <- function(x, ...) {
+  (x[["lambda"]] * x[["tau"]])^2
+}
+
+#' @export
+skewness.dist_horseshoe <- function(x, ...) rep_len(0, vec_size(x))
+
+#' @export
+kurtosis.dist_horseshoe <- function(x, ...) rep_len(0, vec_size(x))
+
+#' @export
+has_symmetry.dist_horseshoe <- function(x, ...) rep_len(TRUE, vec_size(x))
