@@ -194,9 +194,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * Families which wrap other distributions now store a `distribution` vector in
   their `dist` field, rather than a single `dist_*` object.
 * `dist_horseshoe()` is now the heavy-tailed horseshoe distribution, with only the
-  global scale `tau` as a parameter. The `lambda` argument has been removed, as fixing
-  the local scale gave a normal distribution. Use `dist_normal(0, lambda * tau)` for
-  this. It also no longer needs the LaplacesDemon package.
+  global scale `tau` as a parameter. The `lambda` argument is deprecated, as fixing the
+  local scale gives a normal distribution. If used, `dist_normal(0, lambda * tau)` is
+  returned with a warning. It also no longer needs the LaplacesDemon package.
 
 ## Bug fixes
 

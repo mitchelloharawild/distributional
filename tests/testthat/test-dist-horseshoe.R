@@ -5,8 +5,24 @@ test_that("Horseshoe distribution - format, support and validation", {
   expect_equal(format(support(dist)), rep("R", 3))
   expect_error(dist_horseshoe(-1), "tau")
   expect_error(dist_horseshoe(0), "tau")
-  # The local scale is no longer a parameter
-  expect_error(dist_horseshoe(1, 1), "unused argument")
+})
+
+test_that("Horseshoe distribution - lambda is deprecated", {
+  rlang::local_options(lifecycle_verbosity = "warning")
+  expect_warning(
+    dist <- dist_horseshoe(lambda = c(0.5, 1, NA), tau = 2),
+    class = "lifecycle_warning_deprecated"
+  )
+  expect_equal(dist, dist_normal(0, c(1, 2, NA)))
+  # Arguments by position were in the other order
+  expect_warning(dist <- dist_horseshoe(c(0.5, 1), 2), class = "lifecycle_warning_deprecated")
+  expect_equal(dist, dist_normal(0, c(1, 2)))
+
+  rlang::local_options(lifecycle_verbosity = "quiet")
+  expect_error(dist_horseshoe(1, lambda = 0), "lambda")
+  expect_error(dist_horseshoe(1:3, lambda = 1:2), "recycle")
+  rlang::local_options(lifecycle_verbosity = "error")
+  expect_no_error(dist_horseshoe(1))
 })
 
 test_that("Horseshoe distribution - density is a scale mixture of normals", {

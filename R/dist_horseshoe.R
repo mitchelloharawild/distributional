@@ -11,6 +11,9 @@
 #'
 #' @param tau A positive numeric vector of global scale parameters
 #'   \eqn{\tau > 0}.
+#' @param lambda `r lifecycle::badge("deprecated")` Local scale parameters. A
+#'   horseshoe distribution with a known local scale is a normal distribution, so
+#'   this returns `dist_normal(0, lambda * tau)`.
 #'
 #' @details
 #'
@@ -88,10 +91,22 @@
 #'
 #' @name dist_horseshoe
 #' @export
-dist_horseshoe <- function(tau) {
+dist_horseshoe <- function(tau, lambda = lifecycle::deprecated()) {
   tau <- vec_cast(tau, double())
   if (any(tau <= 0, na.rm = TRUE)) {
     abort("The global scale parameter `tau` of a horseshoe distribution must be positive.")
+  }
+  if (lifecycle::is_present(lambda)) {
+    lifecycle::deprecate_warn(
+      "0.10.0", "dist_horseshoe(lambda)",
+      details = "Use `dist_normal(0, lambda * tau)` for a known local scale."
+    )
+    lambda <- vec_cast(lambda, double())
+    if (any(lambda <= 0, na.rm = TRUE)) {
+      abort("The local scale parameter `lambda` of a horseshoe distribution must be positive.")
+    }
+    scale <- vec_recycle_common(lambda = lambda, tau = tau)
+    return(dist_normal(0, scale$lambda * scale$tau))
   }
   new_dist(tau = tau, class = "dist_horseshoe")
 }

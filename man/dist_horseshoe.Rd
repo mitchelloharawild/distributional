@@ -4,11 +4,15 @@
 \alias{dist_horseshoe}
 \title{The Horseshoe distribution}
 \usage{
-dist_horseshoe(tau)
+dist_horseshoe(tau, lambda = lifecycle::deprecated())
 }
 \arguments{
 \item{tau}{A positive numeric vector of global scale parameters
 \eqn{\tau > 0}.}
+
+\item{lambda}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Local scale parameters. A
+horseshoe distribution with a known local scale is a normal distribution, so
+this returns \code{dist_normal(0, lambda * tau)}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
