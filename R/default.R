@@ -362,7 +362,13 @@ modes.dist_default <- function(x, n = 512, ...){
   }
   dx <- wrap_dist(list(x))
   if (anyNA(suppressWarnings(quantile(dx, 0.5)))) return(list(NA_real_))
-  list(if (is_dist_discrete(x) %in% TRUE) modes_discrete(x, n) else modes_search(x, n))
+  list(if (is_dist_discrete(x) %in% TRUE) {
+    modes_discrete(x, n)
+  } else if (is_dist_continuous(x) %in% FALSE) {
+    modes_mixed(x, n)
+  } else {
+    modes_search(x, n)
+  })
 }
 
 # The highest mode of each distribution in the slot `x`, or the first if tied
@@ -390,6 +396,37 @@ modes_highest <- function(x, at) {
     }
   }
   at[which(y == Inf | y >= max(y) - 1e-8)[1L]]
+}
+
+# The point masses of one raw distribution `x`, and the peaks in the density of what
+# remains. Only the most likely values of parts on the integers are used.
+modes_mixed <- function(x, n) {
+  parts <- point_mass_parts(wrap_dist(list(x)))
+  lattice <- is_lattice(parts$rest)
+  found <- parts$x
+  parts <- parts_enumerate(parts, which(lattice))
+  if (anyNA(parts$x)) {
+    rlang::warn("Cannot find all point masses of a distribution, so its modes are `NA`.")
+    return(NA_real_)
+  }
+  out <- found
+  if (any(lattice)) {
+    pts <- sort(unique(parts$x[seq_along(parts$x) > length(found)]))
+    out <- c(out, pts[modes_runs(modes_mass(x, pts))])
+  }
+
+  if (length(parts$rest)) {
+    rest <- parts$rest
+    if (length(rest) > 1L) {
+      rest <- inject(dist_mixture(!!!vec_chop(rest), weights = parts$rest_p / sum(parts$rest_p)))
+    }
+    peaks <- modes_search(dist_elem(rest, 1L), n)
+    # Peaks beside a point mass are the same peak
+    scale <- diff(quantile(rest, c(0.25, 0.75))[[1L]])
+    beside <- vapply(peaks, function(m) any(abs(m - out) < 1e-4 * scale), logical(1L))
+    out <- c(out, peaks[!beside %in% TRUE])
+  }
+  sort(unique(out))
 }
 
 # Search for the peaks in the density of one raw distribution `x`
@@ -518,7 +555,8 @@ mode_points <- function(x, n) {
 #' @export
 mode_points.dist_default <- function(x, n) {
   # The density of a convolution isn't accurate in the far tails
-  tail <- if (inherits(x, "dist_convolved")) numeric() else 10^-(12:4)
+  whole <- if (inherits(x, "dist_remainder")) dist_elem(x[["dist"]], 1L) else x
+  tail <- if (inherits(whole, "dist_convolved")) numeric() else 10^-(12:4)
   p <- c(0, tail, stats::ppoints(n - 1), 0.5, 1 - tail, 1)
   pts <- suppressWarnings(quantile(wrap_dist(list(x)), p), classes = "simpleWarning")
   pts <- as.double(pts[[1L]])

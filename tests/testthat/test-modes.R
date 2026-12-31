@@ -257,3 +257,78 @@ test_that("Modes of multivariate distributions", {
   x <- c(dist_normal(5), x, NA)
   expect_equal(modes(x, global = TRUE), list(5, m, NA_real_))
 })
+
+test_that("Modes of mixed distributions are their point masses and density peaks", {
+  # However small the point mass is
+  for (p in c(0.3, 0.01, 1e-6)) {
+    x <- dist_inflated(dist_normal(3), p)
+    expect_equal(mode_list(x), list(c(0, 3)), tolerance = 1e-6)
+    expect_identical(modes(x, global = TRUE), 0)
+  }
+  # A density peak at the point mass
+  expect_equal(mode_list(dist_inflated(dist_normal(), 0.2)), list(0))
+  expect_equal(mode_list(dist_inflated(dist_beta(0.5, 0.5), 0.05, 0.5)), list(c(0, 0.5, 1)))
+  expect_equal(mode_list(dist_inflated(dist_uniform(1, 2), 0.05)), list(c(0, 1.5)))
+
+  # The largest of several point masses
+  x <- dist_mixture(dist_normal(), dist_degenerate(2), dist_degenerate(5), weights = c(0.5, 0.2, 0.3))
+  expect_equal(mode_list(x), list(c(0, 2, 5)))
+  expect_equal(modes(x, global = TRUE), 5)
+  x <- dist_cdf(list(c(0, 1, 1, 2)), list(c(0, 0.2, 0.7, 1)))
+  expect_equal(modes(x, global = TRUE), 1)
+})
+
+test_that("Modes of mixed distributions with an integer component", {
+  # Only the most likely integers
+  x <- dist_mixture(dist_normal(-9), dist_poisson(3.5), weights = c(0.9, 0.1))
+  expect_equal(mode_list(x), list(c(-9, 3)))
+  expect_equal(modes(x, global = TRUE), 3)
+  # Point masses at the same value are combined
+  x <- dist_mixture(
+    dist_inflated(dist_normal(-9), 0.2, 6), dist_poisson(3.5), weights = c(0.5, 0.5)
+  )
+  expect_equal(mode_list(x), list(c(-9, 3, 6)))
+  expect_equal(modes(x, global = TRUE), 6)
+})
+
+test_that("Modes of transformed, truncated and summed mixed distributions", {
+  z <- dist_inflated(dist_normal(3), 0.3)
+  expect_equal(mode_list(exp(z)), list(c(1, exp(2))), tolerance = 1e-6)
+  expect_equal(modes(exp(z), global = TRUE), 1)
+  expect_equal(mode_list(2 * z + 1), list(c(1, 7)), tolerance = 1e-6)
+  expect_equal(mode_list(dist_truncated(z, -1, 2)), list(c(0, 2)))
+  x <- dist_transformed(dist_normal(2), function(x) pmax(x, 0))
+  expect_equal(mode_list(x), list(c(0, 2)), tolerance = 1e-6)
+
+  # 0.09 at 0, and a density of 0.42 * dnorm(x, 3, 1) + 0.49 * dnorm(x, 6, sqrt(2))
+  d <- function(x) 0.42 * dnorm(x, 3) + 0.49 * dnorm(x, 6, sqrt(2))
+  peaks <- vapply(list(c(2, 4), c(5, 7)), function(r) optimize(d, r, maximum = TRUE)$maximum, 1)
+  expect_equal(mode_list(z + z), list(c(0, peaks)), tolerance = 1e-3)
+  expect_equal(modes(z + z, global = TRUE), 0)
+})
+
+test_that("Draws of a sample aren't point masses in modes()", {
+  s <- dist_sample(list(qnorm(ppoints(200))))
+  x <- dist_mixture(s, dist_poisson(8.5), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(c(0, 8)), tolerance = 0.01)
+  x <- dist_mixture(s, dist_inflated(dist_normal(20), 0.1, 9), weights = c(0.5, 0.5))
+  expect_equal(mode_list(x), list(c(0, 9, 20)), tolerance = 0.01)
+  expect_equal(modes(x, global = TRUE), 9)
+})
+
+test_that("Modes with point masses that can't be found", {
+  # Too many to separate
+  x <- dist_mixture(0.1 * dist_poisson(1e10), dist_normal(), weights = c(0.5, 0.5))
+  expect_warning(m <- modes(x, global = TRUE), "Cannot find all point masses")
+  expect_identical(m, NA_real_)
+})
+
+test_that("Modes of dist_tweedie() include its point mass", {
+  skip_if_not_installed("tweedieDistr")
+  x <- dist_tweedie(5, 1, 1.5)
+  m <- modes(x)[[1]]
+  expect_identical(m[1], 0)
+  y <- function(at) density(x, at)[[1]]
+  expect_equal(m[2], optimize(y, c(1, 5), maximum = TRUE)$maximum, tolerance = 1e-3)
+  expect_identical(modes(x, global = TRUE), 0)
+})

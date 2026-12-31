@@ -925,7 +925,8 @@ median.distribution <- function(x, na.rm = FALSE, ...){
 #'   `dist_beta(0.5, 0.5)`.
 #' * Each point mass of a mixed distribution (such as `dist_inflated()`) is a mode.
 #'   The global mode is the largest point mass however small it is, as probabilities
-#'   can't be compared with densities.
+#'   can't be compared with densities. If part of it is on the integers (such as a
+#'   mixture with `dist_poisson()`), only the most likely integers are modes.
 #'
 #' The global mode is the lowest one if several are equally high. Modes are `NA` for
 #' missing and categorical distributions.

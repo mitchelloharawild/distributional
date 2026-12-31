@@ -43,7 +43,8 @@ neighbouring values of a discrete distribution are tied, each is a mode.
 \code{dist_beta(0.5, 0.5)}.
 \item Each point mass of a mixed distribution (such as \code{dist_inflated()}) is a mode.
 The global mode is the largest point mass however small it is, as probabilities
-can't be compared with densities.
+can't be compared with densities. If part of it is on the integers (such as a
+mixture with \code{dist_poisson()}), only the most likely integers are modes.
 }
 
 The global mode is the lowest one if several are equally high. Modes are \code{NA} for
