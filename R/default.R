@@ -501,8 +501,8 @@ modes_refine <- function(f, x, y, i) {
       if (top[k] == Inf) next
       if (sum(at_y[, j] > top[k] - 1e-12) >= 3L) {
         out[k] <- modes_flat_centre(f, c(xk, x), c(yk, y), out[k], top[k])
-      } else if (top[k] - min(yk) < 1e-8) {
-        out[k] <- modes_vertex(xk, yk)
+      } else if (!is.na(vertex <- modes_vertex(xk, yk))) {
+        out[k] <- vertex
       } else {
         # The current point can be repeated in `at` with rounding error
         eps <- (upper[k] - lower[k]) / 1000
@@ -535,14 +535,20 @@ modes_flat_centre <- function(f, x, y, at, top) {
   if (diff(ends) * exp(top) < 1e-8) at else mean(ends)
 }
 
-# The highest point of a parabola fitted to the log densities `y` at `x`, or the point
-# with the highest density if this is at one end
+# The highest point of a cubic fitted to the log densities `y` at `x`, once they are level
+# enough for it to be accurate. `NA` if they aren't, or have a corner. A peak at the end of
+# `x` or a very small range isn't changed.
 modes_vertex <- function(x, y) {
   best <- x[which.max(y)]
-  if (best == min(x) || best == max(x)) return(best)
+  height <- max(y) - min(y)
+  if (height >= 1e-5) return(NA_real_)
+  if (height < 1e-9 || best == min(x) || best == max(x)) return(best)
   z <- (x - best) / (max(x) - min(x))
-  b <- qr.coef(qr(cbind(1, z, z^2)), y - max(y))
-  out <- best - b[[2L]] / (2 * b[[3L]]) * (max(x) - min(x))
+  fit <- stats::lm.fit(cbind(1, z, z^2, z^3), y - max(y))
+  if (anyNA(fit$coefficients) || max(abs(fit$residuals)) > 0.1 * height) return(NA_real_)
+  b <- fit$coefficients * 1:4 - fit$coefficients
+  z <- 2 * b[[2L]] / (sqrt(pmax(b[[3L]]^2 - 4 * b[[2L]] * b[[4L]], 0)) - b[[3L]])
+  out <- best + z * (max(x) - min(x))
   if (b[[3L]] < 0 && out > min(x) && out < max(x)) out else best
 }
 

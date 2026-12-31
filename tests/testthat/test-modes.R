@@ -85,6 +85,8 @@ test_that("Modes of continuous distributions from their density", {
   expect_no_warning(m <- modes(dist_student_t(4, 1, 2, ncp = 1), global = TRUE))
   expect_equal(m, 1 + 2 * optimize(dt, c(0, 2), df = 4, ncp = 1, maximum = TRUE, tol = 1e-9)$maximum, tolerance = 1e-6)
   expect_equal(modes(log(dist_gamma(2, 1)), global = TRUE), log(2), tolerance = 1e-6)
+  # The numerical derivative is less precise near 0
+  expect_equal(modes(log10(dist_exponential(1)), global = TRUE), 0, tolerance = 1e-5)
   expect_equal(modes(exp(dist_normal(0, 0.5) + 0), global = TRUE), exp(-0.25), tolerance = 1e-6)
   expect_equal(modes(dist_uniform(0, 1) + dist_uniform(0, 1), global = TRUE), 1, tolerance = 1e-4)
   x <- dist_mixture(dist_normal(), dist_normal(8), weights = c(0.5, 0.5)) + dist_uniform(0, 1)
