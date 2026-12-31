@@ -193,6 +193,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   S3 `Ops` methods for a family continue to work. See `?Ops.distribution`.
 * Families which wrap other distributions now store a `distribution` vector in
   their `dist` field, rather than a single `dist_*` object.
+* `dist_horseshoe()` is now the heavy-tailed horseshoe distribution, with only the
+  global scale `tau` as a parameter. The `lambda` argument has been removed, as fixing
+  the local scale gave a normal distribution. Use `dist_normal(0, lambda * tau)` for
+  this. It also no longer needs the LaplacesDemon package.
 
 ## Bug fixes
 
@@ -353,11 +357,6 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   than those of the distribution, such as `dist_normal(-10, 1)^2` (as `sqrt()` is
   positive) and `sin(dist_normal(3, 0.1))`, are no longer 0 or 1. The inverse
   isn't used for these.
-* `cdf()`, `quantile()`, `mean()`, `variance()`, `skewness()`, `kurtosis()` and
-  `has_symmetry()` of `dist_horseshoe()` are now exact, matching its `density()`
-  and `generate()` given `lambda` and `tau`. The c.d.f. and quantiles were slow
-  and varied between calls, `quantile(dist_horseshoe(1, 1), 0)` was finite, and
-  `skewness()` and `kurtosis()` gave an error.
 
 ## Other changes
 

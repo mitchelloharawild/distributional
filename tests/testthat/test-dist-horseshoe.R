@@ -1,140 +1,90 @@
-test_that("Horseshoe distribution - format and structure", {
-  dist <- dist_horseshoe(lambda = c(0.5, 1, 2), tau = 1)
-
-  # length
+test_that("Horseshoe distribution - format, support and validation", {
+  dist <- dist_horseshoe(c(0.5, 1, 2))
   expect_length(dist, 3L)
-
-  # format
-  expect_equal(format(dist), c("HS(0.5, 1)", "HS(1.0, 1)", "HS(2.0, 1)"))
+  expect_equal(format(dist), c("HS(0.5)", "HS(1.0)", "HS(2.0)"))
+  expect_equal(format(support(dist)), rep("R", 3))
+  expect_error(dist_horseshoe(-1), "tau")
+  expect_error(dist_horseshoe(0), "tau")
+  # The local scale is no longer a parameter
+  expect_error(dist_horseshoe(1, 1), "unused argument")
 })
 
-test_that("Horseshoe distribution - density", {
-  lambda <- 1
-  tau <- 1
-  dist <- dist_horseshoe(lambda = lambda, tau = tau)
+test_that("Horseshoe distribution - density is a scale mixture of normals", {
+  dist <- dist_horseshoe(c(0.1, 1, 3))
+  at <- c(-30, -2, 0.01, 1, 9.9, 10.1)
+  for (i in 1:3) {
+    tau <- c(0.1, 1, 3)[i]
+    # Integrate over lambda = tan(theta)
+    mixture <- vapply(at * tau, function(x) {
+      integrate(function(theta) 2 / pi * dnorm(x, 0, tan(theta) * tau), 0, pi / 2, rel.tol = 1e-10)$value
+    }, numeric(1))
+    expect_equal(density(dist, at * tau)[[i]], mixture, tolerance = 1e-8)
+    expect_equal(density(dist, at * tau, log = TRUE)[[i]], log(mixture), tolerance = 1e-8)
+  }
+  expect_equal(density(dist, 0), rep(Inf, 3))
+  expect_equal(density(dist, NA_real_), rep(NA_real_, 3))
 
-  x_vals <- c(-2, -1, 0, 1, 2)
-
-  expect_equal(
-    density(dist, x_vals)[[1]],
-    LaplacesDemon::dhs(x_vals, lambda, tau)
-  )
-  expect_equal(
-    density(dist, x_vals, log = TRUE)[[1]],
-    LaplacesDemon::dhs(x_vals, lambda, tau, log = TRUE)
-  )
+  # Bounds of the density from Carvalho et al.
+  x <- 10^c(-200, -9, -7, 0, 5, 150)
+  K <- 1 / sqrt(2 * pi^3)
+  d <- density(dist_horseshoe(1), x, log = TRUE)[[1]]
+  log1p_ratio <- function(a) ifelse(x < 1e-5, log(a) - 2 * log(x), log1p(a / x^2))
+  expect_true(all(d > log(K / 2 * log1p_ratio(4)) - 1e-9))
+  expect_true(all(d < log(K * log1p_ratio(2)) + 1e-9))
 })
 
-test_that("Horseshoe distribution - support", {
-  dist <- dist_horseshoe(lambda = 1, tau = 1)
-  s <- support(dist)
+test_that("Horseshoe distribution - cdf", {
+  dist <- dist_horseshoe(c(1, 2))
+  q <- c(-50, -1, -0.1, 0.3, 4)
+  area <- vapply(q, function(x) {
+    integrate(function(theta) 2 / pi * pnorm(x / tan(theta)), 0, pi / 2, rel.tol = 1e-10)$value
+  }, numeric(1))
+  expect_equal(cdf(dist, q)[[1]], area, tolerance = 1e-9)
+  expect_equal(cdf(dist, 2 * q)[[2]], area, tolerance = 1e-9)
+  expect_equal(cdf(dist, q, tail = "upper")[[1]], 1 - area, tolerance = 1e-9)
+  expect_equal(cdf(dist, q, log = TRUE)[[1]], log(area), tolerance = 1e-9)
+  expect_equal(cdf(dist, c(-Inf, 0, Inf, NA))[[1]], c(0, 0.5, 1, NA))
+  # The tails decay as 1 / x
+  expect_equal(cdf(dist, -1e20)[1], 2 / sqrt(2 * pi^3) * 1e-20, tolerance = 1e-9)
+})
 
-  expect_s3_class(s, "support_region")
-  expect_equal(format(s), "R")
+test_that("Horseshoe distribution - quantile", {
+  dist <- dist_horseshoe(c(1, 2))
+  p <- c(1e-100, 1e-10, 0.01, 0.2499, 0.25, 0.2501, 0.49, 0.6, 0.975)
+  q <- quantile(dist, p)
+  expect_equal(cdf(dist[1], q[[1]])[[1]] / p, rep(1, 9), tolerance = 1e-10)
+  expect_equal(q[[2]], 2 * q[[1]])
+  expect_equal(quantile(dist, p, tail = "upper")[[1]], -q[[1]])
+  expect_equal(quantile(dist, log(p), log = TRUE)[[1]], q[[1]], tolerance = 1e-10)
+  expect_equal(quantile(dist, c(0, 0.5, 1, NA))[[2]], c(-Inf, 0, Inf, NA))
+  expect_equal(median(dist), c(0, 0))
 })
 
 test_that("Horseshoe distribution - generate", {
-  dist <- dist_horseshoe(lambda = 1, tau = 1)
-
-  set.seed(42)
-  samples <- generate(dist, 100)[[1]]
-
-  expect_length(samples, 100L)
-  expect_type(samples, "double")
-  # Horseshoe is symmetric around 0 -- large sample mean should be near 0
-  expect_lt(abs(mean(samples)), 1)
-})
-
-test_that("Horseshoe distribution - input validation", {
-  expect_error(
-    dist_horseshoe(lambda = -1, tau = 1),
-    "lambda"
-  )
-  expect_error(
-    dist_horseshoe(lambda = 0, tau = 1),
-    "lambda"
-  )
-  expect_error(
-    dist_horseshoe(lambda = 1, tau = -1),
-    "tau"
-  )
-  expect_error(
-    dist_horseshoe(lambda = 1, tau = 0),
-    "tau"
-  )
-})
-
-test_that("Horseshoe distribution - heavier tails with larger lambda", {
-  # With larger lambda the density at x=0 is lower (more spread),
-  # but the tails are heavier
-  dist_narrow <- dist_horseshoe(lambda = 0.1, tau = 1)
-  dist_wide   <- dist_horseshoe(lambda = 5,   tau = 1)
-
-  # Larger lambda => lower peak at 0
-  expect_gt(density(dist_narrow, 0), density(dist_wide, 0))
-})
-
-test_that("Horseshoe distribution - larger tau scales distribution", {
-  dist_small <- dist_horseshoe(lambda = 1, tau = 0.5)
-  dist_large <- dist_horseshoe(lambda = 1, tau = 2)
-
-  # Larger tau => more spread => lower peak at 0
-  expect_gt(density(dist_small, 0), density(dist_large, 0))
-})
-
-test_that("Horseshoe distribution is vectorised over several distributions", {
-  dist <- dist_horseshoe(c(0.5, 1, 2), c(1, 2, 3))
-  at <- c(-1, 0, 1)
-
-  expect_equal(density(dist, list(at))[[1]], LaplacesDemon::dhs(at, c(0.5, 1, 2), c(1, 2, 3)))
-  expect_equal(vec_size(support(dist)), 3L)
-
-  # generate() returns one draw vector per distribution
+  dist <- dist_horseshoe(c(0.5, 2))
   set.seed(1)
-  draws <- generate(dist, list(c(2L, 0L, 5L)))
-  expect_equal(lengths(draws), c(2L, 0L, 5L))
-
-  expect_equal(cdf(dist, 0), rep(0.5, 3))
-})
-
-test_that("Horseshoe distribution - quantile and cdf", {
-  lambda <- c(0.5, 1, 2, 3)
-  tau <- c(1, 1, 3, 0.1)
-  dist <- dist_horseshoe(lambda, tau)
-  p <- c(0, 0.01, 0.3, 0.5, 0.975, 1)
-  q <- c(-Inf, -3, 0, 1, Inf)
-
-  for (i in seq_along(dist)) {
-    sigma <- lambda[i] * tau[i]
-    expect_equal(quantile(dist, p)[[i]], qnorm(p, 0, sigma))
-    expect_equal(quantile(dist, p, tail = "upper")[[i]], qnorm(p, 0, sigma, lower.tail = FALSE))
-    expect_equal(quantile(dist, log(p), log = TRUE)[[i]], qnorm(p, 0, sigma))
-    expect_equal(cdf(dist, q)[[i]], pnorm(q, 0, sigma))
-    expect_equal(cdf(dist, q, tail = "upper")[[i]], pnorm(q, 0, sigma, lower.tail = FALSE))
-    expect_equal(cdf(dist, q, log = TRUE)[[i]], pnorm(q, 0, sigma, log.p = TRUE))
-  }
-  expect_equal(quantile(dist, 0), rep(-Inf, 4))
-  expect_equal(quantile(dist, 1), rep(Inf, 4))
-})
-
-test_that("Horseshoe distribution - density, cdf and draws are consistent", {
-  dist <- dist_horseshoe(c(0.5, 2, 3), c(1, 3, 0.1))
-
-  set.seed(1)
+  expect_equal(lengths(generate(dist, list(c(2L, 0L)))), c(2L, 0L))
   draws <- generate(dist, 1e4)
-  for (i in seq_along(dist)) {
-    area <- integrate(function(x) density(dist[i], x)[[1]], -Inf, 0.4)$value
-    expect_equal(cdf(dist[i], 0.4), area, tolerance = 1e-5)
-    expect_equal(mean(draws[[i]] <= 0.4), cdf(dist[i], 0.4), tolerance = 0.05)
+  for (i in 1:2) {
+    expect_gt(ks.test(draws[[i]], function(q) cdf(dist[i], q)[[1]])$p.value, 0.01)
   }
 })
 
-test_that("Horseshoe distribution - moments", {
-  dist <- dist_horseshoe(c(0.001, 1, 2, NA), c(1, 1, 3, 1))
+test_that("Horseshoe distribution - moments and missing parameters", {
+  dist <- dist_horseshoe(c(1, NA))
+  expect_equal(mean(dist), c(NA_real_, NA))
+  expect_equal(variance(dist), c(NA_real_, NA))
+  expect_equal(skewness(dist), c(NA_real_, NA))
+  expect_equal(kurtosis(dist), c(NA_real_, NA))
+  expect_equal(has_symmetry(dist), c(TRUE, TRUE))
+  expect_equal(cdf(dist, 0.5)[2], NA_real_)
+  expect_equal(quantile(dist, 0.3)[2], NA_real_)
+})
 
-  expect_equal(mean(dist), rep(0, 4))
-  expect_equal(variance(dist), c(1e-6, 1, 36, NA))
-  expect_equal(skewness(dist), rep(0, 4))
-  expect_equal(kurtosis(dist), rep(0, 4))
-  expect_equal(has_symmetry(dist), rep(TRUE, 4))
+test_that("Horseshoe distribution - hdr", {
+  # The central interval, as the density is symmetric and highest at 0
+  h <- hdr(dist_horseshoe(1), 50)
+  limit <- quantile(dist_horseshoe(1), 0.75)
+  expect_equal(vctrs::field(h, "lower")[[1]], -limit, tolerance = 0.01)
+  expect_equal(vctrs::field(h, "upper")[[1]], limit, tolerance = 0.01)
 })
