@@ -76,6 +76,8 @@ samples of the distributions instead, such as
 
 A multivariate distribution in both operands (with the same parameters) is the
 same random variable, so \code{v - v[1]} is the change since the first position.
+Distributions which are repeated in an unfurled vector are different random
+variables, such as two series with the same forecasts.
 Otherwise distributions are independent, including results of earlier
 operations (other than samples). Comparisons such as \code{v[2] > v[1]} give the
 probability as a \code{\link[=dist_bernoulli]{dist_bernoulli()}}.

@@ -272,6 +272,6 @@ sum(exp(steps))
 
 Dependence is kept within a distribution, and between the positions of one calculation:
 
-* Positions of the same multivariate distribution are dependent, including when it is used in both operands, as in `steps - steps[1]`. Distributions are matched by their parameters.
+* Positions of the same multivariate distribution are dependent, including when it is used in both operands, as in `steps - steps[1]`. Distributions are matched by their parameters, but those repeated in an unfurled vector (such as two series with the same forecasts) are independent of each other.
 * Different multivariate distributions and univariate distributions are independent, as for arithmetic with distribution vectors. This includes results which were calculated separately: `steps - (steps + 1)` isn't exactly `-1`, as the result of `steps + 1` is a new distribution.
 * Samples are always paired draw by draw, so results which were calculated separately remain dependent.

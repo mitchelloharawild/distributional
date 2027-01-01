@@ -66,6 +66,8 @@
 #'
 #' A multivariate distribution in both operands (with the same parameters) is the
 #' same random variable, so `v - v[1]` is the change since the first position.
+#' Distributions which are repeated in an unfurled vector are different random
+#' variables, such as two series with the same forecasts.
 #' Otherwise distributions are independent, including results of earlier
 #' operations (other than samples). Comparisons such as `v[2] > v[1]` give the
 #' probability as a [dist_bernoulli()].
@@ -153,7 +155,53 @@ S7::method(unfurl_longer, class_distribution) <- function(x, ..., margin = NULL)
   if (length(miss) && length(k) == 1L && k > 1L) {
     x[miss] <- new_dist(placeholder = matrix(NA_real_, length(miss), k), class = "dist_na")
   }
-  class_variates(x = x)
+  class_variates(x = set_copies(x, count_copies(x)))
+}
+
+# The number of times each multivariate distribution has appeared so far in `x`.
+# Samples are always paired by draw, so they aren't counted.
+count_copies <- function(x) {
+  copy <- rep(1L, length(x))
+  slot <- rep(seq_along(x@x), vctrs::list_sizes(x@x))
+  at <- which(variate_widths(x) > 1L & !is.na(x) & !(family(x) %in% "sample"))
+  if (length(at) < 2L) return(copy)
+  id <- unlist(lapply(x@x, vctrs::vec_group_id))
+  i <- as.integer(S7::S7_data(x))[at]
+  copy[at] <- as.integer(stats::ave(at, slot[i], id[i], FUN = seq_along))
+  copy
+}
+
+# Store the copy numbers `copy` above 1 in the records of `x`, so that repeated
+# distributions are different random variables (see `match_joints()`)
+set_copies <- function(x, copy) {
+  at <- which(copy > 1L)
+  if (!length(at)) return(x)
+  slots <- lapply(at, function(i) {
+    rec <- dist_elem(x, i)
+    vctrs::new_rcrd(
+      c(dist_fields_except(rec, ".copy"), list(.copy = copy[i])),
+      class = setdiff(class(rec), c("vctrs_rcrd", "vctrs_vctr"))
+    )
+  })
+  x[at] <- class_distribution(slots, variates = variates(x))
+  x
+}
+
+# The copy number of each distribution in `x`
+get_copies <- function(x) {
+  copy <- unlist(lapply(x@x, function(s) s[[".copy"]] %||% rep(1L, vctrs::vec_size(s))))
+  copy <- copy[as.integer(S7::S7_data(x))]
+  copy[is.na(copy)] <- 1L
+  copy
+}
+
+# Remove the copy numbers of the distributions in `x`
+drop_copies <- function(x) {
+  if (!any(vapply(x@x, function(s) ".copy" %in% vctrs::fields(s), logical(1L)))) return(x)
+  slots <- lapply(x@x, function(s) {
+    vctrs::new_rcrd(dist_fields_except(s, ".copy"), class = setdiff(class(s), c("vctrs_rcrd", "vctrs_vctr")))
+  })
+  class_distribution(slots, as.integer(S7::S7_data(x)), variates = variates(x))
 }
 
 # The number of variates of each distribution in `x` (missing distributions
@@ -267,7 +315,7 @@ marginals.distribution <- function(x, ...) {
 `marginals.distributional::variates` <- function(x, ...) {
   check_dots_empty()
   # This keeps the number of variates, so the positions are unchanged
-  x@x <- marginals(x@x)
+  x@x <- set_copies(marginals(x@x), get_copies(x@x))
   x
 }
 
@@ -298,6 +346,7 @@ S7::method(sv_subformat, class_distribution) <- function(x, i, j, ...) {
 # Variates arranged as an array are always furled in the order of the array, and
 # a regular part of it is the joint distribution of those variates.
 S7::method(sv_subslice, class_distribution) <- function(x, i, j, ...) {
+  x <- drop_copies(x)
   g <- subvec::sv_subslice_groups(i, j)
   if (!length(g$i)) return(x[0L])
   w <- variate_widths(x)

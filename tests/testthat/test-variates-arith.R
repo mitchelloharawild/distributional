@@ -25,6 +25,31 @@ test_that("a joint distribution in both operands is the same random variable", {
   expect_equal(variance(two - two), rep(0, 8))
 })
 
+test_that("repeated joint distributions are different random variables", {
+  two <- unfurl_longer(rep(furl(walk), 2))
+  expect_equal(variance(two[1:4] - two[5:8]), 2 * (1:4))
+  expect_equal(variance(two[5:8] - two[5]), 0:3)
+  expect_equal(variance(two - two[5]), c(2:5, 0:3))
+  expect_equal(mean(two[2] > two[6]), 0.5)
+
+  # The repeats are kept by reordering, combining and marginals()
+  expect_equal(variance(rev(two)[1] - two[8]), 0)
+  expect_equal(variance(rev(two)[1] - two[4]), 8)
+  expect_equal(variance(vctrs::vec_c(two[5:8], two[1:4])[1:4] - two[5:8]), rep(0, 4))
+  m <- marginals(two)
+  expect_equal(variance(m[1:4] - m[5:8]), 2 * (1:4))
+
+  # Furling gives back the same distributions
+  expect_equal(furl(two), rep(furl(walk), 2))
+  expect_identical(parameters(furl(two[5:8])), parameters(furl(walk)))
+
+  # Chains are also repeated
+  chain <- dist_chain(function(y, i) dist_normal(y, 1), 0, steps = 2)
+  v <- unfurl_longer(rep(chain, 2))
+  expect_equal(match_joints(variates_loc(v[1]), variates_loc(v[2])), 1L)
+  expect_equal(match_joints(variates_loc(v[1]), variates_loc(v[3])), 2L)
+})
+
 test_that("univariate distributions are independent of other operands", {
   shock <- dist_normal(0, rep(1, 4))
   expect_equal(joint_cov(walk + shock), walk_cov + diag(4))

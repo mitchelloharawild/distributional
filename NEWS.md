@@ -42,7 +42,9 @@
   dependence between their positions. Dependent samples are computed draw by draw
   (as for the draws of `posterior::rvar()`), and sums, differences, `cumsum()`, `sum()` and
   rescaling of normal distributions are exact. Comparisons give the probability
-  as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27).
+  as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27). Distributions repeated
+  in an unfurled vector are independent of each other, such as two series with
+  the same forecasts.
 * `dist_sample()` accepts distributions, and draws a sample from each with
   `dist_sample(dist, times)`. Multivariate distributions are sampled jointly. It
   also accepts data frames of draws in a list, with a column for each variate, and

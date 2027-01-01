@@ -46,7 +46,8 @@ variates_operand <- function(x, op) {
 # Identify the distributions of the second operand which are also in the first.
 # The same multivariate distribution in both operands is the same random
 # variable, while univariate distributions are independent (as for arithmetic
-# of `distribution` vectors). Repeated distributions are matched in order.
+# of `distribution` vectors). Repeated distributions are matched by their copy
+# number from unfurling, and otherwise in order.
 match_joints <- function(a, b) {
   id <- length(a$x) + seq_along(b$x)
   key <- function(loc, k) {
@@ -54,7 +55,7 @@ match_joints <- function(a, b) {
       x <- dist_elem(loc$x, i)
       # Functions are identified by reference, as they can contain any data
       if (inherits(x, "dist_chain")) {
-        x <- list(x[["init"]], x[["steps"]], lapply(c(x[["dist"]], x[["update"]]), rlang::obj_address))
+        x <- list(x[[".copy"]], x[["init"]], x[["steps"]], lapply(c(x[["dist"]], x[["update"]]), rlang::obj_address))
       }
       rlang::hash(x)
     }, character(1L))
