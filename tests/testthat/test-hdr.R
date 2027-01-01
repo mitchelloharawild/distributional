@@ -147,10 +147,10 @@ test_that("hdr() of multivariate distributions is their joint region", {
   expect_error(hdr(dist_sample(list(matrix(1:6, 3)))), "not yet implemented")
 })
 
-test_that("dist_marginals_of() gives the distribution of each variate", {
+test_that("record_marginals() gives the distribution of each variate", {
   sigma <- matrix(c(4, 1, 1, 1), 2)
   expect_margins <- function(d, ...) {
-    m <- dist_marginals_of(dist_elem(d, 1L), seq_len(...length()))
+    m <- record_marginals(dist_elem(d, 1L), seq_len(...length()))
     expect_equal(hilo(m, 80), hilo(c(...), 80))
   }
   expect_margins(dist_multivariate_normal(c(1, 2), sigma), dist_normal(1, 2), dist_normal(2, 1))
@@ -167,6 +167,15 @@ test_that("dist_marginals_of() gives the distribution of each variate", {
   expect_margins(
     dist_sample(list(draws)), dist_sample(list(draws[, 1])), dist_sample(list(draws[, 2]))
   )
+})
+
+test_that("hdr() of unfurled variates is the region of each variate", {
+  sigma <- matrix(c(4, 1, 1, 1), 2)
+  d <- dist_multivariate_normal(c(1, 2), sigma)
+  v <- subvec::unfurl_longer(d)
+  expect_length(hdr(d), 1L)
+  expect_equal(hdr(v, 80), hdr(c(dist_normal(1, 2), dist_normal(2, 1)), 80))
+  expect_equal(hdr(subvec::furl(v), 80), hdr(d, 80))
 })
 
 test_that("hilo() and hdr() of distributions with different numbers of variates", {

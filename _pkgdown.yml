@@ -54,7 +54,9 @@ reference:
     - support.distribution
     - is_distribution
     - is_dist
+    - class_variates
     - variates
+    - marginals
 - subtitle: Intervals and regions
   contents:
     - hilo.distribution
@@ -134,6 +136,7 @@ reference:
   desc: >
     Degenerate and non-standard probability distributions.
   contents:
+    - dist_chain
     - dist_degenerate
     - dist_missing
     - dist_wrap

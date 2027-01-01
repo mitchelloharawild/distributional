@@ -117,6 +117,10 @@
 #' @aliases distribution-comparison
 #' @export
 Ops.distribution <- function(e1, e2) {
+  # The method for variates handles operations with them
+  if (!missing(e2) && inherits(e2, "distributional::variates")) {
+    return(variates_ops(.Generic, e1, e2))
+  }
   if (missing(e2)) {
     if (.Generic == "!") return(new_bernoulli(1 - bernoulli_prob(e1, "!")))
     # Unary `+` and `-`
@@ -214,7 +218,7 @@ dist_order <- function(e1, e2, op) {
       class(q)[1L], op
     ), call = NULL)
   }
-  if (n_variates(x, "q") > 1L) {
+  if (common_n_variates(x, "q") > 1L) {
     abort(sprintf("Can't compare multivariate distributions using `%s`.", op), call = NULL)
   }
   q <- vctrs::vec_cast(unname(q), double())

@@ -1,5 +1,64 @@
 # distributional (development version)
 
+## New features
+
+* Distributions can be unfurled into their variates with the subvec package.
+  `subvec::unfurl_longer()` of a distribution vector gives a `class_variates` vector
+  with one position per variate, which refers to the variate of its joint
+  distribution (univariate distributions take one position). Subsetting the
+  positions keeps the joint distributions, and `subvec::furl()` gives them
+  back. Statistics give a value for each position: `mean()`, `variance()`,
+  `median()`, `skewness()`, `kurtosis()`, `support()`, `hilo()` and `hdr()` of
+  each variate, and `density()`, `log_density()`, `cdf()` and `quantile()` of
+  each variate at its own point (a vector aligned with the positions, or a
+  list of them for a data frame). `generate()` draws the variates of each
+  distribution jointly. `subvec::unfurl_wider()` gives a data frame with a row
+  for each distribution and a column for each variate, named by `variates()`.
+  Missing distributions unfurl with as many variates as the others, if these
+  agree. This adds subvec to Imports.
+* The variates of a distribution can be arranged as an array, such as several
+  measurements of each of several series, by giving `variates()` a list with
+  the names of each dimension. Distributions then show their dimensions, such as
+  `MVN[3,2]`. `subvec::unfurl_longer()` and `subvec::unfurl_wider()` unfurl one
+  dimension into positions or columns, and `subvec::unfurl()` unfurls all of them
+  into rows and columns. Positions which are slices of the array (such as one
+  series) have the statistics of the joint distribution of their variates.
+  Furling part of the array gives the joint distribution of its variates.
+* Unfurled variates of `dist_multivariate_normal()` are shown with their index,
+  mean and variance, such as `MVN[2](0, 1)` for the second variate.
+* `marginals()` replaces each multivariate distribution
+  with a bundle of its marginal distributions, removing the dependence between
+  its variates. A bundle is the joint distribution of components which are
+  independent of each other (each may be multivariate), printed as their
+  product such as `N(1, 1) × N(2, 4)`. It keeps the number of distributions and
+  of their variates, so it can be used on unfurled variates in place, and the
+  univariate marginal distributions are `subvec::subvalues()` of the unfurled
+  bundles. It supports multivariate normal, multivariate t, multinomial,
+  Dirichlet, degenerate, sample, mixture and bundle distributions.
+* Some of the variates of a bundle can be furled, giving the bundle of those
+  components, and the variates of its univariate components have values of
+  their own.
+* Arithmetic, maths and summaries now work for unfurled variates, keeping the
+  dependence between their positions. Dependent samples are computed draw by draw
+  (as for the draws of `posterior::rvar()`), and sums, differences, `cumsum()`, `sum()` and
+  rescaling of normal distributions are exact. Comparisons give the probability
+  as a `dist_bernoulli()`, such as `v[2] > v[1]` (#27). Distributions repeated
+  in an unfurled vector are independent of each other, such as two series with
+  the same forecasts.
+* `dist_sample()` accepts distributions, and draws a sample from each with
+  `dist_sample(dist, times)`. Multivariate distributions are sampled jointly. It
+  also accepts data frames of draws in a list, with a column for each variate, and
+  arrays with several dimensions of variates, such as steps and variables.
+* Added `dist_chain()`, for sequences where the distribution of each step depends
+  on the steps before it, such as random walks, Markov chains, and the forecasts
+  of ARIMA and ETS models. It is described by functions for the distribution of
+  the next step and the change of state. Steps can be univariate or multivariate.
+  Each chain is one multivariate distribution, and `subvec::unfurl_longer()`
+  gives a vector with a position for each step, where `generate()` draws whole
+  paths. The marginal distributions of the steps can be given with the `marginal`
+  function, for exact statistics and `marginals()`. The steps are then shown
+  as these distributions with an arrow, such as `→N(10, 2)` (#140).
+
 ## Improvements
 
 * Added `modes()` to find the peaks of each distribution, or only the highest with
@@ -174,7 +233,8 @@
 * `hdr()` now describes a region by its distribution and the log density at the
   region's boundary, rather than by lower and upper limits. This supports the
   joint region of multivariate distributions, which `hdr()` now returns. Use
-  `hilo(hdr(x))` for the intervals of univariate regions, instead of the `lower`
+  `hilo(hdr(x))` for the intervals of univariate regions, or
+  `hdr(subvec::unfurl_longer(x))` for the region of each variate, instead of the `lower`
   and `upper` fields. `new_hdr()` now accepts `dist` and `log_threshold` in place
   of `lower` and `upper`.
 * `hdr()` now includes all points which are as dense as the region's boundary, so

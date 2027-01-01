@@ -221,7 +221,7 @@ point_mass_parts.dist_degenerate <- function(x, detect = TRUE) {
 #' @export
 point_mass_parts.dist_inflated <- function(x, detect = TRUE) {
   n <- vec_size(x)
-  if (!is.numeric(x[["x"]]) || slot_dim(x) > 1L) return(NULL)
+  if (!is.numeric(x[["x"]]) || dist_is_multivariate(x)) return(NULL)
   out <- parts_scale(point_mass_parts(x[["dist"]], detect), seq_len(n), 1 - x[["p"]])
   out$id <- c(out$id, seq_len(n))
   out$x <- c(out$x, x[["x"]])
@@ -231,7 +231,7 @@ point_mass_parts.dist_inflated <- function(x, detect = TRUE) {
 
 #' @export
 point_mass_parts.dist_mixture <- function(x, detect = TRUE) {
-  if (mixture_dim(x) > 1L) return(NULL)
+  if (mixture_n_variates(x) > 1L) return(NULL)
   parts <- mixture_parts(x)
   parts_drop_empty(parts_scale(point_mass_parts(parts$flat, detect), parts$idx, parts$w), parts$n)
 }
@@ -239,7 +239,7 @@ point_mass_parts.dist_mixture <- function(x, detect = TRUE) {
 # The parts within the bounds, relative to their total probability
 #' @export
 point_mass_parts.dist_truncated <- function(x, detect = TRUE) {
-  if (slot_dim(x) > 1L) return(NULL)
+  if (dist_is_multivariate(x)) return(NULL)
   inner <- point_mass_parts(x[["dist"]], detect)
   i <- which(!inner$whole)
   if (!length(i)) return(NULL)
@@ -280,7 +280,7 @@ point_mass_parts.dist_truncated <- function(x, detect = TRUE) {
 # can have more point masses
 #' @export
 point_mass_parts.dist_transformed <- function(x, detect = TRUE) {
-  if (!detect || slot_dim(x) > 1L) return(NULL)
+  if (!detect || dist_is_multivariate(x)) return(NULL)
   dir <- transformed_by_group(x, function(dist, tf, inv, idx) {
     if (is.null(inv)) rep(0L, length(dist)) else transformed_dir(tf, dist, inv = inv)
   })

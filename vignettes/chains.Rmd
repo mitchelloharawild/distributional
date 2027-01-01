@@ -1,0 +1,277 @@
+---
+title: "Chains of dependent distributions"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Chains of dependent distributions}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(width = 80)
+set.seed(2026)
+library(distributional)
+library(subvec)
+```
+
+The distributions in a vector are independent of each other. This isn't suitable for sequences where each value depends on the ones before it, such as the forecasts of a time series model or the parameters drawn by an MCMC sampler.
+
+These are *chains* of distributions. A chain is a single multivariate distribution with a variate for each step, and is most useful when unfurled so that each step has its own position (see `vignette("unfurling")`).
+
+## Describing a chain
+
+`dist_chain()` needs the distribution of the next step given the current state, and the initial state. This is a function of the state and the number of the step. By default the state is the value of the last step, so a random walk from 20 has steps that are normal with a mean of the last step:
+
+```{r}
+walk <- dist_chain(
+  dist = function(y, i) dist_normal(y, 1),
+  init = 20,
+  steps = 10,
+  marginal = function(init, i) dist_normal(init, sqrt(i))
+)
+walk
+steps <- unfurl_longer(walk)
+steps
+```
+
+Each step is normal given the last step, with a variance of 1. The last step is also uncertain when forecasting, so the distribution of each step on its own has a variance which increases along the chain. These are the marginal distributions, given by `marginal` as a function of the initial state and the number of steps from it. They are shown for the unfurled steps, with an arrow as the steps depend on each other.
+
+`marginal` is optional. Without it, the statistics of each step are estimated from simulated paths, and `marginals()` is an error.
+
+Statistics of single steps are those of their marginal distributions:
+
+```{r}
+mean(steps)
+variance(steps)
+```
+
+The difference is in how the steps relate to each other. Draws from the steps are complete paths, while draws from independent distributions jump between values that aren't plausible next to each other:
+
+```{r, fig.width = 7, fig.height = 3.5, fig.alt = "Two panels of 20 simulated series. Paths of the dependent steps wander smoothly, and those of independent distributions are erratic."}
+independent <- dist_normal(mean(steps), sqrt(variance(steps)))
+paths <- list(
+  "Dependent steps" = generate(steps, 20),
+  "Independent distributions" = generate(independent, 20)
+)
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+for (type in names(paths)) {
+  matplot(do.call(rbind, paths[[type]]), type = "l", lty = 1, col = "#0072B280",
+          ylim = range(unlist(paths)), xlab = "Step", ylab = "Value", main = type)
+}
+```
+
+The marginal distributions don't describe how the steps depend on each other, so results from several steps need a sample of paths. The change over one step has the variance of a single innovation, and the total of all steps has a much larger variance than the sum of their variances:
+
+```{r}
+paths <- unfurl_longer(dist_sample(walk, 5000))
+variance(paths[10] - paths[9])
+variance(sum(paths))
+variance(sum(independent))
+```
+
+Comparisons give the probability of an event, such as an increase between two steps:
+
+```{r}
+paths[10] > paths[1]
+```
+
+## Forecasting models
+
+Most forecasting models have more than one number in their state. The initial state is then a named list, and `update` gives the next state from the current state, the value of the step and its number. The arguments are given by position, so they can have any names.
+
+The functions are given many paths at once. Single numbers in the state are vectors with a value for each path, and vectors (such as the seasonal states) are matrices with a row for each path.
+
+### ETS
+
+An ETS model with additive errors, trend and seasonality has a level, a slope and seasonal states. The variance of its forecasts has a known formula, from the effect of each earlier error:
+
+```{r}
+alpha <- 0.4
+beta <- 0.05
+gamma <- 0.1
+ets_aaa <- dist_chain(
+  dist = function(state, i) dist_normal(state$l + state$b + state$s[, 1], 3),
+  init = list(l = 100, b = 2, s = c(-15, 5, 20, -10)),
+  update = function(state, y, i) {
+    e <- y - (state$l + state$b + state$s[, 1])
+    list(
+      l = state$l + state$b + alpha * e,
+      b = state$b + beta * e,
+      s = cbind(state$s[, -1], state$s[, 1] + gamma * e)
+    )
+  },
+  steps = 8,
+  marginal = function(init, i) {
+    j <- seq_len(i - 1)
+    effect <- alpha + beta * j + gamma * (j %% 4 == 0)
+    dist_normal(
+      init$l + i * init$b + init$s[, (i - 1) %% 4 + 1],
+      3 * sqrt(1 + sum(effect^2))
+    )
+  }
+)
+ets_aaa
+unfurl_longer(ets_aaa)
+hilo(unfurl_longer(ets_aaa), 80)
+```
+
+With multiplicative errors the standard deviation depends on the state, so the steps aren't normal after the first. Without `marginal`, the density is exact and other statistics are estimated from simulated paths:
+
+```{r}
+ets_mnn <- dist_chain(
+  dist = function(l, i) dist_normal(l, 0.05 * abs(l)),
+  init = 100,
+  update = function(l, y, i) l + alpha * (y - l),
+  steps = 4
+)
+ets_mnn
+density(ets_mnn, cbind(101, 98, 103, 100))
+hilo(unfurl_longer(ets_mnn), 80)
+```
+
+### ARIMA
+
+The state of an ARIMA model is its last values and innovations. With differencing expanded into the autoregressive coefficients, an ARIMA(1,1,1) with `ar = 0.6` and `ma = 0.3` depends on two past values and one past innovation:
+
+```{r}
+phi <- c(1.6, -0.6)
+theta <- 0.3
+point <- function(state) drop(state$y %*% phi) + theta * state$e
+arima_111 <- dist_chain(
+  dist = function(state, i) dist_normal(point(state), 1),
+  init = list(y = c(12, 10), e = 0.5),
+  update = function(state, y, i) {
+    list(y = cbind(y, state$y[, 1]), e = y - point(state))
+  },
+  steps = 5
+)
+arima_111
+hilo(unfurl_longer(arima_111), 80)
+```
+
+### Several series
+
+A data frame has the initial state of one chain in each row. Parameters which `update` doesn't change can also be kept in the state, so that they differ between series:
+
+```{r}
+dist_chain(
+  dist = function(state, i) dist_normal(state$l, state$sigma),
+  init = data.frame(l = c(10, 50), alpha = c(0.2, 0.6), sigma = c(1, 3)),
+  update = function(state, y, i) {
+    state$l <- state$l + state$alpha * (y - state$l)
+    state
+  },
+  steps = 6
+)
+```
+
+### The step number
+
+The last argument of both functions is the number of the step, which the examples above ignore. It is useful for chains that change along the sequence, such as a random walk with steps that become more variable:
+
+```{r}
+variance(dist_chain(function(y, i) dist_normal(y, i), init = 0, steps = 4))
+```
+
+It can also refer to a seasonal state by its position, which avoids moving the states at each step. This is faster for seasons with hundreds of states:
+
+```{r}
+season <- function(i) (i - 1) %% 4 + 1
+dist_chain(
+  dist = function(state, i) dist_normal(state$l + state$s[, season(i)], 3),
+  init = list(l = 100, s = c(-15, 5, 20, -10)),
+  update = function(state, y, i) {
+    k <- season(i)
+    e <- y - (state$l + state$s[, k])
+    state$l <- state$l + alpha * e
+    state$s[, k] <- state$s[, k] + gamma * e
+    state
+  },
+  steps = 8
+)
+```
+
+### Several variables
+
+Steps can be multivariate, such as in a vector autoregression where each variable depends on the last value of every variable. The value of a step is then a matrix with a row for each path and a column for each variable:
+
+```{r}
+phi <- matrix(c(0.7, 0.2, -0.1, 0.5), 2)
+sigma <- matrix(c(1, 0.5, 0.5, 2), 2, dimnames = list(c("x", "y"), c("x", "y")))
+var1 <- dist_chain(
+  dist = function(y, i) dist_multivariate_normal(y %*% t(phi), list(sigma)),
+  init = list(c(10, 5)),
+  steps = 3
+)
+var1
+unfurl_longer(var1, margin = "step")
+unfurl(var1)
+```
+
+### Other distributions
+
+Steps can have any distribution. Counts can depend on the previous count, and a sample of residuals gives bootstrapped paths:
+
+```{r}
+dist_chain(function(y, i) dist_poisson(2 + 0.5 * y), init = 3, steps = 4)
+
+resid <- c(-2.1, -0.4, 0.1, 0.3, 0.6, 1.5)
+dist_chain(function(y, i) y + dist_sample(list(resid)), init = 20, steps = 4)
+```
+
+Marginal distributions can also be known for other families. Here a chain moves between two states, with a probability of 0.9 of a 1 after a 1, and 0.2 after a 0:
+
+```{r}
+state <- dist_chain(
+  dist = function(y, i) dist_bernoulli(0.2 + 0.7 * y),
+  init = 1,
+  steps = 4,
+  marginal = function(init, i) dist_bernoulli(2/3 + 0.7^i * (init - 2/3))
+)
+steps <- unfurl_longer(state)
+steps
+mean(steps)
+```
+
+## Dependent samples
+
+`dist_sample()` draws a sample from a distribution, keeping the variates of each draw together. Existing draws can be given as a matrix or data frame, with a row for each draw and a column for each variate. Arithmetic on the unfurled samples is computed draw by draw.
+
+```{r}
+posterior <- dist_multivariate_normal(list(c(1, 2)), list(matrix(c(1, 0.9, 0.9, 1), 2)))
+theta <- unfurl_longer(dist_sample(posterior, 1000))
+variance(theta[2] - theta[1])
+mean(exp(theta))
+theta[2] > theta[1]
+```
+
+The variates can have several dimensions, such as paths of several variables. Each dimension can be unfurled into rows or columns:
+
+```{r}
+paths <- array(
+  rnorm(1000 * 3 * 2), c(1000, 3, 2),
+  dimnames = list(NULL, step = 1:3, variable = c("x", "y"))
+)
+dist <- dist_sample(list(paths))
+unfurl_longer(dist, margin = "step")
+unfurl(dist)
+```
+
+Samples are also the way to use operations on the steps of a chain, such as transforming them back from the log scale:
+
+```{r}
+log_steps <- dist_chain(function(y, i) dist_normal(y, 0.1), init = log(20), steps = 4)
+steps <- unfurl_longer(dist_sample(log_steps, 5000))
+exp(steps)
+hilo(exp(steps), 80)
+sum(exp(steps))
+```
+
+## Which positions are dependent
+
+Dependence is kept within a distribution, and between the positions of one calculation:
+
+* Positions of the same multivariate distribution are dependent, including when it is used in both operands, as in `steps - steps[1]`. Distributions are matched by their parameters, but those repeated in an unfurled vector (such as two series with the same forecasts) are independent of each other.
+* Different multivariate distributions and univariate distributions are independent, as for arithmetic with distribution vectors. This includes results which were calculated separately: `steps - (steps + 1)` isn't exactly `-1`, as the result of `steps + 1` is a new distribution.
+* Samples are always paired draw by draw, so results which were calculated separately remain dependent.

@@ -233,8 +233,8 @@ is_dist_degenerate.dist_degenerate_mv <- function(x, ...) rep_len(TRUE, vctrs::v
 kurtosis.dist_degenerate_mv <- skewness.dist_degenerate_mv
 
 #' @export
-dim.dist_degenerate_mv <- function(x){
-  ncol(x[["x"]])
+n_variates.dist_degenerate_mv <- function(x, ...){
+  rep_len(ncol(x[["x"]]), nrow(x[["x"]]))
 }
 
 # Whether the value has a numeric interpretation (so has a mean and variance)

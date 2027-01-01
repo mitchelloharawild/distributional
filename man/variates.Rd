@@ -12,7 +12,8 @@ variates(x) <- value
 \arguments{
 \item{x}{The distribution(s).}
 
-\item{value}{A character vector of variate names, or \code{NULL} to remove them.}
+\item{value}{A character vector of variate names, a list of names for each
+dimension of the variates, or \code{NULL} to remove them.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
@@ -27,6 +28,17 @@ The number of variates of named distributions is \code{length(variates(x))}.
 Multivariate distributions are only named when given names (such as from
 the column names of \code{sigma} in \code{\link[=dist_multivariate_normal]{dist_multivariate_normal()}}), so
 \code{length(variates(x))} is 0 for unnamed distributions.
+
+Variates can also be arranged as an array, such as several measurements of
+each of several series. Their names are then a list with the names of each
+dimension, like \code{\link[=dimnames]{dimnames()}}. The variates are in the order R stores arrays,
+with the first dimension varying fastest. One of the dimensions can be \code{NULL}
+(without names): its extent follows from the number of variates, so it can
+differ between distributions. Statistics still have a column for each
+variate, without names. \code{\link[subvec:unfurl]{subvec::unfurl()}} gives a column for each variate
+along one dimension, and rows for the others. \code{\link[subvec:unfurl_longer]{subvec::unfurl_longer()}} and
+\code{\link[subvec:unfurl_wider]{subvec::unfurl_wider()}} unfurl one dimension at a time (see
+\link{class_variates}).
 }
 \examples{
 x <- dist_multivariate_normal(list(c(1, 2)), list(diag(2)))
@@ -35,5 +47,10 @@ mean(x)
 
 # Missing distributions take the variate names of the vector
 variates(c(x, NA))
+
+# Two measurements of each of three series
+y <- dist_multivariate_normal(list(1:6), list(diag(6)))
+variates(y) <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
+subvec::unfurl(y)
 
 }

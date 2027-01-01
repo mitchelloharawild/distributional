@@ -157,7 +157,18 @@ vec_ptype_abbr_distribution <- function(x, ...){
 # where `format()` was always just per-element character formatting.
 #' @export
 format.distribution <- function(x, ...) {
-  apply_dist(x, format, ..., .ptype = character())
+  out <- apply_dist(x, format, ..., .ptype = character())
+  vars <- variates(x)
+  if (!is.list(vars)) return(out)
+  # Families shown with their number of variates show the dimensions of an array
+  for (w in unique(stats::na.omit(n_variates(x)))) {
+    d <- paste(variate_dims(vars, w), collapse = ",")
+    out <- sub(
+      sprintf("^(MVN|MVT|Dirichlet|Multinomial\\(.*\\)|Degen|bundle|chain)\\[%i\\]", w),
+      sprintf("\\1[%s]", d), out
+    )
+  }
+  out
 }
 vec_ptype_full_distribution <- function(x, ...){
   "distribution"
@@ -220,8 +231,20 @@ format.pillar_distribution <- function(x, width, ...) {
 #' the column names of `sigma` in [dist_multivariate_normal()]), so
 #' `length(variates(x))` is 0 for unnamed distributions.
 #'
+#' Variates can also be arranged as an array, such as several measurements of
+#' each of several series. Their names are then a list with the names of each
+#' dimension, like [dimnames()]. The variates are in the order R stores arrays,
+#' with the first dimension varying fastest. One of the dimensions can be `NULL`
+#' (without names): its extent follows from the number of variates, so it can
+#' differ between distributions. Statistics still have a column for each
+#' variate, without names. [subvec::unfurl()] gives a column for each variate
+#' along one dimension, and rows for the others. [subvec::unfurl_longer()] and
+#' [subvec::unfurl_wider()] unfurl one dimension at a time (see
+#' [class_variates]).
+#'
 #' @param x The distribution(s).
-#' @param value A character vector of variate names, or `NULL` to remove them.
+#' @param value A character vector of variate names, a list of names for each
+#'   dimension of the variates, or `NULL` to remove them.
 #'
 #' @examples
 #' x <- dist_multivariate_normal(list(c(1, 2)), list(diag(2)))
@@ -230,6 +253,11 @@ format.pillar_distribution <- function(x, width, ...) {
 #'
 #' # Missing distributions take the variate names of the vector
 #' variates(c(x, NA))
+#'
+#' # Two measurements of each of three series
+#' y <- dist_multivariate_normal(list(1:6), list(diag(6)))
+#' variates(y) <- list(series = c("A", "B", "C"), measure = c("y1", "y2"))
+#' subvec::unfurl(y)
 #'
 #' @export
 variates <- function(x) {
@@ -242,9 +270,30 @@ variates <- function(x) {
   x
 }
 
-# Variate names as stored by the `variates` property: a character vector or NULL
+# Variate names as stored by the `variates` property: a character vector, a list
+# of names for each of several dimensions, or NULL
 as_variates <- function(x) {
-  if (is.null(x)) NULL else as.character(x)
+  if (!is.list(x)) return(if (is.null(x)) NULL else as.character(x))
+  x <- lapply(x, function(d) if (!is.null(d)) as.character(d))
+  if (length(x) < 2L) return(if (length(x)) x[[1L]])
+  if (sum(vapply(x, is.null, logical(1L))) > 1L) {
+    cli::cli_abort("At most one dimension of the variates can be without names.", call = NULL)
+  }
+  x
+}
+
+# The dimensions of the `w` variates of a distribution in a vector with variate
+# names `vars`: one, unless these name an array of `w` variates.
+variate_dims <- function(vars, w) {
+  if (!is.list(vars)) return(w)
+  d <- unname(lengths(vars))
+  open <- vapply(vars, is.null, logical(1L))
+  k <- prod(d[!open])
+  if (any(open) && k > 0L && w > 0L && w %% k == 0L) {
+    d[open] <- as.integer(w %/% k)
+    return(d)
+  }
+  if (!any(open) && k == w) d else w
 }
 
 # The variate names shared by the distributions in `xs` (a list of vectors).
@@ -260,7 +309,11 @@ common_variates <- function(xs) {
 }
 
 abort_variates_mismatch <- function(vars) {
-  shown <- vapply(vars, function(v) paste0("(", paste(v, collapse = ", "), ")"), character(1L))
+  shown <- vapply(vars, function(v) {
+    d <- if (is.list(v)) unname(v) else list(v)
+    d <- vapply(d, function(n) if (is.null(n)) "unnamed" else paste(n, collapse = ", "), character(1L))
+    paste0("(", d, ")", collapse = " x ")
+  }, character(1L))
   cli::cli_abort(
     c(
       "Can't combine distributions with different variate names.",

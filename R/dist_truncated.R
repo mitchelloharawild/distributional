@@ -244,7 +244,7 @@ support.dist_truncated <- function(x, ...){
 
 # Known without drawing a value, which fails for a multivariate base distribution
 #' @export
-dim.dist_truncated <- function(x) n_variates(x[["dist"]], "x")
+n_variates.dist_truncated <- function(x, ...) n_variates(x[["dist"]])
 
 #' @export
 density.dist_truncated <- function(x, at, ...){

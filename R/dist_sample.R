@@ -16,7 +16,16 @@
 #'   distributions, a vector (one distribution), a matrix with a row of draws
 #'   for each distribution, or a list of vectors. For multivariate
 #'   distributions, an n x m x k array (m draws of k variates for each of n
-#'   distributions), or a list of m x k matrices.
+#'   distributions), or a list of m x k matrices or data frames. The variates can
+#'   have several dimensions, such as the steps of a sequence and the variables
+#'   measured at each step, given as an n x m x k1 x k2 array or a list of
+#'   m x k1 x k2 arrays.
+#'
+#'   For distributions, `dist_sample()` draws a sample from each. The variates of
+#'   multivariate distributions (such as the steps of a [dist_chain()]) are drawn
+#'   together, so the sample keeps their dependence.
+#' @param times The number of draws from each distribution, if `x` is a
+#'   distribution.
 #'
 #' @details
 #'
@@ -87,6 +96,15 @@
 #'   **Random generation**: Bootstrap sampling with replacement from the
 #'   empirical sample.
 #'
+#'   **Dependent samples**: The draws of a multivariate sample are kept together,
+#'   so `subvec::unfurl_longer()` gives a vector of dependent samples with one
+#'   position per variate. Arithmetic and maths on these are computed draw by
+#'   draw. See [class_variates].
+#'
+#'   **Sequences**: The variates can be the steps of a sequence, where each draw
+#'   is a path. This is different to the chains of an MCMC sampler, which are
+#'   sequences of draws. Combine the draws of MCMC chains into one dimension.
+#'
 #' @seealso [stats::density()], [stats::quantile()], [stats::cov()]
 #'
 #' @examples
@@ -112,9 +130,48 @@
 #' quantile(dist, 0.4) # Returns the marginal quantiles
 #' cdf(dist, matrix(c(0.3,9), nrow = 1))
 #'
+#' # Samples from other distributions
+#' dist_sample(dist_gamma(2, 1:2), times = 500)
+#'
+#' # A joint sample from a data frame of draws
+#' draws <- data.frame(mu = rnorm(100, 5), sigma = rexp(100))
+#' subvec::unfurl_longer(dist_sample(list(draws)))
+#'
+#' # Paths of 5 steps for two variables, with dimensions for draws, steps and
+#' # variables
+#' paths <- array(
+#'   rnorm(100 * 5 * 2), c(100, 5, 2),
+#'   dimnames = list(NULL, step = 1:5, variable = c("x", "y"))
+#' )
+#' dist <- dist_sample(list(paths))
+#' subvec::unfurl_longer(dist, margin = "step")
+#' subvec::unfurl(dist)
+#'
 #' @name dist_sample
 #' @export
-dist_sample <- function(x){
+dist_sample <- function(x, times = 5000){
+  if (is_distribution(x)) {
+    out <- dist_sample(generate(x, times))
+    variates(out) <- variates(x)
+    return(out)
+  }
+  if (is.list(x) && !is.object(x)) {
+    x[] <- lapply(x, function(e) if (is.data.frame(e)) as.matrix(e) else if (is.array(e)) unclass(e) else e)
+    if (any(lengths(lapply(x, dim)) > 2L)) {
+      given <- x[!vapply(x, function(e) is.null(e) || identical(is.na(e), TRUE), logical(1L))]
+      dims <- unique(lapply(given, function(e) dim(e)[-1L]))
+      vars <- unique(lapply(given, function(e) dimnames(e)[-1L]))
+      if (length(dims) > 1L || length(vars) > 1L) {
+        abort("Arrays of draws must have the same variates for each distribution.")
+      }
+      x[] <- lapply(x, function(e) if (is.array(e)) matrix(e, nrow(e)) else e)
+      return(sample_from_array(x, dims[[1L]], vars[[1L]]))
+    }
+  } else if (length(dim(x)) > 3L) {
+    dims <- dim(x)[-(1:2)]
+    vars <- dimnames(x)[-(1:2)]
+    return(sample_from_array(array(x, c(dim(x)[1:2], prod(dims))), dims, vars))
+  }
   # Each distribution's sample is a vector of draws (univariate), or a matrix
   # of draws by variates (multivariate)
   rank <- if (is.list(x) && !is.object(x)) {
@@ -128,10 +185,26 @@ dist_sample <- function(x){
   new_dist(x = unname(x), dimnames = vars, class = "dist_sample")
 }
 
+# Samples with the variates arranged as an array. `x` has the draws of each
+# distribution, as a matrix with a column for each variate. `dims` and `vars` are
+# the dimensions of the variates and their names (positions if not named).
+sample_from_array <- function(x, dims, vars) {
+  out <- dist_sample(x)
+  names <- lapply(seq_along(dims), function(k) vars[[k]] %||% as.character(seq_len(dims[k])))
+  variates(out) <- stats::setNames(names, names(vars))
+  out
+}
+
 #' @export
 format.dist_sample <- function(x, ...){
   d <- dim(x[["x"]])
   sprintf("sample[%i]", rep_len(d[2L], d[1L]))
+}
+
+#' @export
+n_variates.dist_sample <- function(x, ...){
+  d <- dim(x[["x"]])
+  rep_len(if (length(d) == 3L) d[3L] else 1L, d[1L])
 }
 
 # The draws of a sample are an n x m matrix (n distributions of m draws), or

@@ -219,8 +219,8 @@ covariance.dist_multinomial <- function(x, ...){
 }
 
 #' @export
-dim.dist_multinomial <- function(x){
-  ncol(x[["p"]])
+n_variates.dist_multinomial <- function(x, ...){
+  rep_len(ncol(x[["p"]]), nrow(x[["p"]]))
 }
 
 multinomial_cdf <- function(size, prob, q) {

@@ -17,7 +17,7 @@ If \code{ncp == 0} (or \code{NULL}), this is the median.}
 
 \item{ncp}{non-centrality parameter \eqn{\delta}{delta};
     currently except for \code{rt()}, accurate only for \code{abs(ncp) <= 37.62}.
-    If omitted, use the central t distribution.}
+    If omitted, use the central \eqn{t} distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}

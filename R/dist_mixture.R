@@ -198,8 +198,7 @@ dist_mixture <- function(..., weights = numeric(), type = c("probability", "quan
 
   if (type == "quantile") {
     # Quantile mixtures require univariate components
-    dims <- vapply(dist, function(d) dim(dist_elem(d, 1)), integer(1L))
-    if (any(dims > 1L)) {
+    if (any(unlist(lapply(dist, n_variates)) > 1L, na.rm = TRUE)) {
       abort("Quantile mixtures only support univariate distributions.")
     }
     return(new_dist(dist = comps, w = w, class = "dist_q_mixture"))
@@ -293,13 +292,13 @@ mixture_components <- function(x) {
   lapply(which(field(x, "w")[[1L]] > 0), dist_elem, x = comps)
 }
 
-mixture_dim <- function(x) {
-  dim(dist_elem(field(x, "dist")[[1L]], 1L))
+mixture_n_variates <- function(x) {
+  n_variates(field(x, "dist")[[1L]])[1L]
 }
 
 #' @export
 modes.dist_mixture <- function(x, ...) {
-  if (vec_size(x) != 1L || mixture_dim(x) > 1L) return(NextMethod())
+  if (vec_size(x) != 1L || mixture_n_variates(x) > 1L) return(NextMethod())
   # The density of a sample is found from a new estimate at each point, so use one
   # estimate for all points
   comps <- mixture_components(x)
@@ -364,7 +363,7 @@ density.dist_mixture <- function(x, at, ...) {
 
 #' @export
 quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
-  if (mixture_dim(x) > 1) {
+  if (mixture_n_variates(x) > 1) {
     stop("quantile is not implemented for multivariate mixtures.")
   }
   parts <- mixture_parts(x)
@@ -424,7 +423,7 @@ cdf_search <- function(prob, lo, hi, p, tail) {
 
 #' @export
 cdf.dist_mixture <- function(x, q, ..., tail = "lower") {
-  if (mixture_dim(x) == 1L) {
+  if (mixture_n_variates(x) == 1L) {
     parts <- mixture_parts(x)
     mixture_sum(dist_paired(cdf, parts$flat, q = mixture_arg(q, parts$idx), ..., tail = tail), parts)
   } else {
@@ -436,7 +435,7 @@ cdf.dist_mixture <- function(x, q, ..., tail = "lower") {
 generate.dist_mixture <- function(x, times, ...) {
   parts <- mixture_parts(x)
   n <- parts$n
-  d <- mixture_dim(x)
+  d <- mixture_n_variates(x)
   times <- vec_recycle(times, n)
 
   # Choose a component for each draw. Offsetting the cumulative weights and
@@ -471,7 +470,7 @@ mean.dist_mixture <- function(x, ...) {
 covariance.dist_mixture <- function(x, ...) {
   parts <- mixture_parts(x)
   m <- mixture_apply(parts, mean, ...)
-  if (mixture_dim(x) == 1L) {
+  if (mixture_n_variates(x) == 1L) {
     v <- mixture_apply(parts, variance, ...)
     m1 <- mixture_sum(m, parts)
     m2 <- mixture_sum(m^2 + v, parts)
@@ -513,7 +512,7 @@ support.dist_mixture <- function(x, ...) {
     at_bound <- function(j, bound) {
       vapply(seq_along(l), function(k) {
         z <- if (is.matrix(l[[k]])) l[[k]][j, ] else l[[k]][j]
-        isTRUE(cl[[k]][j]) && all(z == bound, na.rm = TRUE)
+        isTRUE(all(matrix(cl[[k]], 2L)[j, ])) && all(z == bound, na.rm = TRUE)
       }, logical(1L))
     }
     ul <- union_lim[[i]]
@@ -567,8 +566,8 @@ is_dist_discrete.dist_q_mixture <- function(x, ...) mixture_check(x, is_dist_dis
 is_dist_continuous.dist_q_mixture <- function(x, ...) mixture_check(x, is_dist_continuous, any)
 
 #' @export
-dim.dist_mixture <- function(x) {
-  mixture_dim(x)
+n_variates.dist_mixture <- function(x, ...) {
+  vapply(field(x, "dist"), function(comps) n_variates(comps)[1L], integer(1L))
 }
 
 # ---- Quantile mixture --------------------------------------------------------
@@ -817,6 +816,6 @@ covariance.dist_q_mixture <- function(x, ...) {
 }
 
 #' @export
-dim.dist_q_mixture <- function(x) {
-  1L
+n_variates.dist_q_mixture <- function(x, ...) {
+  rep_len(1L, vec_size(x))
 }

@@ -4,14 +4,24 @@
 \alias{dist_sample}
 \title{Sampling distribution}
 \usage{
-dist_sample(x)
+dist_sample(x, times = 5000)
 }
 \arguments{
 \item{x}{The sampled values of each distribution. For univariate
 distributions, a vector (one distribution), a matrix with a row of draws
 for each distribution, or a list of vectors. For multivariate
 distributions, an n x m x k array (m draws of k variates for each of n
-distributions), or a list of m x k matrices.}
+distributions), or a list of m x k matrices or data frames. The variates can
+have several dimensions, such as the steps of a sequence and the variables
+measured at each step, given as an n x m x k1 x k2 array or a list of
+m x k1 x k2 arrays.
+
+For distributions, \code{dist_sample()} draws a sample from each. The variates of
+multivariate distributions (such as the steps of a \code{\link[=dist_chain]{dist_chain()}}) are drawn
+together, so the sample keeps their dependence.}
+
+\item{times}{The number of draws from each distribution, if \code{x} is a
+distribution.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -93,6 +103,15 @@ independently for each variable.
 
 \strong{Random generation}: Bootstrap sampling with replacement from the
 empirical sample.
+
+\strong{Dependent samples}: The draws of a multivariate sample are kept together,
+so \code{subvec::unfurl_longer()} gives a vector of dependent samples with one
+position per variate. Arithmetic and maths on these are computed draw by
+draw. See \link{class_variates}.
+
+\strong{Sequences}: The variates can be the steps of a sequence, where each draw
+is a path. This is different to the chains of an MCMC sampler, which are
+sequences of draws. Combine the draws of MCMC chains into one dimension.
 }
 \examples{
 # Univariate numeric samples
@@ -116,6 +135,23 @@ variance(dist)
 generate(dist, 10)
 quantile(dist, 0.4) # Returns the marginal quantiles
 cdf(dist, matrix(c(0.3,9), nrow = 1))
+
+# Samples from other distributions
+dist_sample(dist_gamma(2, 1:2), times = 500)
+
+# A joint sample from a data frame of draws
+draws <- data.frame(mu = rnorm(100, 5), sigma = rexp(100))
+subvec::unfurl_longer(dist_sample(list(draws)))
+
+# Paths of 5 steps for two variables, with dimensions for draws, steps and
+# variables
+paths <- array(
+  rnorm(100 * 5 * 2), c(100, 5, 2),
+  dimnames = list(NULL, step = 1:5, variable = c("x", "y"))
+)
+dist <- dist_sample(list(paths))
+subvec::unfurl_longer(dist, margin = "step")
+subvec::unfurl(dist)
 
 }
 \seealso{
