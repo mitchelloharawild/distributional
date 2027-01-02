@@ -361,6 +361,20 @@ density.dist_mixture <- function(x, at, ...) {
   mixture_sum(dist_paired(density, parts$flat, at = mixture_arg(at, parts$idx), ...), parts)
 }
 
+# The weighted densities are summed relative to the largest of each mixture
+# (log-sum-exp), so they don't underflow far into the tails
+#' @export
+log_density.dist_mixture <- function(x, at, ...) {
+  parts <- mixture_parts(x)
+  ld <- log(parts$w) + dist_paired(log_density, parts$flat, at = mixture_arg(at, parts$idx), ...)
+  # The last value of each mixture when sorted, which is missing if any are
+  largest <- ld[order(parts$idx, ld)][cumsum(lengths(parts$w_list))]
+  # Infinite values can't be subtracted
+  largest[!is.finite(largest)] <- 0
+  parts$w <- 1
+  largest + log(mixture_sum(exp(ld - largest[parts$idx]), parts))
+}
+
 #' @export
 quantile.dist_mixture <- function(x, p, ..., tail = "lower") {
   if (mixture_n_variates(x) > 1) {
