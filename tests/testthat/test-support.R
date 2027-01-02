@@ -152,3 +152,12 @@ test_that("only limits of pi are shown as pi", {
   s <- support(dist_uniform(c(-pi, 3.14, 0, -3.14), c(pi, 13.14, 3.14159, 1)))
   expect_equal(format(s), c("[-pi,pi]", "[3.14,13.1]", "[0,3.14]", "[-3.14,1]"))
 })
+
+test_that("support() doesn't change the random seed", {
+  dists <- c(dist_wrap("norm"), dist_wrap("pois", 3), exp(dist_wrap("norm")), dist_normal())
+  set.seed(1)
+  seed <- .Random.seed
+  s <- support(dists)
+  expect_identical(.Random.seed, seed)
+  expect_equal(unname(format(s)), c("R", "N0", "(0,Inf)", "R"))
+})
