@@ -48,7 +48,8 @@ format.support_region <- function(x, digits = 3, width = getOption("width"), ...
       else if (is.complex(proto)) "C"
       else vec_ptype_abbr(proto)
     k <- if (is.matrix(proto)) ncol(proto) else 1L
-    if (length(lim) < 2L) return(if (k > 1L) paste0(type, "^", k) else type)
+    # Only numbers have limits, as others (such as categories) list every value
+    if (length(lim) < 2L || !type %in% c("Z", "R")) return(if (k > 1L) paste0(type, "^", k) else type)
 
     # The limits are the same for every variate, or in a column for each
     lim <- matrix(lim, 2L)

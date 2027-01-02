@@ -3,7 +3,7 @@ new_test_dist <- function(cls, methods) {
   for (generic in names(methods)) {
     registerS3method(generic, cls, methods[[generic]], envir = ns)
   }
-  new_dist(placeholder = NA_real_, class = cls)
+  new_dist(placeholder = 0, class = cls)
 }
 
 test_that("quantile.dist_default() is vectorised over p", {
@@ -201,4 +201,13 @@ test_that("Default fallbacks error informatively instead of recursing", {
   expect_error(generate(x, 1), "Implement at least one of")
   expect_error(mean(x), "Implement at least one of")
   expect_error(hilo(x), "Implement at least one of")
+})
+
+test_that("Moments don't use a quantile() method that ignores `tail`", {
+  x <- new_test_dist("dist_test_no_tail", list(
+    density = function(x, at, ...) stats::dexp(at),
+    quantile = function(x, p, ...) stats::qexp(p)
+  ))
+  expect_equal(mean(x), 1, tolerance = 1e-4)
+  expect_equal(variance(x), 1, tolerance = 1e-4)
 })

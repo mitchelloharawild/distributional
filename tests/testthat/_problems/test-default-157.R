@@ -11,7 +11,7 @@ new_test_dist <- function(cls, methods) {
   for (generic in names(methods)) {
     registerS3method(generic, cls, methods[[generic]], envir = ns)
   }
-  new_dist(placeholder = NA_real_, class = cls)
+  new_dist(placeholder = 0, class = cls)
 }
 exp_methods <- list(
   d = list(density = function(x, at, ...) stats::dexp(at)),
@@ -41,7 +41,7 @@ for (cmb in c("dpqr", "dpq", "dqr", "dq", "pqr", "q", "dp", "pr", "dr", "p", "d"
     expect_equal(field(x_hilo, "lower"), stats::qexp(0.025), tolerance = tol, info = info)
     expect_equal(field(x_hilo, "upper"), stats::qexp(0.975), tolerance = tol, info = info)
     # The 95% HDR of Exp(1) is [0, -log(0.05)], use a coarse grid for speed
-    x_hdr <- hilo(hdr(x, 95, n = 128))
+    x_hdr <- hilo(hdr(x, 95, n = 128))[[1]]
     expect_equal(
       c(field(x_hdr, "lower"), field(x_hdr, "upper")),
       c(0, -log(0.05)), tolerance = 0.05, info = info

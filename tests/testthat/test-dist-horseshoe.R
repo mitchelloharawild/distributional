@@ -92,17 +92,17 @@ test_that("Horseshoe distribution - moments and missing parameters", {
   expect_equal(variance(dist), c(NA_real_, NA))
   expect_equal(skewness(dist), c(NA_real_, NA))
   expect_equal(kurtosis(dist), c(NA_real_, NA))
-  expect_equal(has_symmetry(dist), c(TRUE, TRUE))
+  expect_equal(is_dist_symmetric(dist), c(TRUE, TRUE))
   expect_equal(cdf(dist, 0.5)[2], NA_real_)
   expect_equal(quantile(dist, 0.3)[2], NA_real_)
 })
 
 test_that("Horseshoe distribution - hdr", {
   # The central interval, as the density is symmetric and highest at 0
-  h <- hdr(dist_horseshoe(1), 50)
+  h <- hilo(hdr(dist_horseshoe(1), 50))[[1]]
   limit <- quantile(dist_horseshoe(1), 0.75)
-  expect_equal(vctrs::field(h, "lower")[[1]], -limit, tolerance = 0.01)
-  expect_equal(vctrs::field(h, "upper")[[1]], limit, tolerance = 0.01)
+  expect_equal(h$lower, -limit, tolerance = 0.01)
+  expect_equal(h$upper, limit, tolerance = 0.01)
 })
 
 test_that("Horseshoe distribution - predicates", {

@@ -418,7 +418,9 @@ has_quantile_method <- function(dist) {
   fam <- lapply(family(dist, recursive = TRUE), unlist, use.names = FALSE)
   known <- unique(unlist(fam))
   known <- known[vapply(paste0("dist_", known), function(cls) {
-    !is.null(utils::getS3method("quantile", cls, optional = TRUE))
+    # Methods of other packages may ignore `tail`, which the integration needs
+    method <- utils::getS3method("quantile", cls, optional = TRUE)
+    !is.null(method) && "tail" %in% names(formals(method))
   }, logical(1L))]
   vapply(fam, function(f) all(f %in% known), logical(1L))
 }

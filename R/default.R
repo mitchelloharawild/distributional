@@ -72,7 +72,10 @@ quantile.dist_default <- function(x, p, ..., tail = "lower"){
     if (is.na(p) || p < 0 || p > 1) return(NA_real_)
     if (p == 0 || p == 1) {
       if (known_lims) return(lims[p + 1])
-      return(cdf_boundary(function(q) cdf(x, q, ...), p))
+      integrated <- !has_dist_method(x, "cdf")
+      return(cdf_boundary(function(q) {
+        if (integrated) cdf_from_density(x, q, refine = TRUE) else cdf(x, q, ...)
+      }, p))
     }
     stats::uniroot(
       function(pos) cdf(x, pos, ...) - p,
@@ -227,8 +230,9 @@ cdf_from_quantile <- function(x, q, ...) {
 }
 
 # The cdf of one distribution by integrating its density from the lower limit
-# of the support
-cdf_from_density <- function(x, q) {
+# of the support. This can miss a small part of the density beside a limit that isn't
+# known, so `refine` uses short intervals below `q` to find the limits.
+cdf_from_density <- function(x, q, refine = FALSE) {
   # As above, the density is evaluated on (copies of) the record itself
   dens <- function(at) density(vctrs::vec_rep(x, length(at)), at)
   lims <- if (has_dist_method(x, "support")) field(support(x), "lim")[[1L]] else c(-Inf, Inf)
@@ -236,7 +240,11 @@ cdf_from_density <- function(x, q) {
     if (is.na(q)) return(NA_real_)
     if (q <= lims[1]) return(0)
     if (q >= lims[2]) return(1)
-    min(1, stats::integrate(dens, lims[1], q)$value)
+    ends <- c(lims[1], if (refine) q - c(1, 1e-3, 1e-6) * max(1, abs(q)), q)
+    ends <- unique(pmax(ends, lims[1]))
+    min(1, sum(vapply(seq_along(ends)[-1L], function(i) {
+      stats::integrate(dens, ends[i - 1L], ends[i])$value
+    }, numeric(1L))))
   }, numeric(1L))
 }
 
@@ -836,7 +844,8 @@ hdr.dist_default <- function(x, size = 95, n = 512, times = 1e4, ...){
 density_from_draws <- function(x) {
   r <- generate(x, times = 1e4)[[1L]]
   d <- stats::density(r, from = min(r), to = max(r))
-  dist_density(list(d$x), list(d$y))
+  area <- sum(diff(d$x) * (d$y[-1L] + d$y[-length(d$y)]) / 2)
+  dist_density(list(d$x), list(d$y / area))
 }
 
 # The threshold of one raw distribution `x`, estimated from random draws

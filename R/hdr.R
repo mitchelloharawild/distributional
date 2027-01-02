@@ -391,8 +391,14 @@ hdr_unimodal <- function(dist, p) {
   if (is.na(p) || p <= 0 || p >= 1) return(NULL)
   # The limits and their log densities, for lower tail probabilities `a`
   at <- function(a) {
-    x <- as.double(quantile(dist, c(a, a + p))[[1L]])
-    y <- density(dist, x, log = TRUE)[[1L]]
+    # The far tails of the non-central t, which are only used to find the direction
+    # of its density, give a warning about their precision from `pt()`
+    withCallingHandlers({
+      x <- as.double(quantile(dist, c(a, a + p))[[1L]])
+      y <- density(dist, x, log = TRUE)[[1L]]
+    }, warning = function(w) {
+      if (grepl("pnt", conditionMessage(w), fixed = TRUE)) invokeRestart("muffleWarning")
+    })
     i <- seq_along(a)
     list(lower = x[i], upper = x[-i], y_lower = y[i], y_upper = y[-i], diff = y[i] - y[-i])
   }
