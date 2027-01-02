@@ -266,6 +266,10 @@
   widened to include the inflation point, keeping integer support when
   inflating at an integer) and `dist_missing()`.
 * Added `dist_triangular()`.
+* Added `dist_skew_normal()`, a normal distribution with a parameter for
+  skewness.
+* Added `dist_skew_t()`, a Student's t distribution with a parameter for
+  skewness.
 
 ## Breaking changes
 
