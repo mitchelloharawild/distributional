@@ -5,6 +5,8 @@
 #   integers.
 # * `expect_score_grid()` uses fixed quadrature rules, for many distributions and
 #   smooth g(X).
+# * `expect_panels()` integrates adaptively, for many distributions with kinks,
+#   jumps or heavy tails in g(X) (see `expectation_panels.R`).
 # * `expect_quantile()` integrates adaptively, for one distribution and any g(X).
 #
 # A tail of the sum or integral that isn't negligible is extrapolated, or found
@@ -219,11 +221,12 @@ score_grid <- local({
 # Gives the `mean` (and `variance`) of each distribution, or `NA` where it isn't
 # known to be accurate: where the two rules in `score_grid` disagree, the
 # integrand isn't negligible at the ends of the grid, or g(X) is infinite or
-# undefined. These are left to `expect_dist()`, which is adaptive and
-# identifies divergent and undefined expectations, but is much slower.
+# undefined. These are left to `expect_panels()` and `expect_dist()`, which are
+# adaptive and identify divergent and undefined expectations, but are slower.
+# Also gives whether g(X) is `defined` at all of the grid.
 expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
   n <- vec_size(dist)
-  out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n))
+  out <- list(mean = rep(NA_real_, n), variance = rep(NA_real_, n), defined = logical(n))
   # Distributions on the integers are summed over their support
   use <- which(!is_lattice(dist) & !is.na(stats::family(dist)))
   if (!length(use)) return(out)
@@ -246,6 +249,7 @@ expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
     # As in `expect_quantile()`, g(X) can be undefined with a probability of
     # less than 1e-12
     undefined <- is.na(y)
+    out$defined[i] <- colSums(undefined) == 0
     ok <- colSums(undefined & grid$p >= 1e-12) == 0 & colSums(is.infinite(y)) == 0
     expect <- function(v) {
       v[undefined] <- 0
@@ -264,8 +268,9 @@ expect_score_grid <- function(dist, tf, tol = 1e-10, chunk = 1000L) {
 
 # The mean or variance (`stat`) of transformed distributions `x`. Those which
 # aren't found together by `expect_score_grid()` (for smooth transformations of
-# continuous distributions) or `transformed_lattice_moments()` (for distributions
-# on the integers) are computed one at a time.
+# continuous distributions), `panel_moments()` (for others) or
+# `transformed_lattice_moments()` (for distributions on the integers) are computed
+# one at a time.
 transformed_moments <- function(x, stat) {
   n <- vec_size(x)
   dist <- x[["dist"]]
@@ -293,13 +298,29 @@ transformed_moments <- function(x, stat) {
   lattice <- is_lattice(dist)
   out <- rep(NA_real_, n)
   if (any(lattice)) out[lattice] <- transformed_lattice_moments(dist[lattice], tf[lattice], stat)
-  if (!all(lattice)) out[!lattice] <- expect_score_grid(dist[!lattice], tf[!lattice])[[stat]]
+  is_defined <- logical(n)
+  if (!all(lattice)) {
+    grid <- expect_score_grid(dist[!lattice], tf[!lattice])
+    out[!lattice] <- grid[[stat]]
+    is_defined[!lattice] <- grid$defined
+  }
+  # The grid doesn't reach tails which are infinite but have a tiny probability
+  infinite_tails <- function(out, use) {
+    use <- which(use & !is.na(out) & !lattice)
+    if (length(use)) out[use] <- diverging_moments(dist[use], tf[use], stat, out[use])
+    out
+  }
   todo <- which(is.na(out))
-  if (!length(todo)) return(out)
+  if (!length(todo)) return(infinite_tails(out, TRUE))
 
   # Limit the distributions to where the transformation is defined, if it is
   # undefined with only a small probability
-  defined <- defined_range(dist[todo], tf[todo])
+  defined <- list(lower = rep(-Inf, length(todo)), upper = rep(Inf, length(todo)), p = numeric(length(todo)))
+  check <- which(!is_defined[todo])
+  if (length(check)) {
+    range <- defined_range(dist[todo[check]], tf[todo[check]])
+    for (nm in names(defined)) defined[[nm]][check] <- range[[nm]]
+  }
   undefined <- numeric(n)
   undefined[todo] <- defined$p
   cut <- which(defined$p > 1e-12 & defined$p <= 1e-4)
@@ -310,8 +331,17 @@ transformed_moments <- function(x, stat) {
     out[todo[cut]] <- expect_score_grid(limited, tf[todo[cut]])[[stat]]
   }
 
+  # An error is left to be found again for its distribution alone
+  settled <- logical(length(todo))
+  use <- which(is.na(out[todo]) & defined$p <= 1e-12 & !lattice[todo] & !is.na(stats::family(dist[todo])))
+  if (length(use)) {
+    v <- isolate_errors(todo[use], function(i) panel_moments(dist[i], tf[i], stat), NaN)
+    settled[use] <- !is.nan(v)
+    out[todo[use]] <- v
+  }
+
   failed <- logical(n)
-  for (j in which(is.na(out[todo]) & defined$p <= 1e-4)) {
+  for (j in which(is.na(out[todo]) & !settled & defined$p <= 1e-4)) {
     i <- todo[j]
     withCallingHandlers(
       out[i] <- expect_moment(base[[j]], tf[[i]], stat),
@@ -324,6 +354,8 @@ transformed_moments <- function(x, stat) {
     )
   }
   out[undefined > 1e-12 & !is.finite(out)] <- NA_real_
+  # (Without a warning, as for other undefined moments)
+  out <- infinite_tails(out, undefined <= 1e-12)
   expect_warn(stat, is.na(out), failed, undefined)
   out
 }
@@ -332,12 +364,7 @@ transformed_moments <- function(x, stat) {
 # `tf`, which is missing if it isn't defined or can't be computed.
 transformed_lattice_moments <- function(dist, tf, stat) {
   start <- suppressWarnings(stats::median(dist))
-  group <- fn_group_id(tf)
-  g <- function(k, i) {
-    out <- numeric(length(k))
-    for (j in split(seq_along(k), group[i])) out[j] <- as.double(tf[[i[j[1L]]]](k[j]))
-    out
-  }
+  g <- paired_fns(tf)
   # Moments about a likely value (rather than 0), to avoid cancellation
   centre <- suppressWarnings(g(round(start), seq_along(start)))
   centre[!is.finite(centre)] <- 0

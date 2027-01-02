@@ -113,6 +113,15 @@
   expectations return `Inf`/`-Inf`, undefined ones return `NA`, and those
   that can't be computed accurately return `NA` with a warning. The returned
   values change for any non-linear transformation (#180).
+* `mean()` and `variance()` of transformations with kinks, jumps, or heavy or
+  infinite tails are computed for all of the distributions together, such as
+  `mean(exp(dist_student_t(4, mu, 0.02)))`. They are also more accurate for
+  transformations with jumps, such as `floor()`.
+* The mean of a transformed distribution is now `Inf` when it diverges very far
+  into the tail, such as `mean(exp(dist_student_t(30, 5, 0.02)))`. This was
+  finite for more than about 5 degrees of freedom, depending on the scale, and
+  infinite otherwise. This affects the mean forecasts of models with a log
+  transformation and Student-t errors. Their `median()` is finite.
 * `mean()` and `variance()` of transformations which are undefined for some
   values, such as `sqrt(dist_normal(5, 1))`, ignore these values if they are in
   the tails with a probability of at most 1e-4. This is the same as limiting the

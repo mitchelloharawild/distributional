@@ -103,13 +103,17 @@
 #'   where \eqn{Q_X} is the quantile function of \eqn{X}. For smooth
 #'   transformations this is computed for all of the distributions together with
 #'   a fixed quadrature rule, using the substitution \eqn{p = \Phi(z)}{p = Phi(z)}.
-#'   If a second rule doesn't agree (to a relative tolerance of 1e-10), it is
-#'   integrated adaptively with [`stats::integrate()`], which is much slower.
-#'   This is usually because \eqn{g(Q_X(p))} has a kink, jump or singularity, or
-#'   is heavy tailed. In adaptive integration the far tails of \eqn{X}, which can't be resolved
-#'   by probabilities near 1, are instead integrated as
+#'   If a second rule doesn't agree (to a relative tolerance of 1e-10), these
+#'   are integrated adaptively, which is slower. This is usually because
+#'   \eqn{g(Q_X(p))} has a kink, jump or singularity, or is heavy tailed. Any
+#'   that still aren't accurate are integrated one at a time with
+#'   [`stats::integrate()`], which is much slower. In adaptive integration the far
+#'   tails of \eqn{X}, which can't be resolved by probabilities near 1, are
+#'   instead integrated as
 #'   \eqn{\int g(x) f_X(x) \, dx}{int g(x) f_X(x) dx} using the density of
-#'   \eqn{X}. When \eqn{X} is discrete on the integers, the expectation is
+#'   \eqn{X}. A narrow peak of \eqn{g} between the points used can be missed
+#'   without a warning, such as an indicator of a very short interval. The
+#'   probability of an interval is better found with `cdf()`. When \eqn{X} is discrete on the integers, the expectation is
 #'   instead summed over its support,
 #'   \eqn{\sum_x g(x) P(X = x)}{sum_x g(x) P(X = x)}. When \eqn{X} is a sample
 #'   ([dist_sample()]), its draws are transformed.
@@ -118,7 +122,12 @@
 #'   [dist_cauchy()] and [dist_student_t()], the mean is `Inf` (or `-Inf`)
 #'   when the expectation diverges in one direction, and `NA` when it is
 #'   undefined (it diverges in both directions). Divergence is identified from
-#'   the growth of the integral over successive blocks of the tails. If the
+#'   the growth of the integral over successive blocks of the tails, and from
+#'   whether \eqn{|g(x)| f_X(x)} is growing where \eqn{g(x)} overflows. For
+#'   example, the mean of `exp(dist_student_t(df, mu, sigma))` is `Inf`, however
+#'   small `sigma` is. This can't be noticed if the growth only starts beyond the
+#'   overflow, so the mean is finite when `df` is in the thousands. The
+#'   `median()` is a more useful point forecast in these cases. If the
 #'   expectation can't be computed accurately, including when it can't be
 #'   determined whether it diverges, `NA` is returned with a warning.
 #'
