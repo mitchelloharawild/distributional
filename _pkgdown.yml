@@ -156,6 +156,7 @@ reference:
   desc: >
     Modifiers which change the nature of a distribution.
   contents:
+    - dist_censored
     - dist_convolved
     - dist_inflated
     - dist_mixture

@@ -66,6 +66,12 @@
   With these options the c.d.f. and quantile function are exact inverses, and
   the mean and variance are integrals of the quantile function. The defaults
   keep the linear interpolation.
+* Added `dist_censored()` for censoring a distribution to `[lower, upper]`.
+  Unlike `dist_truncated()`, the probability outside the bounds is piled onto
+  the bounds rather than renormalised, so `density()` at a finite bound gives
+  the probability mass there (the censored likelihood). Censoring with
+  `lower == upper` gives `dist_degenerate()`. Huberisation is the special
+  case of censoring at both bounds.
 
 ## Improvements
 
