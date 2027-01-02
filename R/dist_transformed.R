@@ -258,12 +258,14 @@ format.dist_transformed <- function(x, ...){
 }
 
 # The transformations are functions, so distributions can only be handled
-# together when they share the same `transform` and `inverse`. This splits the
-# positions of `x` into such groups (usually a single group, as in
-# `exp(dist_normal(1:3))`), calls `.f(dist, transform, inverse, idx)` once for
-# each group with its inner distributions, `idx` being their positions in `x`,
-# and returns the results (each of size `length(idx)`) in the order of `x`.
-transformed_by_group <- function(x, .f) {
+# together when they share the same `transform` and `inverse`, or when these only
+# differ in their constants (see `paired_fn()`). This splits the positions of `x`
+# into such groups (usually a single group, as in `exp(dist_normal(1:3))`), calls
+# `.f(dist, transform, inverse, idx)` once for each group with its inner
+# distributions, `idx` being their positions in `x`, and returns the results (each
+# of size `length(idx)`) in the order of `x`. If not `paired`, `.f` is only given
+# ordinary functions that are the same for all of its distributions.
+transformed_by_group <- function(x, .f, paired = TRUE) {
   tf <- x[["transform"]]
   inv <- x[["inverse"]]
   dist <- x[["dist"]]
@@ -283,9 +285,22 @@ transformed_by_group <- function(x, .f) {
   if (attr(group, "n") == 1L) {
     return(.f(dist, tf[[1L]], inv[[1L]], seq_len(n)))
   }
-  idx <- unname(split(seq_len(n), group))
+
+  # Combine the groups of functions which only differ in their constants
+  merged <- as.integer(group)
+  if (paired && all(slot_dims(dist) == 1L)) {
+    first <- match(seq_len(attr(group, "n")), group)
+    tf_parts <- fn_templates(tf[first])
+    inv_parts <- fn_templates(inv[first])
+    merged <- vec_group_id(vctrs::new_data_frame(list(
+      tf = tf_parts$key, inv = inv_parts$key
+    )))[group]
+  }
+  idx <- unname(split(seq_len(n), merged))
   res <- lapply(idx, function(i) {
-    .f(dist[i], tf[[i[1L]]], inv[[i[1L]]], i)
+    g <- group[i]
+    if (all(g == g[1L])) return(.f(dist[i], tf[[i[1L]]], inv[[i[1L]]], i))
+    .f(dist[i], fn_combine(tf_parts$parts[g]), fn_combine(inv_parts$parts[g]), i)
   })
   vec_slice(vec_c(!!!res), order(unlist(idx)))
 }
@@ -353,14 +368,17 @@ transformed_dir <- function(f, dist, p = direction_probs, inv = NULL) {
   n <- vec_size(dist)
   # Shortcut for identity function (used widely in ggdist)
   if (is_identity(f)) return(rep(1L, n))
-  id <- vec_group_id(dist)
-  q <- quantile(dist[!duplicated(id)], p)
+  id <- distinct_id(dist, f, inv)
+  first <- !duplicated(id)
+  f <- fn_slice(f, first)
+  inv <- fn_slice(inv, first)
+  q <- quantile(dist[first], p)
   if (!is.list(q)) q <- list(q)
   # The transformation is usually strictly monotonic and finite, which is checked
   # for all of the distributions together
   dir <- rep(NA_integer_, length(q))
   if (all(lengths(q) == length(p)) && !is.matrix(q[[1L]])) {
-    v <- suppressWarnings(f(unlist(q, use.names = FALSE)))
+    v <- suppressWarnings(fn_slice(f, rep(seq_along(q), each = length(p)))(unlist(q, use.names = FALSE)))
     if (length(v) == length(p) * length(q)) {
       v <- matrix(as.double(v), nrow = length(p))
       d <- v[-1L, , drop = FALSE] - v[-length(p), , drop = FALSE]
@@ -370,7 +388,7 @@ transformed_dir <- function(f, dist, p = direction_probs, inv = NULL) {
     }
   }
   todo <- which(is.na(dir))
-  dir[todo] <- vapply(q[todo], function(qi) monotonic_dir_q(f, qi), integer(1L))
+  dir[todo] <- vapply(todo, function(i) monotonic_dir_q(fn_slice(f, i), q[[i]]), integer(1L))
   if (!is.null(inv) && all(lengths(q) == length(p)) && !is.matrix(q[[1L]])) {
     dir[!is_inverse(f, inv, matrix(as.double(unlist(q)), nrow = length(p)), p)] <- 0L
   }
@@ -384,21 +402,29 @@ transformed_dir <- function(f, dist, p = direction_probs, inv = NULL) {
 is_inverse <- function(f, inv, q, p) {
   k <- vapply(c(0.25, 0.5, 0.75), function(at) which.min(abs(p - at)), integer(1L))
   x <- q[k, , drop = FALSE]
-  y <- tryCatch(suppressWarnings(inv(f(as.vector(x)))), error = function(e) NULL)
+  i <- rep(seq_len(ncol(q)), each = 3L)
+  y <- tryCatch(suppressWarnings(fn_slice(inv, i)(fn_slice(f, i)(as.vector(x)))), error = function(e) NULL)
   if (length(y) != length(x)) return(rep(TRUE, ncol(q)))
   allowed <- rep((x[3L, ] - x[1L, ]) / 2, each = 3L) + 1e-6 * abs(x)
   colSums(abs(as.double(y) - x) > allowed) %in% c(0:2, NA)
 }
 
+# The support of `dist`, found once for each distinct distribution as this can be
+# slow (such as for `dist_wrap()`)
+distinct_support <- function(dist) {
+  id <- vec_group_id(dist)
+  vec_slice(support(dist[!duplicated(id)]), id)
+}
+
 # The support of the distributions `dist` transformed by `tf`, from the
 # support of `dist` (`base_sup`) and the direction `dir` of `tf`
-transformed_support <- function(dist, tf, base_sup = support(dist),
+transformed_support <- function(dist, tf, base_sup = distinct_support(dist),
                                 dir = transformed_dir(tf, dist, direction_probs_far)) {
   # Once for each distinct distribution
-  id <- vec_group_id(dist)
+  id <- distinct_id(dist, tf)
   first <- !duplicated(id)
   if (!all(first)) {
-    return(vec_slice(transformed_support(dist[first], tf, dir = dir[first]), id))
+    return(vec_slice(transformed_support(dist[first], fn_slice(tf, first), dir = dir[first]), id))
   }
   lim <- field(base_sup, "lim")
   closed <- field(base_sup, "closed")
@@ -415,7 +441,7 @@ transformed_support <- function(dist, tf, base_sup = support(dist),
       lim[[i]] <- c(NA_real_, NA_real_)
       closed[[i]] <- c(FALSE, FALSE)
     }
-    lim_i <- suppressWarnings(tf(lim[[i]]))
+    lim_i <- suppressWarnings(fn_slice(tf, i)(lim[[i]]))
     # The limits are also wrong if they contradict the direction where there is
     # mass, such as both being Inf for `dist_normal(10, 1)^2`
     if (all(!is.na(lim_i)) && dir[i] != 0L && lim_ordered(lim[[i]], lim_i, dir[i])) {
@@ -434,9 +460,9 @@ transformed_support <- function(dist, tf, base_sup = support(dist),
   if (any(lattice)) {
     pts <- quantile(dist[lattice], direction_probs_far)
     if (!is.list(pts)) pts <- list(pts)
-    proto[lattice] <- .mapply(transformed_lattice_proto, list(
-      proto[lattice], pts, field(base_sup, "lim")[lattice]
-    ), list(tf = tf))
+    proto[lattice] <- .mapply(function(proto, pts, lim, i) {
+      transformed_lattice_proto(proto, pts, lim, fn_slice(tf, i))
+    }, list(proto[lattice], pts, field(base_sup, "lim")[lattice], which(lattice)), NULL)
   }
   new_support_region(proto, lim, closed)
 }
@@ -474,9 +500,12 @@ transformed_lattice_proto <- function(proto, pts, lim, tf) {
 #' @export
 support.dist_transformed <- function(x, ...) {
   transformed_by_group(x, function(dist, tf, inv, idx) {
-    id <- vec_group_id(dist)
-    dist <- dist[!duplicated(id)]
-    base_sup <- support(dist)
+    id <- distinct_id(dist, tf, inv)
+    first <- !duplicated(id)
+    dist <- dist[first]
+    tf <- fn_slice(tf, first)
+    inv <- fn_slice(inv, first)
+    base_sup <- distinct_support(dist)
     sup <- transformed_support(dist, tf, base_sup)
     lim <- field(sup, "lim")
     closed <- field(sup, "closed")
@@ -488,11 +517,12 @@ support.dist_transformed <- function(x, ...) {
       length(to) == 2L && !anyNA(from) &&
         (all(is.na(to)) || is.null(inv) && any(is.infinite(from)) && any(is.finite(to)))
     }, list(field(base_sup, "lim"), lim), NULL) == TRUE)
-    if (length(unknown)) {
-      range <- transformed_range(point_mass_parts(dist[unknown]), tf)
+    # These are found together for distributions with the same function
+    for (i in if (inherits(tf, "paired_fn")) as.list(unknown) else if (length(unknown)) list(unknown)) {
+      range <- transformed_range(point_mass_parts(dist[i]), fn_slice(tf, i))
       ok <- !is.na(range$lower) & !is.na(range$upper)
-      lim[unknown[ok]] <- Map(c, range$lower, range$upper)[ok]
-      closed[unknown[ok]] <- range$closed[ok]
+      lim[i[ok]] <- Map(c, range$lower, range$upper)[ok]
+      closed[i[ok]] <- range$closed[ok]
     }
     vec_slice(new_support_region(field(sup, "x"), lim, closed), id)
   })
@@ -598,7 +628,7 @@ transformed_mass <- function(dist, tf, inv, at, ...) {
   out <- point_mass_at(dist, y)
   nonmono <- which(dir == 0L)
   if (length(nonmono)) {
-    out[nonmono] <- transformed_nonmonotonic(dist[nonmono], tf, at[nonmono], "mass")
+    out[nonmono] <- transformed_nonmonotonic(dist[nonmono], fn_slice(tf, nonmono), at[nonmono], "mass")
   }
   out
 }
@@ -633,22 +663,23 @@ density.dist_transformed <- function(x, at, ...){
       return(dist_paired(density, dist, at = inv_f(at), ...) * jacobian)
     }
     at <- vec_recycle(at, vec_size(dist))
-    # (for each distinct distribution, as this can be slow)
-    id <- vec_group_id(dist)
-    base_sup <- vec_slice(support(dist[!duplicated(id)]), id)
+    base_sup <- distinct_support(dist)
     discrete <- support_is_lattice(base_sup)
     # Usually every distribution in the group is discrete or none is, and
     # they are then computed without subsetting
     sub <- function(v, i) if (all(i)) v else v[i]
     d <- rep(NA_real_, length(at))
     if (any(discrete)) {
-      d[discrete] <- transformed_mass(sub(dist, discrete), tf, inv, sub(at, discrete), ...)
+      d[discrete] <- transformed_mass(
+        sub(dist, discrete), fn_slice(tf, discrete), fn_slice(inv, discrete), sub(at, discrete), ...
+      )
     }
     dir <- transformed_dir(tf, dist, inv = inv)
     cont <- !discrete & dir != 0L & !is.null(inv)
     if (any(cont)) {
       at_c <- sub(at, cont)
-      inv_f <- function(v) suppressWarnings(inv(v))
+      inv_c <- fn_slice(inv, cont)
+      inv_f <- function(v) suppressWarnings(inv_c(v))
       d[cont] <- tryCatch({
         dist_paired(density, sub(dist, cont), at = inv_f(at_c), ...) * abs(derivative(inv_f, at_c))
       }, error = function(e) NA_real_)
@@ -661,7 +692,7 @@ density.dist_transformed <- function(x, at, ...){
     # non-monotonic transformation, or there may not be one
     todo <- which(is.na(d) & !is.na(at) & !discrete)
     if (length(todo)) {
-      d[todo] <- transformed_nonmonotonic(dist[todo], tf, at[todo], "density", dir = dir[todo])
+      d[todo] <- transformed_nonmonotonic(dist[todo], fn_slice(tf, todo), at[todo], "density", dir = dir[todo])
     }
     d
   })
@@ -766,7 +797,7 @@ cdf.dist_transformed <- function(x, q, ..., tail = "lower"){
     # Non-monotonic transformations, and those without an inverse (at `q`)
     todo <- which(is.na(p) & !is.na(q))
     if (length(todo)) {
-      p[todo] <- transformed_nonmonotonic(dist[todo], tf, q[todo], "cdf", tail, dir[todo])
+      p[todo] <- transformed_nonmonotonic(dist[todo], fn_slice(tf, todo), q[todo], "cdf", tail, dir[todo])
     }
     p
   })
@@ -786,12 +817,12 @@ quantile.dist_transformed <- function(x, p, ..., tail = "lower"){
     # Check further into the tails for the quantiles that are there
     far <- which(dir != 0L & (p < direction_probs[1L] | p > 1 - direction_probs[1L]))
     if (length(far)) {
-      dir[far] <- transformed_dir(tf, dist[far], direction_probs_far)
+      dir[far] <- transformed_dir(fn_slice(tf, far), dist[far], direction_probs_far)
       # The limits of the support, unless they contradict the direction
       end <- far[dir[far] != 0L & p[far] %in% c(0, 1)]
       if (length(end)) {
-        base_sup <- support(dist[end])
-        lim <- field(transformed_support(dist[end], tf, base_sup, dir[end]), "lim")
+        base_sup <- distinct_support(dist[end])
+        lim <- field(transformed_support(dist[end], fn_slice(tf, end), base_sup, dir[end]), "lim")
         unknown <- vapply(lim, anyNA, logical(1L)) & !vapply(field(base_sup, "lim"), anyNA, logical(1L))
         dir[end[unknown]] <- 0L
       }
@@ -802,7 +833,7 @@ quantile.dist_transformed <- function(x, p, ..., tail = "lower"){
     out[which(dir == 0L)] <- NA
     todo <- which(is.na(out) & !is.na(p))
     if (length(todo)) {
-      out[todo] <- transformed_nonmonotonic(dist[todo], tf, p[todo], "quantile", tail)
+      out[todo] <- transformed_nonmonotonic(dist[todo], fn_slice(tf, todo), p[todo], "quantile", tail)
     }
     out
   })
@@ -815,6 +846,7 @@ generate.dist_transformed <- function(x, times, ...){
   res <- transformed_by_group(x, function(dist, tf, inv, idx) {
     r <- generate(dist, times = list(times[idx]), ...)
     # Transform all draws at once, keeping those of each distribution together
+    tf <- fn_slice(tf, rep(seq_along(idx), times[idx]))
     vec_chop(tf(vec_c(!!!r)), sizes = times[idx])
   })
   res
@@ -852,7 +884,7 @@ is_dist_discrete.dist_transformed <- function(x, ...) {
     i <- which(is.na(out) & is_dist_continuous(dist) & !is_dist_multivariate(dist))
     out[i] <- vapply(i, function(i) transformed_flat(dist[i], tf)[["all"]], logical(1L))
     out
-  })
+  }, paired = FALSE)
 }
 
 #' @export
@@ -865,7 +897,7 @@ is_dist_continuous.dist_transformed <- function(x, ...) {
     i <- which(out)
     out[i] <- vapply(i, function(i) !transformed_flat(dist[i], tf)[["any"]], logical(1L))
     out
-  })
+  }, paired = FALSE)
 }
 
 #' @export
@@ -892,7 +924,7 @@ modes.dist_transformed <- function(x, n = 512, ...) {
       out[i] <- modes.dist_default(vec_slice(x, idx[i]), n = n, ...)
     }
     out
-  })
+  }, paired = FALSE)
 }
 
 # The modes of the continuous distributions `dist` transformed by a monotonic
