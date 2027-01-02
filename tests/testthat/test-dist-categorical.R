@@ -112,3 +112,55 @@ test_that("generate() of categorical distributions draws in the same order as a 
 
   expect_error(generate(dist_categorical(list(c(NA, 1))), 1), "must be non-negative and not missing")
 })
+
+test_that("Ordered categorical quantile is the generalised inverse of the cdf", {
+  dist <- dist_categorical(list(c(0.2, 0.3, 0.5)), list(ordered(c("a", "b", "c"))))
+  lv <- ordered(c("a", "b", "c"))
+
+  expect_equal(quantile(dist, 0.3), lv[2])
+  expect_equal(
+    quantile(dist, c(0, 0.1, 0.2, 0.3, 0.5, 0.6, 1)),
+    list(lv[c(1, 1, 1, 2, 2, 3, 3)])
+  )
+  expect_equal(quantile(dist, c(-0.1, 1.1)), list(lv[c(NA_integer_, NA_integer_)]))
+
+  # quantile(cdf(x)) recovers x
+  expect_equal(quantile(dist, cdf(dist, c("a", "b", "c"))[[1]]), list(lv))
+})
+
+test_that("Ordered categorical cdf accepts factor q", {
+  dist <- dist_categorical(list(c(0.2, 0.3, 0.5)), list(ordered(c("a", "b", "c"))))
+  lv <- ordered(c("a", "b", "c"))
+
+  expect_equal(cdf(dist, lv), list(c(0.2, 0.5, 1)))
+  expect_equal(cdf(dist, c("a", "b", "c")), list(c(0.2, 0.5, 1)))
+  expect_equal(cdf(dist, lv[2]), 0.5)
+  # Matched on labels, regardless of the factor's levels
+  expect_equal(cdf(dist, factor(c("a", "c"))), list(c(0.2, 1)))
+  expect_equal(
+    cdf(dist, ordered(c("a", "b", "c"), levels = c("c", "b", "a"))),
+    list(c(0.2, 0.5, 1))
+  )
+  expect_equal(
+    cdf(dist, ordered(c("a", "d"), levels = c("a", "b", "c", "d"))),
+    list(c(0.2, NA))
+  )
+
+  # Round-trip using the factor output of quantile() directly
+  q <- quantile(dist, c(0.1, 0.3, 0.9))[[1]]
+  expect_equal(q, lv)
+  expect_equal(cdf(dist, q), list(c(0.2, 0.5, 1)))
+  expect_equal(quantile(dist, cdf(dist, q)[[1]]), list(q))
+})
+
+test_that("Categorical support", {
+  s <- support(c(
+    dist_categorical(list(c(0.2, 0.3, 0.5))),
+    dist_categorical(list(c(0.2, 0.3, 0.5)), list(ordered(c("a", "b", "c")))),
+    dist_categorical(list(c(0.2, 0.3, 0.5)), list(c("a", "b", "c")))
+  ))
+  expect_equal(unname(format(s)), c("{1,2,...,3}", "ord", "chr"))
+  expect_equal(vctrs::field(s, "lim")[[1]], c(1L, 3L))
+  expect_equal(vctrs::field(s, "lim")[[2]], ordered(c("a", "b", "c")))
+  expect_equal(vctrs::field(s, "lim")[[3]], c("a", "b", "c"))
+})

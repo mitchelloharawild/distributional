@@ -185,8 +185,13 @@ quantile.dist_categorical <- function(x, p, ..., tail = "lower"){
   res <- .mapply(
     function(prob, o, p, ord) {
       if(!ord) return(NA_real_)
-      k <- length(prob)
-      o[pmin(1L + findInterval(p, cumsum(prob), left.open = TRUE), k)]
+      # Smallest category with cumulative probability >= p, with a small fuzz
+      # (as in stats::qbinom) to avoid floating point error in cumsum()
+      cp <- cumsum(prob)
+      i <- findInterval(p * (1 - 64 * .Machine$double.eps), cp, left.open = TRUE) + 1L
+      i <- pmin(i, length(cp))
+      i[p < 0 | p > 1] <- NA_integer_
+      o[i]
     },
     list(categorical_p(x), outcomes, p, ordered), NULL
   )
@@ -252,11 +257,17 @@ categorical_draw <- function(prob, times) {
 
 #' @export
 support.dist_categorical <- function(x, ...) {
-  region <- categorical_outcomes(x)
-  n <- length(region)
+  outcomes <- categorical_outcomes(x)
+  # Unlabelled categories have integer support {1,...,k}
+  lim <- if (is.null(categorical_x(x))) {
+    lapply(outcomes, function(r) c(1L, length(r)))
+  } else {
+    outcomes
+  }
+  n <- length(outcomes)
   new_support_region(
-    lapply(region, function(r) vctrs::vec_init(r, n = 0L)),
-    lapply(region, list),
+    lapply(outcomes, function(r) vctrs::vec_init(r, n = 0L)),
+    lim,
     rep_len(list(c(TRUE, TRUE)), n)
   )
 }

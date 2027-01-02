@@ -440,6 +440,13 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `quantile(x, p, log = TRUE)` no longer errors with "`q` must be a vector,
   not a function". A leftover argument check validated `q` (resolving to
   `base::q()`) instead of `p`.
+* `quantile()` of ordered `dist_categorical()` is no longer off by one. It now
+  returns the smallest category whose cumulative probability is at least `p`
+  (e.g. `p = 0.3` with probabilities 0.2/0.3/0.5 now gives the second
+  category), and `p = 0` now gives the first category instead of being
+  dropped.
+* `support()` of `dist_categorical()` no longer errors for unlabelled
+  categories, which now have integer support `{1,2,...,k}`.
 * `dist_truncated()` now keeps the probability mass at the `lower` bound of
   discrete distributions, so that the truncated `density()`, `cdf()` and
   `quantile()` respect the documented closed support `[lower, upper]`.
