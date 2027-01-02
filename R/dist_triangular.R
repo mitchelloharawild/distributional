@@ -185,6 +185,6 @@ skewness.dist_triangular <- function(x, ...) {
 kurtosis.dist_triangular <- function(x, ...) rep_len(-3 / 5, vec_size(x))
 
 #' @export
-has_symmetry.dist_triangular <- function(x, ...) {
+is_dist_symmetric.dist_triangular <- function(x, ...) {
   x[["mode"]] == (x[["l"]] + x[["u"]]) / 2
 }

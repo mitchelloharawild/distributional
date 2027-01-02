@@ -18,7 +18,7 @@ test_that("Skew t distribution", {
   expect_equal(variance(dist), 2.823529, tolerance = 1e-6)
   expect_equal(skewness(dist), 1.811961, tolerance = 1e-6)
   expect_equal(kurtosis(dist), 8.390625, tolerance = 1e-6)
-  expect_equal(has_symmetry(dist_skew_t(0, 1, c(0, 1), 5)), c(TRUE, FALSE))
+  expect_equal(is_dist_symmetric(dist_skew_t(0, 1, c(0, 1), 5)), c(TRUE, FALSE))
 })
 
 test_that("Skew t includes the Student's t and skew normal distributions", {

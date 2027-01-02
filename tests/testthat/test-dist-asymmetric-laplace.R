@@ -17,7 +17,7 @@ test_that("Asymmetric Laplace distribution", {
   expect_equal(variance(dist), 8.5)
   expect_equal(skewness(dist), 1.797617, tolerance = 1e-6)
   expect_equal(kurtosis(dist), 5.335640, tolerance = 1e-6)
-  expect_equal(has_symmetry(dist_asymmetric_laplace(0, 1, c(1, 2))), c(TRUE, FALSE))
+  expect_equal(is_dist_symmetric(dist_asymmetric_laplace(0, 1, c(1, 2))), c(TRUE, FALSE))
 })
 
 test_that("Asymmetric Laplace cdf() and quantile() are inverses in both tails", {

@@ -212,7 +212,7 @@ kurtosis.dist_skew_t <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_skew_t <- function(x, ...) {
+is_dist_symmetric.dist_skew_t <- function(x, ...) {
   x[["alpha"]] == 0
 }
 

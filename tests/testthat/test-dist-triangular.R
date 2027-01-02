@@ -19,7 +19,7 @@ test_that("Triangular distribution", {
 
   # The mode defaults to the midpoint
   expect_equal(format(dist_triangular(0, c(1, 4))), c("Tri(0, 1, 0.5)", "Tri(0, 4, 2.0)"))
-  expect_equal(has_symmetry(dist_triangular(0, 4, c(1, 2))), c(FALSE, TRUE))
+  expect_equal(is_dist_symmetric(dist_triangular(0, 4, c(1, 2))), c(FALSE, TRUE))
 })
 
 test_that("Triangular distribution with the mode at a limit", {

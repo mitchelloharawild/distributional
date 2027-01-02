@@ -15,7 +15,7 @@ test_that("Beta-Binomial distribution", {
   expect_equal(cdf(dist, c(0, 4, 8))[[1]], c(0.06593407, 0.5944056, 0.9590410), tolerance = 1e-6)
   expect_equal(density(dist, 4, log = TRUE), log(density(dist, 4)))
   expect_equal(density(dist, c(-1, 11))[[1]], c(0, 0))
-  expect_equal(has_symmetry(dist_beta_binomial(5, 2, 2:3)), c(TRUE, FALSE))
+  expect_equal(is_dist_symmetric(dist_beta_binomial(5, 2, 2:3)), c(TRUE, FALSE))
 })
 
 test_that("Beta-Binomial moments match its probability masses", {

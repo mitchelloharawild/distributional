@@ -188,4 +188,4 @@ kurtosis.dist_power_exponential <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_power_exponential <- function(x, ...) rep_len(TRUE, vec_size(x))
+is_dist_symmetric.dist_power_exponential <- function(x, ...) rep_len(TRUE, vec_size(x))

@@ -194,7 +194,7 @@ kurtosis.dist_skew_normal <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_skew_normal <- function(x, ...) {
+is_dist_symmetric.dist_skew_normal <- function(x, ...) {
   x[["alpha"]] == 0
 }
 

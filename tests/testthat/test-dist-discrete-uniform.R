@@ -18,7 +18,7 @@ test_that("Discrete uniform distribution", {
   expect_equal(variance(dist), 35 / 12)
   expect_equal(skewness(dist), 0)
   expect_equal(kurtosis(dist), -1.268571, tolerance = 1e-6)
-  expect_true(has_symmetry(dist))
+  expect_true(is_dist_symmetric(dist))
 })
 
 test_that("Discrete uniform quantile() inverts cdf()", {

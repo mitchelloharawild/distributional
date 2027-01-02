@@ -211,6 +211,6 @@ kurtosis.dist_asymmetric_laplace <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_asymmetric_laplace <- function(x, ...) {
+is_dist_symmetric.dist_asymmetric_laplace <- function(x, ...) {
   x[["kappa"]] == 1
 }

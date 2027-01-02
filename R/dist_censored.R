@@ -223,8 +223,21 @@ density.dist_censored <- function(x, at, ...){
 }
 
 #' @export
-point_mass.dist_censored <- function(x, at, ...){
-  censored_points(x, at, dist_paired(point_mass, x[["dist"]], at = at, ...))
+point_mass_at.dist_censored <- function(x, at, ...){
+  censored_points(x, at, point_mass_at(x[["dist"]], at))
+}
+
+#' @export
+is_dist_discrete.dist_censored <- function(x, ...) {
+  mass <- censored_mass(x)
+  is_dist_discrete(x[["dist"]]) | mass$lower + mass$upper >= 1
+}
+
+#' @export
+is_dist_continuous.dist_censored <- function(x, ...) {
+  # Any probability beyond the bounds is a point mass
+  mass <- censored_mass(x)
+  is_dist_continuous(x[["dist"]]) & mass$lower == 0 & mass$upper == 0
 }
 
 #' @export

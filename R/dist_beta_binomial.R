@@ -192,6 +192,6 @@ kurtosis.dist_beta_binomial <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_beta_binomial <- function(x, ...) {
+is_dist_symmetric.dist_beta_binomial <- function(x, ...) {
   x[["s1"]] == x[["s2"]]
 }

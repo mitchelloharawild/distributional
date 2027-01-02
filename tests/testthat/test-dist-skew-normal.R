@@ -20,7 +20,7 @@ test_that("Skew normal distribution", {
   expect_equal(skewness(dist), 0.7844268, tolerance = 1e-6)
   expect_equal(kurtosis(dist), 0.6327848, tolerance = 1e-6)
   expect_equal(format(support(dist)), "R")
-  expect_equal(has_symmetry(dist_skew_normal(0, 1, c(0, 1))), c(TRUE, FALSE))
+  expect_equal(is_dist_symmetric(dist_skew_normal(0, 1, c(0, 1))), c(TRUE, FALSE))
 })
 
 test_that("Skew normal without slant is the normal distribution", {

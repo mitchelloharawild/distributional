@@ -226,15 +226,19 @@ validate_arg_dim <- function(x, value, arg) {
 # Parametric families that are always univariate. Their number of variates is
 # known without drawing a random value (as the default `n_variates()` does).
 univariate_dist_classes <- c(
-  "dist_bernoulli", "dist_beta", "dist_binomial", "dist_burr", "dist_cauchy",
-  "dist_chisq", "dist_degenerate", "dist_exponential", "dist_f", "dist_gamma",
-  "dist_geometric", "dist_gev", "dist_gh", "dist_gk", "dist_gpd",
-  "dist_gumbel", "dist_horseshoe", "dist_hypergeometric",
-  "dist_inverse_exponential", "dist_inverse_gamma", "dist_inverse_gaussian",
-  "dist_laplace", "dist_logarithmic", "dist_logistic", "dist_lognormal",
+  "dist_asymmetric_laplace", "dist_bernoulli", "dist_beta",
+  "dist_beta_binomial", "dist_binomial", "dist_burr", "dist_cauchy",
+  "dist_chisq", "dist_degenerate", "dist_discrete_uniform", "dist_exponential",
+  "dist_f", "dist_gamma", "dist_generalised_gamma", "dist_geometric",
+  "dist_gev", "dist_gh", "dist_gk", "dist_gompertz", "dist_gpd", "dist_gumbel",
+  "dist_horseshoe", "dist_hypergeometric", "dist_inverse_exponential",
+  "dist_inverse_gamma", "dist_inverse_gaussian", "dist_laplace",
+  "dist_logarithmic", "dist_logistic", "dist_loglogistic", "dist_lognormal",
   "dist_negative_binomial", "dist_normal", "dist_pareto", "dist_poisson",
-  "dist_poisson_inverse_gaussian", "dist_student_t", "dist_studentized_range",
-  "dist_tweedie", "dist_uniform", "dist_weibull"
+  "dist_poisson_binomial", "dist_poisson_inverse_gaussian",
+  "dist_power_exponential", "dist_skew_normal", "dist_skew_t", "dist_student_t",
+  "dist_studentized_range", "dist_triangular", "dist_tweedie", "dist_uniform",
+  "dist_weibull"
 )
 
 slot_dims <- function(x) {

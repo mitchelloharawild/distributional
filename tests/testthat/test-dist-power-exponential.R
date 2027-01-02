@@ -17,7 +17,7 @@ test_that("Power exponential distribution", {
   expect_equal(variance(dist), 5.072147, tolerance = 1e-6)
   expect_equal(skewness(dist), 0)
   expect_equal(kurtosis(dist), 0.7619542, tolerance = 1e-6)
-  expect_true(has_symmetry(dist))
+  expect_true(is_dist_symmetric(dist))
 })
 
 test_that("Power exponential includes the Laplace and normal distributions", {

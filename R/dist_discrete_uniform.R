@@ -158,4 +158,4 @@ kurtosis.dist_discrete_uniform <- function(x, ...) {
 }
 
 #' @export
-has_symmetry.dist_discrete_uniform <- function(x, ...) rep_len(TRUE, vec_size(x))
+is_dist_symmetric.dist_discrete_uniform <- function(x, ...) rep_len(TRUE, vec_size(x))
