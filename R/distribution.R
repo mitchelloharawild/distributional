@@ -1133,7 +1133,9 @@ hdr.distribution <- function(x, size = 95, n = 512, times = 1e4, ...){
 }
 
 #' @export
-sum.distribution <- function(x, ...){
+sum.distribution <- function(x, ..., na.rm = FALSE){
+  x <- c(x, ...)
+  if (na.rm) x <- x[!is.na(x)]
   # Sum the distributions as size 1 `distribution` vectors (`x[[i]]` would be
   # a raw family record, whose arithmetic gives a raw record)
   Reduce(`+`, lapply(seq_along(x), function(i) x[i]))

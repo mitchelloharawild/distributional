@@ -125,6 +125,9 @@ test_that("arithmetic with missing and empty distributions", {
 
 test_that("sum() of a distribution vector", {
   expect_equal(sum(dist_normal(1:3)), dist_normal(6, sqrt(3)))
+  expect_equal(sum(dist_normal(1), dist_normal(2:3)), dist_normal(6, sqrt(3)))
+  expect_true(is.na(sum(dist_normal(1:3), NA)))
+  expect_equal(sum(dist_normal(1:3), NA, na.rm = TRUE), dist_normal(6, sqrt(3)))
 })
 
 test_that("chooseOpsMethod() is registered for R >= 4.3.0 only", {

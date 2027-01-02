@@ -147,3 +147,14 @@ test_that("Student t distribution mixes central and non-central elements", {
   expect_equal(lengths(gen), c(2L, 20000L))
   expect_equal(mean(gen[[2]]), mean(dist_student_t(30, 0, 1, ncp = 2)), tolerance = 0.05)
 })
+
+test_that("Non-central t distributions are not symmetric", {
+  expect_equal(has_symmetry(dist_student_t(5, ncp = c(NA, 0, 2))), c(TRUE, TRUE, FALSE))
+
+  # The density is equal at the ends of the HDR
+  dist <- dist_student_t(5, ncp = 2)
+  region <- vctrs::vec_proxy(hdr(dist, 80))
+  ends <- c(region$lower[[1]], region$upper[[1]])
+  expect_length(ends, 2L)
+  expect_equal(density(dist, ends[1]), density(dist, ends[2]), tolerance = 1e-3)
+})

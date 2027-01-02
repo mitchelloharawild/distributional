@@ -278,7 +278,7 @@
   They previously returned a distribution (for example `min(x)` returned the
   first element). The cumulative functions `cumsum()`, `cumprod()`, `cummax()`
   and `cummin()` also give an error, where `cumsum()` previously returned a
-  transformed distribution. `sum()` is unchanged.
+  transformed distribution. `sum()` still gives the distribution of the sum.
 * `quantile()` of `dist_multivariate_t()` now gives the marginal quantiles of
   each variate by default, as for other multivariate distributions. The
   equicoordinate quantiles are still available with `kind = "equicoordinate"`.
@@ -385,6 +385,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   the draws within the bounds.
 * `quantile(tail = "upper")` of `dist_gh()` and `dist_gk()` no longer loses the
   precision of small probabilities, which gave infinite quantiles below 1e-16.
+* `sum()` of several distribution vectors now adds all of them, rather than only
+  the first, and `na.rm = TRUE` removes missing distributions (#191).
+* Non-central `dist_student_t()` is no longer treated as symmetric, which gave
+  an incorrect `hdr()` (#192).
 * Arithmetic with `dist_sample()` as the left operand and a distribution of
   another family as the right operand no longer fails.
 * `+x` now returns the distributions unchanged, rather than transforming them.
