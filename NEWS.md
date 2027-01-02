@@ -478,6 +478,20 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   inflation point rather than `prob + (1 - prob) * f(x)`. Point masses of the
   base distribution at the inflation point (such as from inflated, degenerate,
   mixture, truncated or transformed distributions) are now also included.
+* Fixed gaps in the numerical fallbacks for distributions that implement only
+  some of `density()`, `cdf()`, `quantile()` and `generate()`. Implementing
+  any one of them now gives every other statistic:
+  * `quantile()` inverts the `cdf()` with bracketed root finding
+    (`stats::uniroot()`) instead of an imprecise `optim()` search starting at
+    0, or uses sample quantiles when only `generate()` is available.
+  * `cdf()` inverts `quantile()` or integrates `density()` when available,
+    before resorting to Monte Carlo integration of `generate()`.
+  * `mean()` and `variance()` integrate the quantile function when there is no
+    `density()`, or use random draws when only `generate()` is available.
+  * `hdr()` uses a kernel density estimate of random draws when there is no
+    `density()`.
+  * Distributions that implement none of these methods now give an
+    informative error instead of recursing infinitely.
 * `dist_truncated()` now keeps the probability mass at the `lower` bound of
   discrete distributions, so that the truncated `density()`, `cdf()` and
   `quantile()` respect the documented closed support `[lower, upper]`.

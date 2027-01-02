@@ -53,14 +53,31 @@ log_density.dist_default <- function(x, ...){
 quantile.dist_default <- function(x, p, ..., tail = "lower"){
   if(tail == "upper") return(quantile(x, 1 - p, ...))
   if (vctrs::vec_size(x) != 1L) return(per_dist(x, quantile, p, ...))
-  # abort(
-  #   sprintf("The distribution class `%s` does not support `quantile()`",
-  #           class(x)[1])
-  # )
+  if (quantile_from_draws(x)) {
+    if (!has_dist_method(x, "generate")) abort_no_dist_method(x, "quantile")
+    # Use sample quantiles of random draws
+    r <- generate(x, times = 1e5)[[1L]]
+    return(stats::quantile(r, p, names = FALSE))
+  }
+
+  # Invert the cdf (or the integrated density) by root finding, bracketed by
+  # the support limits when they are known.
+  known_lims <- has_dist_method(x, "support")
+  lims <- if (known_lims) field(support(x), "lim")[[1L]] else c(-Inf, Inf)
+  interval <- c(
+    if (is.finite(lims[1])) lims[1] else min(-1, lims[2] - 1),
+    if (is.finite(lims[2])) lims[2] else max(1, lims[1] + 1)
+  )
   vapply(p, function(p) {
-    stats::optim(0, function(pos){
-      (p - cdf(x, pos, ...))^2
-    })$par
+    if (is.na(p) || p < 0 || p > 1) return(NA_real_)
+    if (p == 0 || p == 1) {
+      if (known_lims) return(lims[p + 1])
+      return(cdf_boundary(function(q) cdf(x, q, ...), p))
+    }
+    stats::uniroot(
+      function(pos) cdf(x, pos, ...) - p,
+      interval = interval, extendInt = "upX", tol = 1e-10
+    )$root
   }, numeric(1L))
 }
 #' @export
@@ -71,6 +88,12 @@ log_quantile.dist_default <- function(x, p, ...){
 cdf.dist_default <- function(x, q, times = 1e5, ..., tail = "lower"){
   if(tail == "upper") return(1 - cdf(x, q, times = times, ...))
   if (vctrs::vec_size(x) != 1L) return(per_dist(x, cdf, q, times = times, ...))
+  if (is.numeric(q) && !is.matrix(q)) {
+    if (has_dist_method(x, "quantile")) return(cdf_from_quantile(x, q, ...))
+    if (has_dist_method(x, "density")) return(cdf_from_density(x, q))
+  }
+  if (!has_dist_method(x, "generate")) abort_no_dist_method(x, "cdf")
+
   # Use Monte Carlo integration
   r <- generate(x, times = times)[[1L]]
   if(is.list(q)) {
@@ -93,6 +116,7 @@ log_cdf.dist_default <- function(x, q, ...){
 
 #' @export
 generate.dist_default <- function(x, times, ...){
+  if (quantile_from_draws(x)) abort_no_dist_method(x, "generate")
   times <- vctrs::vec_recycle(times, vctrs::vec_size(x))
   # Inverse transform sampling, with each distribution repeated `times` times
   p <- stats::runif(sum(times))
@@ -130,6 +154,90 @@ sample_draws <- function(sample, d) {
 # needs a density, so they are taken as univariate.
 likelihood_dim <- function(x) {
   tryCatch(slot_dim(x), error = function(e) 1L)
+}
+
+# Does the class of `x` implement `generic`, other than with the numerical
+# fallbacks for dist_default? The fallbacks use this to avoid calling back into
+# the method being computed, which would otherwise recurse infinitely.
+has_dist_method <- function(x, generic) {
+  cls <- class(x)
+  cls <- cls[seq_len(match("dist_default", cls, nomatch = length(cls) + 1L) - 1L)]
+  for (cl in cls) {
+    if (!is.null(utils::getS3method(generic, cl, optional = TRUE))) return(TRUE)
+  }
+  FALSE
+}
+
+# Can quantiles only be estimated from random draws (via `generate()`)?
+quantile_from_draws <- function(x) {
+  !has_dist_method(x, "quantile") && !has_dist_method(x, "cdf") &&
+    !has_dist_method(x, "density")
+}
+
+abort_no_dist_method <- function(x, generic) {
+  abort(sprintf(
+    paste(
+      "The distribution class `%s` does not support `%s()`.",
+      "Implement at least one of `cdf()`, `quantile()`, `generate()` or",
+      "`density()` to compute it numerically."
+    ),
+    class(x)[1], generic
+  ))
+}
+
+# Find where `cdf(q)` stops being exactly 0 (`p = 0`) or starts being exactly
+# 1 (`p = 1`), which is the lower or upper limit of the support.
+cdf_boundary <- function(cdf, p) {
+  dir <- if (p == 0) -1 else 1
+  inside <- function(q) cdf(q) == p
+  # Step away from 0, doubling the step size until the boundary is crossed
+  start_inside <- inside(0)
+  q_prev <- q <- 0
+  step <- 1
+  repeat {
+    q_prev <- q
+    q <- q + step * if (start_inside) -dir else dir
+    step <- step * 2
+    if (!is.finite(q)) return(if (start_inside) -dir * Inf else dir * Inf)
+    if (inside(q) != start_inside) break
+  }
+  # Bisect the boundary between the last two points
+  stats::uniroot(
+    function(q) if (inside(q)) dir else -dir,
+    interval = sort(c(q_prev, q)), tol = 1e-10
+  )$root
+}
+
+# The cdf at `q` of one distribution is the largest `p` with `Q(p) <= q`, found
+# by bisection (which also holds at the steps of discrete quantile functions)
+cdf_from_quantile <- function(x, q, ...) {
+  # Methods are called on the record itself, as mapping over points through
+  # `distribution` calls dim(), which may recurse into these fallbacks
+  lims <- quantile(vctrs::vec_rep(x, 2L), c(0, 1), ...)
+  eps <- .Machine$double.eps
+  vapply(q, function(q) {
+    if (is.na(q)) return(NA_real_)
+    if (q < lims[1]) return(0)
+    if (q >= lims[2]) return(1)
+    above <- function(p) if (quantile(x, p, ...) <= q) -1 else 1
+    if (above(eps) > 0) return(0)
+    if (above(1 - eps) < 0) return(1)
+    stats::uniroot(above, interval = c(eps, 1 - eps), tol = 1e-10)$root
+  }, numeric(1L))
+}
+
+# The cdf of one distribution by integrating its density from the lower limit
+# of the support
+cdf_from_density <- function(x, q) {
+  # As above, the density is evaluated on (copies of) the record itself
+  dens <- function(at) density(vctrs::vec_rep(x, length(at)), at)
+  lims <- if (has_dist_method(x, "support")) field(support(x), "lim")[[1L]] else c(-Inf, Inf)
+  vapply(q, function(q) {
+    if (is.na(q)) return(NA_real_)
+    if (q <= lims[1]) return(0)
+    if (q >= lims[2]) return(1)
+    min(1, stats::integrate(dens, lims[1], q)$value)
+  }, numeric(1L))
 }
 
 # `sample` is a list of samples paired with the distributions by position
@@ -302,7 +410,14 @@ mean.dist_default <- function(x, ...){
     if (has_quantile(dx)) return(quantile_moment(dx, "mean"))
     limits <- field(x_sup, "lim")[[1]]
     tryCatch(
-      stats::integrate(function(at) density(dx, at)[[1L]] * at, limits[1], limits[2])$value,
+      if (has_dist_method(x, "density")) {
+        stats::integrate(function(at) density(dx, at)[[1L]] * at, limits[1], limits[2])$value
+      } else if (quantile_from_draws(x)) {
+        mean(generate(x, times = 1e5)[[1L]])
+      } else {
+        # Integrate the quantile function, E(X) = int_0^1 Q(u) du
+        stats::integrate(function(u) quantile(dx, u)[[1L]], 0, 1)$value
+      },
       error = function(e) NA_real_
     )
   } else {
@@ -332,10 +447,18 @@ covariance.dist_default <- function(x, ...){
   if (!is.numeric(dist_type)) return(NA_real_)
   else if (is.matrix(dist_type)) stats::cov(generate(x, times = 1000)[[1L]])
   else if (is.double(dist_type)) {
+    if (quantile_from_draws(x)) return(stats::var(generate(x, times = 1e5)[[1L]]))
     if (has_quantile(dx)) return(quantile_moment(dx, "variance"))
     limits <- field(x_sup, "lim")[[1]]
     mu <- mean(x)
     if (!is.finite(mu)) return(NA_real_)
+    if (!has_dist_method(x, "density")) {
+      # Integrate the quantile function, Var(X) = int_0^1 (Q(u) - E(X))^2 du
+      return(tryCatch(
+        stats::integrate(function(u) (quantile(dx, u)[[1L]] - mu)^2, 0, 1)$value,
+        error = function(e) NA_real_
+      ))
+    }
     tryCatch(
       stats::integrate(function(at) density(dx, at)[[1L]] * (at - mu)^2, limits[1], limits[2])$value,
       error = function(e) NA_real_
@@ -688,17 +811,32 @@ hilo.dist_default <- function(x, size = 95, ...){
 #' @export
 hdr.dist_default <- function(x, size = 95, n = 512, times = 1e4, ...){
   size <- vctrs::vec_recycle(size, vctrs::vec_size(x))
+  dist <- wrap_dist(list(x))
   threshold <- numeric(length(size))
   # Sizes of the same distribution share their draws, so regions are nested
   for (loc in vctrs::vec_group_loc(x)$loc) {
     xi <- vctrs::vec_slice(x, loc[1L])
+    if (!has_dist_method(xi, "density") && !dist_is_multivariate(xi)) {
+      est <- density_from_draws(xi)
+      dist[loc] <- est
+      xi <- dist_elem(est, 1L)
+    }
     threshold[loc] <- if (dist_is_multivariate(xi)) {
       hdr_threshold_draws(xi, size[loc], times)
     } else {
       hdr_threshold(xi, size[loc], n)
     }
   }
-  new_hdr(wrap_dist(list(x)), threshold, size)
+  new_hdr(dist, threshold, size)
+}
+
+# A kernel density estimate from random draws of one raw distribution `x`, for
+# families without a density. It is limited to the range of the draws, as these are
+# in the support.
+density_from_draws <- function(x) {
+  r <- generate(x, times = 1e4)[[1L]]
+  d <- stats::density(r, from = min(r), to = max(r))
+  dist_density(list(d$x), list(d$y))
 }
 
 # The threshold of one raw distribution `x`, estimated from random draws
