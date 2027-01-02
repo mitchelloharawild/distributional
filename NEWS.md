@@ -495,6 +495,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
     `density()`.
   * Distributions that implement none of these methods now give an
     informative error instead of recursing infinitely.
+* `quantile()` of `dist_quantile()`, `dist_percentile()` and `dist_cdf()` no
+  longer gives `NA` at the outermost probabilities due to floating point error,
+  such as `quantile(x, 0.9, tail = "upper")` where the smallest probability is
+  0.1. This also fixes `NA` in the `hilo()` of decreasing transformations.
 * `dist_truncated()` now keeps the probability mass at the `lower` bound of
   discrete distributions, so that the truncated `density()`, `cdf()` and
   `quantile()` respect the documented closed support `[lower, upper]`.

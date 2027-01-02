@@ -316,6 +316,12 @@ interp_quantile <- function(x, p, at) {
   runs <- grid_runs(x, p)
   x <- x[runs$first]
   p <- p[runs$first]
+  # Snap probabilities within rounding error of the grid's limits to them
+  for (lim in list(vapply(p, min, double(1L), na.rm = TRUE), vapply(p, max, double(1L), na.rm = TRUE))) {
+    lim <- rep(lim, runs$size)
+    near_lim <- which(abs(at - lim) < 1e-12)
+    at[near_lim] <- lim[near_lim]
+  }
   out <- grid_interp_each(p, x, at, runs$size)
   # Use the first value given for a tied probability
   tied <- which(vapply(p, anyDuplicated, integer(1L)) > 0L)
