@@ -270,6 +270,7 @@
   skewness.
 * Added `dist_skew_t()`, a Student's t distribution with a parameter for
   skewness.
+* Added `dist_gompertz()`, for lifetimes with an exponentially growing hazard.
 
 ## Breaking changes
 
