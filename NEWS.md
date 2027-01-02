@@ -279,6 +279,8 @@
 * Added `dist_asymmetric_laplace()`, a Laplace distribution whose tails decay at
   different rates.
 * Added `dist_discrete_uniform()`, for equally likely integers.
+* Added `dist_generalised_gamma()`, which includes the Gamma, Weibull,
+  half-normal, Rayleigh, Maxwell and chi distributions.
 
 ## Breaking changes
 
