@@ -58,6 +58,14 @@
   paths. The marginal distributions of the steps can be given with the `marginal`
   function, for exact statistics and `marginals()`. The steps are then shown
   as these distributions with an arrow, such as `→N(10, 2)` (#140).
+* `dist_quantile()`, `dist_percentile()` and `dist_cdf()` gain options for how
+  their grid is interpolated. `interpolate = "monotone"` uses a monotone cubic
+  spline, with an exact density; `scale = "probit"` or `"logit"` interpolates
+  in that scale of the probabilities; `tails = "linear"` extends the
+  distribution beyond the grid; and `lower` and `upper` bound its support.
+  With these options the c.d.f. and quantile function are exact inverses, and
+  the mean and variance are integrals of the quantile function. The defaults
+  keep the linear interpolation.
 
 ## Improvements
 
@@ -372,9 +380,9 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
 * `variance()` of `dist_quantile()`, `dist_percentile()` and `dist_cdf()` is now
   calculated exactly from the interpolated distribution. It was previously
   estimated from random draws, so it changed each time and could be very wrong
-  or negative when the mean was large compared to the spread. This also fixes
-  the `mean()` and `variance()` of transformations of these distributions, such
-  as `exp(dist_quantile(x, p))`.
+  or negative when the mean was large compared to the spread. The moments of their
+  transformations (such as `exp(dist_quantile(x, p))`) need probabilities from 0 to
+  1, or `tails = "linear"`, and are otherwise `NA`.
 * `density()` and `cdf()` of transformations which are only monotonic where the
   distribution has mass, such as `dist_normal(10, 1)^2`, are no longer 0. Both
   limits of its support were `Inf`, and are now 0 and `Inf`.

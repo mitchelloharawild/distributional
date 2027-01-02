@@ -5,16 +5,43 @@
 \alias{dist_percentile}
 \title{Quantile distribution}
 \usage{
-dist_quantile(x, quantile)
+dist_quantile(
+  x,
+  quantile,
+  interpolate = "linear",
+  scale = "identity",
+  tails = "none",
+  lower = -Inf,
+  upper = Inf
+)
 
-dist_percentile(x, percentile)
+dist_percentile(x, percentile, ...)
 }
 \arguments{
 \item{x}{A list of values}
 
 \item{quantile}{A list of quantile probabilities (between 0 and 1)}
 
+\item{interpolate}{How the grid is interpolated: \code{"linear"}, or
+\code{"monotone"} for a monotone cubic spline (Fritsch and Carlson, 1980),
+which gives a smooth density.}
+
+\item{scale}{The scale of the probabilities in which the grid is
+interpolated: \code{"identity"}, \code{"probit"} (\eqn{\Phi^{-1}(p)}) or \code{"logit"}
+(\eqn{\log(p / (1 - p))}). In the probit scale the quantiles of a normal
+distribution are linear, so it suits distributions with normal-like tails.}
+
+\item{tails}{Beyond the grid, either \code{"none"} (the distribution is missing
+there) or \code{"linear"}, which continues the outermost interval in the
+interpolation scale. Linear tails are normal in the probit scale,
+exponential in the logit scale, and uniform in the identity scale.}
+
+\item{lower, upper}{Bounds of the support. The interpolated distribution is
+censored to them: any probability beyond a bound is placed on it.}
+
 \item{percentile}{A list of percentiles (between 0 and 100)}
+
+\item{...}{Options passed to \code{dist_quantile()}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -31,6 +58,18 @@ at a set of values rather than the values at a set of cumulative
 probabilities, which is provided by \code{\link[=dist_cdf]{dist_cdf()}}.
 }
 \details{
+With the default options the distribution is linearly interpolated between
+the given points, as described below. The other options interpolate the
+quantile function \eqn{Q} as a function of \eqn{u = s(p)}, where \eqn{s} is
+the \code{scale}; they change how the distribution is filled in between and
+beyond the points, not the points themselves. With them the c.d.f. is the
+exact inverse of the quantile function, the density is its derivative
+\eqn{f(x) = s^{-1\prime}(u) / Q'(u)} with \eqn{u = s(F(x))}, and the mean
+and variance integrate the quantile function (they are missing without
+tails, unless the grid spans probabilities 0 to 1). These options need the
+probabilities to be strictly increasing, and inside (0, 1) for the probit
+and logit scales.
+
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_quantile.html}{pkgdown} which renders math nicely.
 \url{https://pkg.mitchelloharawild.com/distributional/reference/dist_quantile.html}
 
@@ -118,6 +157,15 @@ probs <- seq(0.01, 0.99, by = 0.01)
 x <- vapply(probs, quantile, double(1L), x = dist)
 dist_quantile(list(x), list(probs))
 dist_percentile(list(x), list(probs * 100))
+
+# A smooth distribution with normal tails from a coarser grid
+probs <- c(0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99)
+dist <- dist_quantile(
+  list(stats::qchisq(probs, 3)), list(probs),
+  interpolate = "monotone", scale = "probit", tails = "linear", lower = 0
+)
+cdf(dist, c(0.1, 7.81, 20))
+density(dist, 2)
 
 }
 \seealso{

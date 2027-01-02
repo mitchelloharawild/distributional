@@ -4,12 +4,37 @@
 \alias{dist_cdf}
 \title{Cumulative distribution function distribution}
 \usage{
-dist_cdf(x, cdf)
+dist_cdf(
+  x,
+  cdf,
+  interpolate = "linear",
+  scale = "identity",
+  tails = "none",
+  lower = -Inf,
+  upper = Inf
+)
 }
 \arguments{
 \item{x}{A list of values}
 
 \item{cdf}{A list of cumulative probabilities (between 0 and 1) at \code{x}}
+
+\item{interpolate}{How the grid is interpolated: \code{"linear"}, or
+\code{"monotone"} for a monotone cubic spline (Fritsch and Carlson, 1980),
+which gives a smooth density.}
+
+\item{scale}{The scale of the probabilities in which the grid is
+interpolated: \code{"identity"}, \code{"probit"} (\eqn{\Phi^{-1}(p)}) or \code{"logit"}
+(\eqn{\log(p / (1 - p))}). In the probit scale the quantiles of a normal
+distribution are linear, so it suits distributions with normal-like tails.}
+
+\item{tails}{Beyond the grid, either \code{"none"} (the distribution is missing
+there) or \code{"linear"}, which continues the outermost interval in the
+interpolation scale. Linear tails are normal in the probit scale,
+exponential in the logit scale, and uniform in the identity scale.}
+
+\item{lower, upper}{Bounds of the support. The interpolated distribution is
+censored to them: any probability beyond a bound is placed on it.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
@@ -29,6 +54,12 @@ given points is linear, and linear interpolation is its own inverse,
 distribution.
 }
 \details{
+The options \code{interpolate}, \code{scale}, \code{tails}, \code{lower} and \code{upper} are those
+of \code{\link[=dist_quantile]{dist_quantile()}}, but here the c.d.f. is interpolated: \eqn{u = s(F)}
+as a function of \eqn{x}, with the quantile function its exact inverse.
+They need \code{x} to be strictly increasing, and the probabilities inside
+(0, 1) for the probit and logit scales.
+
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_cdf.html}{pkgdown} which renders math nicely.
 \url{https://pkg.mitchelloharawild.com/distributional/reference/dist_cdf.html}
 
