@@ -330,6 +330,10 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   S3 `Ops` methods for a family continue to work. See `?Ops.distribution`.
 * Families which wrap other distributions now store a `distribution` vector in
   their `dist` field, rather than a single `dist_*` object.
+* `dist_horseshoe()` is now the heavy-tailed horseshoe distribution, with only the
+  global scale `tau` as a parameter. The `lambda` argument is deprecated, as fixing the
+  local scale gives a normal distribution. If used, `dist_normal(0, lambda * tau)` is
+  returned with a warning. It also no longer needs the LaplacesDemon package.
 
 ## Bug fixes
 

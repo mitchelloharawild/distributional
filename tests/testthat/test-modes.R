@@ -303,7 +303,7 @@ test_that("Formulas for modes with missing and degenerate parameters", {
   # Identity transformations
   x <- dist_transformed(dist_normal(1:2), function(x) x, function(x) x)
   expect_identical(modes(x, global = TRUE), c(1, 2))
-  expect_identical(modes(dist_horseshoe(1, 2), global = TRUE), 0)
+  expect_identical(modes(dist_horseshoe(2), global = TRUE), 0)
 })
 
 test_that("Modes of multivariate distributions", {

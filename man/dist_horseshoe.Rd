@@ -4,13 +4,15 @@
 \alias{dist_horseshoe}
 \title{The Horseshoe distribution}
 \usage{
-dist_horseshoe(lambda, tau)
+dist_horseshoe(tau, lambda = lifecycle::deprecated())
 }
 \arguments{
-\item{lambda}{A positive numeric vector of local scale parameters
-\eqn{\lambda > 0} (one per observation).}
+\item{tau}{A positive numeric vector of global scale parameters
+\eqn{\tau > 0}.}
 
-\item{tau}{A positive scalar global scale parameter \eqn{\tau > 0}.}
+\item{lambda}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Local scale parameters. A
+horseshoe distribution with a known local scale is a normal distribution, so
+this returns \code{dist_normal(0, lambda * tau)}.}
 }
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
@@ -25,41 +27,66 @@ large signals unshrunk.
 We recommend reading this documentation on \href{https://pkg.mitchelloharawild.com/distributional/reference/dist_horseshoe.html}{pkgdown} which renders math nicely.
 \url{https://pkg.mitchelloharawild.com/distributional/reference/dist_horseshoe.html}
 
-In the following, let \eqn{X} be a horseshoe random variable with local
-scale parameter \code{lambda} = \eqn{\lambda > 0} and global scale parameter
-\code{tau} = \eqn{\tau > 0}.
+In the following, let \eqn{X} be a horseshoe random variable with global
+scale parameter \code{tau} = \eqn{\tau > 0}. It is a normal distribution with a
+random local scale \eqn{\lambda}, which has a half-Cauchy distribution:
+
+\deqn{
+    X \mid \lambda \sim \mathcal{N}(0,\, \lambda^2 \tau^2), \quad
+    \lambda \sim C^+(0, 1)
+  }{
+    X | lambda ~ N(0, lambda^2 * tau^2), lambda ~ C+(0, 1)
+  }
+
+For a known local scale, use \code{dist_normal(0, lambda * tau)}.
 
 \strong{Support}: \eqn{x \in \mathbb{R}}, the set of all real numbers.
 
-\strong{Mean}: \eqn{E(X)} — not available in closed form.
+\strong{Mean}: Undefined.
 
-\strong{Variance}: \eqn{\mathrm{Var}(X)} — not available in closed form.
+\strong{Variance}: Undefined.
 
 \strong{Probability density function (p.d.f)}:
 
-The horseshoe density does not have a simple closed form but can be
-expressed as a scale mixture:
-
 \deqn{
-    X \mid \lambda, \tau \sim \mathcal{N}(0,\, \lambda^2 \tau^2)
+    f(x) = \frac{1}{\tau \sqrt{2 \pi^3}} \exp\left(\frac{x^2}{2 \tau^2}\right)
+      E_1\left(\frac{x^2}{2 \tau^2}\right)
   }{
-    X | lambda, tau ~ N(0, lambda^2 * tau^2)
+    f(x) = exp(x^2 / (2 * tau^2)) * E1(x^2 / (2 * tau^2)) / (tau * sqrt(2 * pi^3))
   }
 
-where the half-Cauchy hyperprior \eqn{\lambda \sim C^+(0, 1)} induces the
-characteristic horseshoe shrinkage behaviour.
+where \eqn{E_1(u) = \int_u^\infty e^{-t} / t \, dt}{E1(u)} is the
+exponential integral. The density is infinite at \eqn{x = 0}.
+
+\strong{Cumulative distribution function (c.d.f)}:
+
+\deqn{
+    F(x) = \frac{2}{\pi} \int_0^\infty
+      \frac{\Phi(x / (\lambda \tau))}{1 + \lambda^2} \, d\lambda
+  }{
+    F(x) = 2 / pi * integral_0^Inf Phi(x / (lambda * tau)) / (1 + lambda^2) dlambda
+  }
+
+where \eqn{\Phi} is the c.d.f. of a standard normal. This is evaluated
+numerically, as are the quantiles.
 }
 \examples{
-dist <- dist_horseshoe(lambda = c(0.5, 1, 2), tau = 1)
+dist <- dist_horseshoe(tau = c(0.5, 1, 2))
 dist
 
-\dontshow{if (requireNamespace("LaplacesDemon", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+mean(dist)
+variance(dist)
 support(dist)
+
 generate(dist, 10)
 
-density(dist, 0)
-density(dist, 0, log = TRUE)
-\dontshow{\}) # examplesIf}
+density(dist, 2)
+density(dist, 2, log = TRUE)
+
+cdf(dist, 1)
+
+quantile(dist, 0.7)
+
 }
 \references{
 Carvalho, C.M., Polson, N.G., and Scott, J.G. (2008).
@@ -70,7 +97,4 @@ Science.
 Carvalho, C.M., Polson, N.G., and Scott, J.G. (2009).
 "Handling Sparsity via the Horseshoe".
 \emph{Journal of Machine Learning Research}, 5, p. 73–80.
-}
-\seealso{
-\code{\link[LaplacesDemon:dhs]{LaplacesDemon::dhs()}}, \code{\link[LaplacesDemon:rhs]{LaplacesDemon::rhs()}}
 }
