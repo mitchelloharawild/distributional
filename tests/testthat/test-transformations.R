@@ -530,9 +530,35 @@ test_that("quantiles of non-monotonic transformations of discrete distributions"
 test_that("Ops between unrelated non-transformed distributions error", {
   expect_error(dist_poisson(2) * dist_gamma(2, 1), "not supported")
   expect_error(dist_poisson(2) / dist_gamma(2, 1), "not supported")
-  # Transformations of the same underlying distribution are still combined
-  x <- dist_gamma(2, 1)
-  expect_s3_class(dist_elem(exp(x) * exp(x), 1), "dist_transformed")
+})
+
+test_that("Ops between a distribution and itself are independent (#198)", {
+  x <- sqrt(dist_gamma(3, 1))
+  y <- x
+  z <- sqrt(dist_gamma(3, 1))
+  for (other in list(x, y, z)) {
+    expect_equal(variance(x + other), 2 * variance(x), tolerance = 1e-4)
+    expect_equal(variance(x - other), 2 * variance(x), tolerance = 1e-4)
+    for (op in list(`*`, `/`, `^`, `%%`, `%/%`)) {
+      expect_error(op(x, other), "not supported")
+    }
+  }
+  expect_error(x * x, "dist_transformed\\(\\)")
+  expect_error(exp(x) / (1 + exp(x)), "not supported")
+  n <- dist_normal(1, 1)
+  expect_equal(n + n, dist_normal(2, sqrt(2)))
+
+  # One random variable, used several times
+  expect_equal(variance(dist_transformed(n, function(x) x + x)), 4)
+  expect_equal(mean(dist_transformed(x, function(x) x * x)), 3)
+  expect_equal(
+    mean(dist_transformed(n, function(x) exp(x) / (1 + exp(x)))),
+    mean(dist_transformed(n, stats::plogis, stats::qlogis))
+  )
+
+  # Draws of samples are paired
+  s <- dist_sample(list(c(1, 2, 4)))
+  expect_equal(s * s, dist_sample(list(c(1, 4, 16))))
 })
 
 test_that("transformed distributions are vectorised over n > 1 with one transform", {

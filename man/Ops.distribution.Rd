@@ -60,12 +60,19 @@ Bernoulli (or \code{\link[=dist_degenerate]{dist_degenerate()}} at 0 or 1) are a
 
 \strong{Arithmetic.} Arithmetic between two distributions assumes that they are
 independent, and uses a closed form where one is known. Otherwise sums and
-differences give a \code{\link[=dist_convolved]{dist_convolved()}}, and other operations are an error
-(unless both are transformations of the same distribution). Arithmetic with a
-number gives the same family where possible (such as for \code{\link[=dist_normal]{dist_normal()}}) or
+differences give a \code{\link[=dist_convolved]{dist_convolved()}}, and other operations are an error.
+Arithmetic with a number gives the same family where possible (such as for \code{\link[=dist_normal]{dist_normal()}}) or
 a \code{\link[=dist_transformed]{dist_transformed()}}. Other values (such as \code{TRUE}) are treated as
 \code{\link[=dist_degenerate]{dist_degenerate()}} distributions, which act as constants. Missing values
 give missing distributions.
+
+\strong{Using the same distribution twice.} Each use of a distribution is a new
+independent random variable, \strong{even when it is the same object}. For example,
+\code{x + x} is the sum of two independent variables with the same distribution,
+and has half the variance of \code{2 * x}. To use the value of one random variable
+several times, use \code{\link[=dist_transformed]{dist_transformed()}}, such as
+\code{dist_transformed(x, function(x) x / (1 + x))}. The exception is
+\code{\link[=dist_sample]{dist_sample()}}, where the draws of two samples are paired by position.
 
 Closed forms are S7 methods of the operator, for the S3 classes of both
 operands. They are given the parameters of the paired distributions as
@@ -103,6 +110,12 @@ dist_poisson(1:3) >= 2
 
 # Comparing two independent distributions
 dist_normal(1) > dist_normal(0)
+
+# Each use of a distribution is an independent random variable
+x + x
+2 * x
+# One random variable used twice
+variance(dist_transformed(x, function(x) x + x))
 
 # Logical operators treat events as independent
 !(x > 1.96)

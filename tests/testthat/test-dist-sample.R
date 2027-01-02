@@ -172,3 +172,52 @@ test_that("generate() of samples with the same size draws in the same order as a
   expect_equal(g, lapply(1:3, function(i) x[i, sample.int(10, times[i], replace = TRUE)]))
   expect_equal(g_mv, lapply(1:3, function(i) xs[i, , ][sample.int(10, times[i], replace = TRUE), , drop = FALSE]))
 })
+
+test_that("arithmetic resamples the smaller of two samples", {
+  small <- dist_sample(list(c(1, 2, 4, 8)))
+  zero <- dist_sample(list(numeric(10)))
+  set.seed(1)
+  expect_warning(res <- small + zero, "different numbers of draws \\(4 and 10\\)")
+  draws <- drop(parameters(res)$x[[1]])
+  # 2.5 repeats, where the half is of different draws
+  expect_length(draws, 10L)
+  n <- table(factor(draws, c(1, 2, 4, 8)))
+  expect_equal(sort(as.vector(n)), c(2, 2, 3, 3))
+  # in a random order
+  expect_false(identical(draws, rep_len(c(1, 2, 4, 8), 10)))
+
+  # Whole repeats give the same distribution, whichever side is smaller
+  zero <- dist_sample(list(numeric(8)))
+  expect_warning(res <- zero - small, "8 and 4")
+  expect_equal(sort(drop(parameters(res)$x[[1]])), rep(c(-8, -4, -2, -1), each = 2))
+
+  # The draws of the larger sample keep their order
+  big <- dist_sample(list(1:6 * 100))
+  expect_warning(res <- big + dist_sample(list(c(1, 2))))
+  expect_equal(drop(parameters(res)$x[[1]]) %/% 100, 1:6)
+
+  # The variates of a draw stay together
+  mv <- dist_sample(list(cbind(1:3, 1:3 * 10)))
+  expect_warning(res <- mv + dist_sample(list(matrix(0, 6, 2))))
+  draws <- parameters(res)$x[[1]]
+  expect_equal(unname(draws[, 2]), unname(draws[, 1]) * 10)
+
+  # Comparisons use the difference
+  expect_warning(dist_sample(list(1:4)) > dist_sample(list(1:2)), "resampled")
+})
+
+test_that("arithmetic of samples only warns for pairs with different numbers of draws", {
+  x <- dist_sample(list(1:3, 1:4, 5))
+  expect_no_warning(res <- x + dist_sample(list(4:6, 10, 1:2)))
+  expect_equal(res, dist_sample(list(c(5, 7, 9), 11:14, 6:7)))
+  expect_no_warning(x * 2)
+  # One warning for each pair of sizes, and each distribution is resampled
+  zero <- dist_sample(list(numeric(6), numeric(6), numeric(3), numeric(8)))
+  w <- capture_warnings(res <- x[c(1, 1, 1, 2)] + zero)
+  expect_length(w, 2L)
+  expect_equal(
+    lapply(parameters(res)$x, function(x) sort(drop(x))),
+    list(rep(1:3, each = 2), rep(1:3, each = 2), 1:3, rep(1:4, each = 2)),
+    ignore_attr = TRUE
+  )
+})

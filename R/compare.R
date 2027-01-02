@@ -45,12 +45,19 @@
 #'
 #' **Arithmetic.** Arithmetic between two distributions assumes that they are
 #' independent, and uses a closed form where one is known. Otherwise sums and
-#' differences give a [dist_convolved()], and other operations are an error
-#' (unless both are transformations of the same distribution). Arithmetic with a
-#' number gives the same family where possible (such as for [dist_normal()]) or
+#' differences give a [dist_convolved()], and other operations are an error.
+#' Arithmetic with a number gives the same family where possible (such as for [dist_normal()]) or
 #' a [dist_transformed()]. Other values (such as `TRUE`) are treated as
 #' [dist_degenerate()] distributions, which act as constants. Missing values
 #' give missing distributions.
+#'
+#' **Using the same distribution twice.** Each use of a distribution is a new
+#' independent random variable, **even when it is the same object**. For example,
+#' `x + x` is the sum of two independent variables with the same distribution,
+#' and has half the variance of `2 * x`. To use the value of one random variable
+#' several times, use [dist_transformed()], such as
+#' `dist_transformed(x, function(x) x / (1 + x))`. The exception is
+#' [dist_sample()], where the draws of two samples are paired by position.
 #'
 #' Closed forms are S7 methods of the operator, for the S3 classes of both
 #' operands. They are given the parameters of the paired distributions as
@@ -97,6 +104,12 @@
 #'
 #' # Comparing two independent distributions
 #' dist_normal(1) > dist_normal(0)
+#'
+#' # Each use of a distribution is an independent random variable
+#' x + x
+#' 2 * x
+#' # One random variable used twice
+#' variance(dist_transformed(x, function(x) x + x))
 #'
 #' # Logical operators treat events as independent
 #' !(x > 1.96)

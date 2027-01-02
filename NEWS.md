@@ -303,6 +303,15 @@
   equicoordinate quantiles are still available with `kind = "equicoordinate"`.
   This also makes its `hilo()` the marginal interval of each variate, which was
   the same interval for every variate without the coverage of `size`.
+* Arithmetic between distributions now always treats them as independent. The
+  `*`, `/`, `^`, `%%` and `%/%` of two transformations of the same distribution
+  were computed as one random variable, unlike `+` and `-`, and are now an error.
+  For example, replace `exp(x) / (1 + exp(x))` with
+  `dist_transformed(x, function(x) exp(x) / (1 + exp(x)))` (#198).
+* Arithmetic and comparisons between `dist_sample()` distributions with different
+  numbers of draws now give a warning, and randomly resample the smaller sample.
+  Its draws were recycled in order, which was silent if the sizes were multiples.
+  Samples with the same number of draws are still paired by position.
 * The `sigma` of `dist_multivariate_normal()` and `dist_multivariate_t()` is now
   required. It was a variance of 1 for a single variate by default.
 

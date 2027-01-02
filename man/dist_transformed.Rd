@@ -235,6 +235,11 @@ dist <- dist_transformed(dist_normal(1, 1), function(x) pmax(x, 0))
 cdf(dist, 0) # pnorm(0, 1)
 mean(dist)
 
+# The value of a random variable can be used several times in the function.
+# In `exp(x) / (1 + exp(x))`, each `x` would be a different random variable.
+dist <- dist_transformed(dist_normal(1, 1), function(x) exp(x) / (1 + exp(x)))
+mean(dist)
+
 }
 \seealso{
 \code{\link[numDeriv:jacobian]{numDeriv::jacobian()}}, \code{\link[stats:integrate]{stats::integrate()}}
