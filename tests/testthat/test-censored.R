@@ -269,6 +269,22 @@ test_that("Censored distributions are vectorised over mixed families", {
   expect_equal(density(dist, 1), each(function(d) density(d, 1)))
   expect_equal(cdf(dist, 1, tail = "upper"), 1 - cdf(dist, 1))
   expect_equal(quantile(dist, 0.9, tail = "upper"), quantile(dist, 0.1))
-  expect_equal(distributional:::point_mass(dist, 1), c(pnorm(-1), ppois(1, 3), 0))
+  expect_equal(distributional:::point_mass_at(dist, 1), c(pnorm(-1), ppois(1, 3), 0))
   expect_equal(lengths(generate(dist, 5)), c(5L, 5L, 5L))
+})
+
+test_that("Censored distributions have point masses at their bounds", {
+  dist <- c(
+    dist_censored(dist_normal(), lower = 0), dist_censored(dist_normal()),
+    dist_censored(dist_poisson(3), upper = 5)
+  )
+  expect_equal(is_dist_continuous(dist), c(FALSE, TRUE, FALSE))
+  expect_equal(is_dist_discrete(dist), c(FALSE, FALSE, TRUE))
+  # A mixture adds the mass of its components
+  mix <- dist_mixture(dist[1], dist_normal(), weights = c(0.5, 0.5))
+  expect_equal(cdf(mix, 0), 0.5)
+  # The mass at 0 is denser than any of the continuous part
+  region <- hilo(hdr(dist[1], 80))[[1]]
+  expect_equal(region$lower, 0)
+  expect_equal(region$upper, qnorm(0.8), tolerance = 1e-3)
 })
