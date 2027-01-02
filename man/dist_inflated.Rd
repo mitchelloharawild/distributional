@@ -74,6 +74,13 @@ For continuous distributions:
     f_Y(y) = p if y = c, (1-p) * f_X(y) if y != c
   }
 
+That is, the density is taken with respect to the Lebesgue measure plus
+the counting measure at the inflation point, so the density at \eqn{c} is
+the probability mass there. More generally, if the base distribution
+also has a point mass at \eqn{c} (for example an inflated, degenerate or
+mixture distribution), the density at \eqn{c} is
+\eqn{p + (1-p) \cdot P(X = c)}{p + (1-p) * P(X = c)}.
+
 \strong{Cumulative distribution function (c.d.f)}:
 
 \deqn{

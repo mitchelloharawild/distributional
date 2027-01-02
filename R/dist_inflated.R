@@ -65,6 +65,13 @@
 #'     f_Y(y) = p if y = c, (1-p) * f_X(y) if y != c
 #'   }
 #'
+#'   That is, the density is taken with respect to the Lebesgue measure plus
+#'   the counting measure at the inflation point, so the density at \eqn{c} is
+#'   the probability mass there. More generally, if the base distribution
+#'   also has a point mass at \eqn{c} (for example an inflated, degenerate or
+#'   mixture distribution), the density at \eqn{c} is
+#'   \eqn{p + (1-p) \cdot P(X = c)}{p + (1-p) * P(X = c)}.
+#'
 #'   **Cumulative distribution function (c.d.f)**:
 #'
 #'   \deqn{
@@ -121,7 +128,21 @@ format.dist_inflated <- function(x, ...){
 
 #' @export
 density.dist_inflated <- function(x, at, ...){
-  x[["p"]]*(at==x[["x"]]) + (1-x[["p"]])*dist_paired(density, x[["dist"]], at = at, ...)
+  d <- (1-x[["p"]])*dist_paired(density, x[["dist"]], at = at, ...)
+  par <- vec_recycle_common(at = at, p = x[["p"]], x_inf = x[["x"]], d = d)
+  d <- par$d
+  # The density is with respect to the counting measure at the inflation
+  # point, so it is the total probability mass there
+  at_x <- which(par$at == par$x_inf)
+  if (length(at_x)) {
+    dist <- vec_slice(vec_recycle(x[["dist"]], vec_size(d)), at_x)
+    mass <- point_mass_at(dist, par$at[at_x])
+    # The density of a sample is a kernel density estimate, which has no point
+    # masses (unlike its empirical c.d.f.)
+    mass[family(dist) %in% "sample"] <- 0
+    d[at_x] <- par$p[at_x] + (1-par$p[at_x])*mass
+  }
+  d
 }
 
 #' @export

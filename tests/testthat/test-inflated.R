@@ -129,7 +129,7 @@ test_that("Inflated distributions are vectorised over mixed families", {
 
   expect_equal(format(dist), c("0+Pois(6)", "1+N(0, 1)", "2+Pois(4)"))
   expect_equal(density(dist, 2), each(function(d) density(d, 2)))
-  expect_equal(density(dist, 1), c(0.67 * dpois(1, 6), 0.3 + 0.7 * dnorm(1), 0.8 * dpois(1, 4)))
+  expect_equal(density(dist, 1), c(0.67 * dpois(1, 6), 0.3, 0.8 * dpois(1, 4)))
   expect_equal(cdf(dist, 1), each(function(d) cdf(d, 1)))
   expect_equal(cdf(dist, 1, tail = "upper"), each(function(d) cdf(d, 1, tail = "upper")))
   expect_equal(
@@ -176,4 +176,66 @@ test_that("Inflated distributions generate the right number of draws", {
   expect_length(draws[[1]], 100)
   expect_equal(draws[[2]], rep(3, 5))
   expect_gt(mean(draws[[1]] == 0), 0.4)
+})
+
+test_that("density of continuous inflated distributions is the mass at the inflation point", {
+  dist <- dist_inflated(dist_normal(0, 1), prob = 0.3, x = 0)
+
+  # At the inflation point (counting measure)
+  expect_equal(density(dist, 0), 0.3)
+  # Away from the inflation point (Lebesgue measure)
+  expect_equal(density(dist, 1), 0.7*dnorm(1))
+  # Vectorised over `at`
+  expect_equal(density(dist, c(-1, 0, 1)), list(c(0.7*dnorm(-1), 0.3, 0.7*dnorm(1))))
+  # Log scale
+  expect_equal(density(dist, 0, log = TRUE), log(0.3))
+  expect_equal(density(dist, 1, log = TRUE), log(0.7) + dnorm(1, log = TRUE))
+
+  # Non-integer inflation point
+  dist <- dist_inflated(dist_gamma(2, 1), prob = 0.2, x = 1.5)
+  expect_equal(density(dist, 1.5), 0.2)
+  expect_equal(density(dist, 2), 0.8*dgamma(2, 2, 1))
+})
+
+test_that("density of discrete inflated distributions is unchanged", {
+  dist <- dist_inflated(dist_poisson(2), prob = 0.3, x = 0)
+  expect_equal(density(dist, 0:2), list(0.3*(0:2 == 0) + 0.7*dpois(0:2, 2)))
+  expect_equal(density(dist, 0, log = TRUE), log(0.3 + 0.7*dpois(0, 2)))
+
+  # Inflated outside of the support of the base distribution
+  dist <- dist_inflated(dist_poisson(2), prob = 0.3, x = -2)
+  expect_equal(density(dist, -2), 0.3)
+  expect_equal(density(dist, 1), 0.7*dpois(1, 2))
+})
+
+test_that("density of inflated distributions includes point masses of the base", {
+  # Degenerate base inflated at its value
+  expect_equal(density(dist_inflated(dist_degenerate(1), 0.3, x = 1), 1), 1)
+
+  # Nested inflation at the same point
+  dist <- dist_inflated(dist_inflated(dist_normal(), 0.2), 0.3)
+  expect_equal(density(dist, 0), 0.3 + 0.7*0.2)
+  expect_equal(density(dist, 1), 0.7*0.8*dnorm(1))
+
+  # Mixtures with a discrete component
+  dist <- dist_inflated(
+    dist_mixture(dist_normal(), dist_poisson(2), weights = c(0.5, 0.5)), 0.3
+  )
+  expect_equal(density(dist, 0), 0.3 + 0.7*0.5*dpois(0, 2))
+
+  # Transformed and truncated discrete bases
+  dist <- dist_inflated(exp(dist_poisson(2)), 0.3, x = exp(1))
+  expect_equal(density(dist, exp(1)), 0.3 + 0.7*dpois(1, 2))
+  dist <- dist_inflated(dist_truncated(dist_poisson(2), lower = 1), 0.3, x = 1)
+  expect_equal(density(dist, 1), 0.3 + 0.7*dpois(1, 2)/(1 - dpois(0, 2)))
+})
+
+test_that("density of inflated distributions uses the point mass of the base", {
+  dist <- c(
+    dist_inflated(dist_degenerate(0), prob = 0.3),
+    dist_inflated(dist_inflated(dist_normal(), prob = 0.5), prob = 0.3),
+    dist_inflated(dist_sample(list(c(0, 0, 1, 2))), prob = 0.3)
+  )
+  # A sample's density is a kernel density estimate, without point masses
+  expect_equal(density(dist, 0), c(1, 0.3 + 0.7 * 0.5, 0.3))
 })

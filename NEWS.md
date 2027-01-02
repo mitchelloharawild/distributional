@@ -451,6 +451,11 @@ update their methods. `new_dist()` keeps its signature, and see `?new_dist`,
   dropped.
 * `support()` of `dist_categorical()` no longer errors for unlabelled
   categories, which now have integer support `{1,2,...,k}`.
+* `density()` of `dist_inflated()` now matches the documented density for
+  continuous distributions, returning the probability mass `prob` at the
+  inflation point rather than `prob + (1 - prob) * f(x)`. Point masses of the
+  base distribution at the inflation point (such as from inflated, degenerate,
+  mixture, truncated or transformed distributions) are now also included.
 * `dist_truncated()` now keeps the probability mass at the `lower` bound of
   discrete distributions, so that the truncated `density()`, `cdf()` and
   `quantile()` respect the documented closed support `[lower, upper]`.
