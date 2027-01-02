@@ -55,3 +55,39 @@ test_that("quantile() at the outermost probabilities with rounding error", {
     expect_equal(vctrs::field(h, "upper"), -x[1])
   }
 })
+
+test_that("Variance is calculated from the interpolated quantiles", {
+  # Uniform distributions are linear in p, so are exact for any grid
+  expect_equal(variance(dist_quantile(list(c(2, 5)), list(c(0, 1)))), 9 / 12)
+  expect_equal(variance(dist_quantile(list(c(2, 2.3, 5)), list(c(0, 0.1, 1)))), 9 / 12)
+
+  # Probability beyond the outermost quantiles is placed at them. This is a
+  # mixture of 0.25 at -1, 0.5 between -1 and 1, and 0.25 at 1.
+  expect_equal(
+    variance(dist_quantile(list(c(-1, 1)), list(c(0.25, 0.75)))), 0.5 + 0.5 / 3
+  )
+  expect_equal(variance(dist_quantile(list(3), list(0.5))), 0)
+
+  # Grids of different lengths, and in any order
+  p <- c(0.001, 0.005, seq(0.01, 0.99, by = 0.01), 0.995, 0.999)
+  dist <- dist_quantile(list(stats::qnorm(p), c(5, 2)), list(p, c(1, 0)))
+  expect_equal(variance(dist), c(1, 9 / 12), tolerance = 0.01)
+  expect_equal(covariance(dist), variance(dist))
+  expect_equal(variance(dist_percentile(list(c(2, 5)), list(c(0, 100)))), 9 / 12)
+
+  expect_equal(variance(dist_quantile(list(c(1, NA, 3)), list(c(0, 0.5, 1)))), NA_real_)
+})
+
+test_that("Variance is accurate when the mean is large compared to the spread", {
+  p <- c(0.001, 0.005, seq(0.01, 0.99, by = 0.01), 0.995, 0.999)
+  z <- 0.03 * stats::qnorm(p)
+  dist <- dist_quantile(list(9 + z, 1e6 + z), list(p, p))
+  expect_equal(variance(dist), rep(0.03^2, 2), tolerance = 0.01)
+  expect_identical(variance(dist), variance(dist))
+
+  # The mean of a transformed distribution uses the variance
+  expect_equal(mean(exp(dist[1])), exp(9 + 0.03^2 / 2), tolerance = 1e-5)
+  expect_equal(
+    variance(exp(dist[1])), expm1(0.03^2) * exp(18 + 0.03^2), tolerance = 0.01
+  )
+})

@@ -148,3 +148,10 @@ test_that("density() of grid distributions is the slope of the CDF", {
   expect_equal(density(mass, c(0.5, 1, 1.5, 2, 2.5, 3))[[1]], c(0.2, Inf, 0, 0.3, 0.3, Inf))
   expect_error(density(dist_cdf(list(1), list(0.5)), 1), "At least two different points")
 })
+
+test_that("Variance of a CDF distribution matches the quantile distribution", {
+  x <- c(8.9, 9, 9.2)
+  p <- c(0.1, 0.5, 0.9)
+  expect_equal(variance(dist_cdf(list(x), list(p))), variance(dist_quantile(list(x), list(p))))
+  expect_equal(variance(dist_cdf(list(c(2, 5)), list(c(0, 1)))), 9 / 12)
+})

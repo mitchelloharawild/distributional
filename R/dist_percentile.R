@@ -40,7 +40,21 @@
 #'
 #'   where \eqn{Q(u)} is a spline function interpolating the quantile values.
 #'
-#'   **Variance**: Approximated numerically.
+#'   **Variance**: Calculated from the linearly interpolated quantiles, for which
+#'   \eqn{X} is uniformly distributed between neighbouring values:
+#'
+#'   \deqn{
+#'     \text{Var}(X) = \sum_i (q_{i+1} - q_i) \frac{(x_i - \mu)^2 + (x_i - \mu)(x_{i+1} - \mu) + (x_{i+1} - \mu)^2}{3}
+#'   }{
+#'     Var(X) = sum_i (q_{i+1} - q_i) ((x_i - \mu)^2 + (x_i - \mu)(x_{i+1} - \mu) + (x_{i+1} - \mu)^2) / 3
+#'   }
+#'
+#'   where \eqn{\mu} is the mean of the interpolated distribution. Any
+#'   probability below \eqn{q_1} or above \eqn{q_n} is placed at \eqn{x_1} or
+#'   \eqn{x_n}, since nothing is known about the distribution beyond them. The
+#'   variance is therefore too small when the quantiles don't cover the tails.
+#'   For example, quantiles of a normal distribution from 10% to 90% give a
+#'   variance that is about 30% too small.
 #'
 #'   **Probability density function (p.d.f)**: The slope of the linearly
 #'   interpolated c.d.f, which is constant between the given values:
@@ -142,6 +156,11 @@ generate.dist_quantile <- function(x, times, ...){
 #' @export
 mean.dist_quantile <- function(x, ...) {
   grid_map(x[["x"]], x[["quantile"]], NULL, function(x, p, at) interp_mean(x, p))
+}
+
+#' @export
+covariance.dist_quantile <- function(x, ...) {
+  grid_map(x[["x"]], x[["quantile"]], NULL, function(x, p, at) interp_variance(x, p))
 }
 
 #' @export
@@ -350,6 +369,25 @@ interp_mean <- function(x, p) {
 
   # Use numerical integration to estimate the mean
   stats::integrate(spline_fit, lower = 0, upper = 1)$value
+}
+
+interp_variance <- function(x, p) {
+  if (anyNA(x) || anyNA(p)) return(NA_real_)
+  i <- order(p, x)
+  # Nothing is known beyond the outermost points, so place any remaining
+  # probability at them
+  x <- x[c(i[1L], i, i[length(i)])]
+  p <- c(0, p[i], 1)
+
+  # A mixture of uniform distributions between each pair of points. Centring
+  # before squaring keeps precision when the mean is much larger than the spread.
+  w <- diff(p)
+  a <- x[-length(x)]
+  b <- x[-1L]
+  mu <- sum(w * (a + b) / 2)
+  a <- a - mu
+  b <- b - mu
+  sum(w * (a^2 + a * b + b^2) / 3)
 }
 
 interp_support <- function(x, p) {

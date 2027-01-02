@@ -43,7 +43,11 @@
 #'
 #'   where \eqn{Q(u)} is a spline function interpolating the values.
 #'
-#'   **Variance**: Approximated numerically.
+#'   **Variance**: Calculated from the linearly interpolated values, for which
+#'   \eqn{X} is uniformly distributed between neighbouring values. Any
+#'   probability below \eqn{p_1} or above \eqn{p_n} is placed at \eqn{x_1} or
+#'   \eqn{x_n}, so the variance is too small when the tails aren't covered. See
+#'   [dist_quantile()] for details.
 #'
 #'   **Probability density function (p.d.f)**: The slope of the linearly
 #'   interpolated c.d.f, which is constant between the given values:
@@ -140,6 +144,11 @@ generate.dist_cdf <- function(x, times, ...){
 #' @export
 mean.dist_cdf <- function(x, ...) {
   grid_map(x[["x"]], x[["cdf"]], NULL, function(x, p, at) interp_mean(x, p))
+}
+
+#' @export
+covariance.dist_cdf <- function(x, ...) {
+  grid_map(x[["x"]], x[["cdf"]], NULL, function(x, p, at) interp_variance(x, p))
 }
 
 #' @export

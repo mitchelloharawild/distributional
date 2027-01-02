@@ -51,7 +51,11 @@ numerical integration:
 
 where \eqn{Q(u)} is a spline function interpolating the values.
 
-\strong{Variance}: Approximated numerically.
+\strong{Variance}: Calculated from the linearly interpolated values, for which
+\eqn{X} is uniformly distributed between neighbouring values. Any
+probability below \eqn{p_1} or above \eqn{p_n} is placed at \eqn{x_1} or
+\eqn{x_n}, so the variance is too small when the tails aren't covered. See
+\code{\link[=dist_quantile]{dist_quantile()}} for details.
 
 \strong{Probability density function (p.d.f)}: The slope of the linearly
 interpolated c.d.f, which is constant between the given values:
