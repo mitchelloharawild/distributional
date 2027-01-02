@@ -615,7 +615,7 @@ discrete_points <- function(x, n) {
   if (!is.null(pts)) return(as.double(pts))
   if (inherits(x, "dist_mixture")) {
     # The numerical quantiles of mixtures aren't exactly at the values
-    pts <- sort(unlist(lapply(mixture_components(x), discrete_points, n = n)))
+    pts <- sort(unlist(lapply(mixture_used(x), discrete_points, n = n)))
     return(pts[c(TRUE, diff(pts) > 1e-8 * pmax(1, abs(pts[-1L])))])
   }
   dx <- wrap_dist(list(x))

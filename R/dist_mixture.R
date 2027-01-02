@@ -13,12 +13,25 @@
 #'   weighted average of the component quantile functions. Also known as
 #'   *Vincentization*.
 #'
-#' @param ... Distributions to be used in the mixture. Can be any
-#'   distributional objects.
-#' @param weights A numeric vector of non-negative weights that sum to 1.
-#'   The length must match the number of distributions passed to `...`.
-#'   Each weight \eqn{w_i} represents the probability that a random draw
-#'   comes from the \eqn{i}-th component distribution.
+#' @param ... Distributions to be used in the mixture. Either:
+#'
+#'   - Distribution vectors, where each argument is a component of every mixture.
+#'     The first mixture combines the first distribution of each argument, and so
+#'     on. Use `!!!` to give the components as a list.
+#'   - One list of distribution vectors, where each element has all of the
+#'     components of one mixture. The mixtures can have different numbers of
+#'     components. Use `NA` for a missing mixture.
+#'     This is the format of `parameters()`, except that it gives `NULL` for
+#'     missing distributions and those that aren't mixtures. These need to be
+#'     removed or replaced with `NA`.
+#' @param weights Non-negative weights that sum to 1 for each mixture, with a
+#'   weight for each component. Each weight \eqn{w_i} represents the probability
+#'   that a random draw comes from the \eqn{i}-th component distribution. Either:
+#'
+#'   - `NULL` (the default) for equal weights.
+#'   - A numeric vector, which is used by every mixture.
+#'   - A list of numeric vectors, or a matrix with a row for each mixture, for
+#'     different weights in each mixture.
 #' @param type `"probability"` (default) for a probability mixture or
 #'   `"quantile"` for a quantile mixture (Vincentization). Quantile mixtures
 #'   only support univariate component distributions.
@@ -175,49 +188,148 @@
 #' cdf(vdist, 2)
 #' quantile(vdist, 0.5)
 #'
+#' # Different weights for each mixture
+#' dist_mixture(
+#'   dist_normal(0, 1), dist_normal(1:2, 2),
+#'   weights = list(c(0.3, 0.7), c(0.9, 0.1))
+#' )
+#'
+#' # One mixture of all the distributions in a vector
+#' x <- c(dist_normal(0, 1), dist_normal(5, 2), dist_gamma(2, 1))
+#' dist_mixture(list(x), weights = c(0.5, 0.2, 0.3))
+#'
+#' # Change the components of mixtures, and combine them again
+#' p <- parameters(dist)
+#' p$dist
+#' dist_mixture(lapply(p$dist, function(x) x + 1), weights = p$w)
+#'
 #' @name dist_mixture
 #' @export
-dist_mixture <- function(..., weights = numeric(), type = c("probability", "quantile")) {
+dist_mixture <- function(..., weights = NULL, type = c("probability", "quantile")) {
   type <- match.arg(type)
-  dist <- dots_list(...)
+  dist <- unname(dots_list(...))
 
-  vec_is(weights, numeric(), length(dist))
+  # A list has the components of each mixture. Otherwise, each argument is a
+  # component of every mixture.
+  is_long <- length(dist) == 1L && is.list(dist[[1L]]) && !is_distribution(dist[[1L]])
+  if (is_long) dist <- unname(dist[[1L]])
 
-  check_mixture_weights(weights)
+  # A length 1 `NA` in a list is a missing mixture, as for other parameters
+  missing <- vapply(dist, function(d) is_long && is.atomic(d) && length(d) == 1L && is.na(d), logical(1L))
+  # This is much faster than `assert_distribution()` for thousands of mixtures
+  if (!all(missing | vapply(dist, is_distribution, logical(1L))) || (!is_long && length(dist) == 0L)) {
+    cli::cli_abort("Components must be distribution vectors, or one list of distribution vectors.")
+  }
 
-  # Recycle the components to a common length, then build the `distribution`
-  # vector of components for each output position.
-  dist <- do.call(vec_recycle_common, dist)
-  lapply(dist, assert_distribution)
-  n <- vec_size(dist[[1L]])
-  # The mixture has the variate names of its components (below), so the
-  # components are stored without them (they may differ between inputs)
-  parts <- lapply(unname(dist), dist_chop)
-  comps <- lapply(seq_len(n), function(i) class_distribution(lapply(parts, `[[`, i)))
-  w <- rep(list(weights), n)
+  if (is_long) {
+    k <- lengths(dist)
+    k[missing] <- NA_integer_
+    weights <- mixture_weights(weights, k)
+    n <- vec_size_common(dist, weights = weights)
+    missing <- vec_recycle(missing, n)
+    dist <- vec_recycle(dist, n)[!missing]
+    weights <- vec_recycle(weights, n)[!missing]
+    comps <- lapply(dist, mixture_compact)
+  } else {
+    # Recycle the components to a common length, then build the `distribution`
+    # vector of components for each output position.
+    weights <- mixture_weights(weights, length(dist))
+    n <- vec_size_common(!!!dist, weights = weights)
+    missing <- logical(n)
+    comps <- mixture_components(vec_recycle_common(!!!dist, .size = n), n)
+    weights <- vec_recycle(weights, n)
+  }
+  if (n > 0L && all(missing)) return(vec_rep(dist_missing(1L), n))
 
   if (type == "quantile") {
-    # Quantile mixtures require univariate components
-    if (any(unlist(lapply(dist, n_variates)) > 1L, na.rm = TRUE)) {
-      abort("Quantile mixtures only support univariate distributions.")
+    if (length(comps) > 0L && any(mixture_dims(comps) > 1L)) {
+      cli::cli_abort("The components of a quantile mixture must be univariate.")
     }
-    return(new_dist(dist = comps, w = w, class = "dist_q_mixture"))
+    out <- new_dist(dist = comps, w = weights, class = "dist_q_mixture")
+  } else {
+    # A mixture has the variate names of its components, if they are all the same
+    dn <- unique(lapply(dist, variates))
+    out <- new_dist(
+      dist = comps, w = weights, class = "dist_mixture",
+      dimnames = if (length(dn) == 1L) dn[[1L]]
+    )
   }
-
-  dn <- unique(lapply(dist, variates))
-  dn <- if (length(dn) == 1) dn[[1]] else NULL
-
-  new_dist(dist = comps, w = w, class = "dist_mixture", dimnames = dn)
+  if (any(missing)) out <- vec_slice(out, ifelse(missing, NA_integer_, cumsum(!missing)))
+  out
 }
 
-check_mixture_weights <- function(weights) {
-  if (!abs(sum(weights) - 1) < sqrt(.Machine$double.eps)) {
-    abort("Weights of a mixture model must sum to 1.")
+# The components stored in one slot have the same number of variates
+mixture_dims <- function(comps) {
+  slots <- mixture_flatten(comps)@x
+  vapply(slots, function(d) n_variates(vec_slice(d, 1L)), integer(1L))
+}
+
+# A list with the weights of each mixture, from a vector (used by every mixture),
+# a matrix with a row for each mixture, or a list. `k` is the number of
+# components, which is `NA` for a missing mixture (whose weights aren't used).
+mixture_weights <- function(weights, k, call = rlang::caller_env()) {
+  if (is.null(weights)) weights <- lapply(k, function(k) if (!is.na(k)) rep(1 / k, k))
+  if (is.matrix(weights)) weights <- vec_chop(unname(weights))
+  if (!is.list(weights)) weights <- list(weights)
+  weights <- unname(weights)
+
+  size <- vec_recycle_common(components = k, weights = lengths(weights), .call = call)
+  if (any(size$components != size$weights, na.rm = TRUE)) {
+    cli::cli_abort(
+      c(
+        "{.arg weights} must have a weight for each component of the mixture.",
+        "i" = "To mix the elements of {.code x}, use {.code dist_mixture(list(x))} for a vector or {.code dist_mixture(!!!x)} for a list."
+      ),
+      call = call
+    )
   }
-  if (any(weights < 0)) {
-    abort("All weights in a mixture model must be non-negative.")
+
+  lapply(weights, function(w) {
+    if (is.null(w)) return(w)
+    w <- vec_cast(as.vector(w), double(), x_arg = "weights", call = call)
+    # A mixture with only missing weights is allowed, and has missing statistics
+    if (length(w) > 0L && all(is.na(w))) return(w)
+    if (!isTRUE(abs(sum(w) - 1) < sqrt(.Machine$double.eps))) {
+      cli::cli_abort("The {.arg weights} of each mixture must sum to 1.", call = call)
+    }
+    if (any(w < 0)) {
+      cli::cli_abort("{.arg weights} must not be negative.", call = call)
+    }
+    w
+  })
+}
+
+# A list with the components of each mixture, from a list with a vector for each
+# component. The components are stored without variate names, as these may differ
+# between components.
+mixture_components <- function(dist, n) {
+  # If the components are all from one family they can be split by mixture in one
+  # step, which is much faster than splitting them into single distributions.
+  # This is only for parameters which are vectors, as others (such as arrays or
+  # distributions) can have different shapes or types.
+  simple <- vapply(dist, function(d) {
+    length(d@x) == 1L && !anyNA(as.integer(vecvec:::vv_index(d))) &&
+      all(vapply(vec_proxy(d@x[[1L]]), function(p) is.atomic(p) && is.null(dim(p)), logical(1L)))
+  }, logical(1L))
+  if (all(simple) && length(unique(lapply(dist, function(d) vec_ptype(d@x[[1L]])))) == 1L) {
+    slot <- vec_c(!!!lapply(dist, function(d) {
+      vec_slice(d@x[[1L]], as.integer(vecvec:::vv_index(d)))
+    }))
+    rows <- lapply(seq_len(n), function(i) seq.int(i, by = n, length.out = length(dist)))
+    return(lapply(vec_chop(slot, rows), function(x) class_distribution(list(x))))
   }
-  invisible(weights)
+  parts <- lapply(dist, dist_chop)
+  lapply(seq_len(n), function(i) class_distribution(lapply(parts, `[[`, i)))
+}
+
+# Drop variate names, and any parameters that aren't used by `x`. A slice of a
+# vector (such as from a grouped data frame) may hold the parameters of all of it.
+mixture_compact <- function(x) {
+  i <- as.integer(vecvec:::vv_index(x))
+  if (length(x@x) == 1L && !anyNA(i)) {
+    return(class_distribution(list(vec_slice(x@x[[1L]], i))))
+  }
+  class_distribution(dist_chop(x))
 }
 
 # ---- Helpers -----------------------------------------------------------------
@@ -287,7 +399,7 @@ mixture_apply <- function(parts, .f, ...) {
 }
 
 # The raw components of one mixture which have a weight above 0
-mixture_components <- function(x) {
+mixture_used <- function(x) {
   comps <- field(x, "dist")[[1L]]
   lapply(which(field(x, "w")[[1L]] > 0), dist_elem, x = comps)
 }
@@ -301,7 +413,7 @@ modes.dist_mixture <- function(x, ...) {
   if (vec_size(x) != 1L || mixture_n_variates(x) > 1L) return(NextMethod())
   # The density of a sample is found from a new estimate at each point, so use one
   # estimate for all points
-  comps <- mixture_components(x)
+  comps <- mixture_used(x)
   drawn <- vapply(comps, function(d) inherits(d, "dist_sample") && is.double(d[["x"]]), logical(1L))
   if (any(drawn)) {
     comps[drawn] <- lapply(comps[drawn], function(d) {
@@ -317,7 +429,7 @@ modes.dist_mixture <- function(x, ...) {
 # Components with a small weight can be missed by the quantiles of the mixture
 #' @export
 mode_points.dist_mixture <- function(x, n) {
-  sort(unique(c(NextMethod(), unlist(lapply(mixture_components(x), mode_points, n = n)))))
+  sort(unique(c(NextMethod(), unlist(lapply(mixture_used(x), mode_points, n = n)))))
 }
 
 mixture_family <- function(object, fam, recursive = FALSE, ...) {

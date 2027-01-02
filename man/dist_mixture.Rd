@@ -4,16 +4,31 @@
 \alias{dist_mixture}
 \title{Create a mixture of distributions}
 \usage{
-dist_mixture(..., weights = numeric(), type = c("probability", "quantile"))
+dist_mixture(..., weights = NULL, type = c("probability", "quantile"))
 }
 \arguments{
-\item{...}{Distributions to be used in the mixture. Can be any
-distributional objects.}
+\item{...}{Distributions to be used in the mixture. Either:
+\itemize{
+\item Distribution vectors, where each argument is a component of every mixture.
+The first mixture combines the first distribution of each argument, and so
+on. Use \verb{!!!} to give the components as a list.
+\item One list of distribution vectors, where each element has all of the
+components of one mixture. The mixtures can have different numbers of
+components. Use \code{NA} for a missing mixture.
+This is the format of \code{parameters()}, except that it gives \code{NULL} for
+missing distributions and those that aren't mixtures. These need to be
+removed or replaced with \code{NA}.
+}}
 
-\item{weights}{A numeric vector of non-negative weights that sum to 1.
-The length must match the number of distributions passed to \code{...}.
-Each weight \eqn{w_i} represents the probability that a random draw
-comes from the \eqn{i}-th component distribution.}
+\item{weights}{Non-negative weights that sum to 1 for each mixture, with a
+weight for each component. Each weight \eqn{w_i} represents the probability
+that a random draw comes from the \eqn{i}-th component distribution. Either:
+\itemize{
+\item \code{NULL} (the default) for equal weights.
+\item A numeric vector, which is used by every mixture.
+\item A list of numeric vectors, or a matrix with a row for each mixture, for
+different weights in each mixture.
+}}
 
 \item{type}{\code{"probability"} (default) for a probability mixture or
 \code{"quantile"} for a quantile mixture (Vincentization). Quantile mixtures
@@ -181,6 +196,21 @@ variance(vdist)
 density(vdist, 2)
 cdf(vdist, 2)
 quantile(vdist, 0.5)
+
+# Different weights for each mixture
+dist_mixture(
+  dist_normal(0, 1), dist_normal(1:2, 2),
+  weights = list(c(0.3, 0.7), c(0.9, 0.1))
+)
+
+# One mixture of all the distributions in a vector
+x <- c(dist_normal(0, 1), dist_normal(5, 2), dist_gamma(2, 1))
+dist_mixture(list(x), weights = c(0.5, 0.2, 0.3))
+
+# Change the components of mixtures, and combine them again
+p <- parameters(dist)
+p$dist
+dist_mixture(lapply(p$dist, function(x) x + 1), weights = p$w)
 
 }
 \seealso{

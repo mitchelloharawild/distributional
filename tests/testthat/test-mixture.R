@@ -490,3 +490,140 @@ test_that("Log density of mixtures is the log of the density", {
     log(suppressWarnings(density(x, list(at))[[1]]))
   )
 })
+
+test_that("Mixtures from a list of components", {
+  x <- c(dist_normal(0, 1), dist_normal(5, 2))
+  y <- c(x, dist_gamma(2, 1))
+  w <- c(0.3, 0.7)
+
+  expect_true(dist_mixture(list(x), weights = w) == dist_mixture(!!!x, weights = w))
+  expect_true(dist_mixture(list(y)) == dist_mixture(!!!y, weights = rep(1 / 3, 3)))
+
+  # Different numbers of components
+  d <- dist_mixture(list(x, y), weights = list(w, c(0.2, 0.3, 0.5)))
+  expect_length(d, 2L)
+  expect_equal(mean(d), c(3.5, 2.5))
+
+  # One vector of components with several sets of weights
+  expect_equal(mean(dist_mixture(list(x), weights = rbind(w, rev(w)))), c(3.5, 1.5))
+
+  # An element with one distribution is a mixture with one component
+  expect_equal(mean(dist_mixture(list(x[1], x[2]))), c(0, 5))
+  expect_length(dist_mixture(list()), 0L)
+})
+
+test_that("Mixtures can be made from their parameters()", {
+  d <- c(
+    dist_mixture(dist_normal(0:2, 1), dist_normal(0, 10), weights = c(0.3, 0.7)),
+    dist_mixture(dist_normal(), dist_gamma(2, 1), dist_exponential(1), weights = c(0.2, 0.3, 0.5))
+  )
+  p <- parameters(d)
+  expect_true(all(dist_mixture(p$dist, weights = p$w) == d))
+
+  q <- dist_mixture(dist_normal(0:2, 1), dist_normal(0, 2), weights = c(0.3, 0.7), type = "quantile")
+  p <- parameters(q)
+  expect_true(all(dist_mixture(p$dist, weights = p$w, type = "quantile") == q))
+
+  mv <- dist_multivariate_normal(list(c(a = 0, b = 0), c(a = 3, b = 1)), list(diag(2)))
+  m <- dist_mixture(list(mv))
+  expect_equal(variates(m), c("a", "b"))
+  expect_equal(mean(m), cbind(a = 1.5, b = 0.5))
+
+  # Conjugate update of a normal mean, compared with numerical integration
+  prior <- d[2]
+  p <- parameters(parameters(prior)$dist[[1]])
+  w <- c(0.3, 0.7) * dnorm(2, p$mu, sqrt(p$sigma^2 + 1))
+  v <- 1 / (1 / p$sigma^2 + 1)
+  post <- dist_mixture(
+    list(dist_normal(v * (p$mu / p$sigma^2 + 2), sqrt(v))), weights = w / sum(w)
+  )
+  f <- function(x) density(prior, x)[[1]] * dnorm(2, x)
+  total <- integrate(f, -10, 15, rel.tol = 1e-8)$value
+  expect_equal(mean(post), integrate(function(x) x * f(x), -10, 15, rel.tol = 1e-8)$value / total, tolerance = 1e-5)
+})
+
+test_that("Missing mixtures in a list of components", {
+  x <- c(dist_normal(0, 1), dist_normal(5, 2))
+  w <- c(0.3, 0.7)
+  d <- dist_mixture(list(NA, x, NA), weights = w)
+  expect_equal(is.na(d), c(TRUE, FALSE, TRUE))
+  expect_equal(mean(d), c(NA, 3.5, NA))
+
+  # The weights of a missing mixture aren't used
+  expect_equal(is.na(dist_mixture(list(x, NA), weights = list(w, NULL))), c(FALSE, TRUE))
+  expect_equal(is.na(dist_mixture(list(NA, NA))), c(TRUE, TRUE))
+  expect_equal(is.na(dist_mixture(list(x, NA), type = "quantile")), c(FALSE, TRUE))
+
+  # A missing component isn't a missing mixture
+  expect_equal(is.na(dist_mixture(list(c(x[1], NA)))), FALSE)
+})
+
+test_that("Weights can be different for each mixture", {
+  a <- dist_normal(0, 1)
+  b <- dist_normal(1:2, 2)
+  W <- rbind(c(0.7, 0.3), c(0.1, 0.9))
+  expected <- c(
+    dist_mixture(a, b[1], weights = W[1, ]),
+    dist_mixture(a, b[2], weights = W[2, ])
+  )
+  expect_true(all(dist_mixture(a, b, weights = W) == expected))
+  expect_true(all(dist_mixture(a, b, weights = list(W[1, ], W[2, ])) == expected))
+  expect_equal(mean(dist_mixture(a, b[2], weights = W)), c(0.6, 1.8))
+  expect_equal(
+    quantile(dist_mixture(a, b, weights = W, type = "quantile"), 0.3),
+    W[, 1] * qnorm(0.3) + W[, 2] * qnorm(0.3, 1:2, 2)
+  )
+
+  # Equal weights by default
+  expect_equal(mean(dist_mixture(a, b)), c(0.5, 1))
+  expect_equal(mean(dist_mixture(b)), 1:2)
+
+  # Only missing weights
+  expect_equal(mean(dist_mixture(a, b, weights = rbind(W[1, ], NA))), c(0.3, NA))
+})
+
+test_that("Components of mixtures are split in the same way for every family", {
+  # `mixture_components()` splits components from one family in one step
+  one_by_one <- function(...) do.call(c, Map(function(...) dist_mixture(...), ...))
+  i <- c(2, 1, 2)
+  comps <- list(
+    list(dist_normal(1:3), dist_normal(4)[c(1, 1, 1)]),
+    list(dist_normal(1:3)[i], dist_normal(4:6)[3:1]),
+    list(dist_normal(1:3), dist_gamma(1:3, 1)),
+    list(dist_degenerate(1:3), dist_degenerate(c(1.5, 2, 3))),
+    list(dist_student_t(5), dist_student_t(5, ncp = 1:3)),
+    list(c(dist_normal(1:2), NA), dist_normal(4:6)),
+    list(dist_sample(list(1:3, 1:5, 2:4)), dist_sample(list(1:2, 1:3, 1:9))),
+    list(dist_truncated(dist_normal(1:3), 0), dist_truncated(dist_normal(0), 0:2)),
+    list(exp(dist_normal(1:3)), dist_normal(1:3)^3),
+    list(dist_multivariate_normal(list(1:2, 3:4, 5:6), list(diag(2))),
+         dist_multivariate_normal(list(1:2), list(diag(2), 2 * diag(2), diag(2))))
+  )
+  for (x in comps) {
+    x <- vctrs::vec_recycle_common(!!!x, .size = 3L)
+    expect_equal(format(dist_mixture(!!!x)), format(one_by_one(x[[1]], x[[2]])))
+    expect_equal(mean(dist_mixture(!!!x)), mean(one_by_one(x[[1]], x[[2]])))
+  }
+})
+
+test_that("Errors for the components and weights of dist_mixture()", {
+  x <- c(dist_normal(0, 1), dist_normal(5, 2))
+  w <- c(0.3, 0.7)
+
+  msg <- "Components must be distribution vectors"
+  expect_error(dist_mixture(), msg)
+  expect_error(dist_mixture(x, x, weight = w), msg)
+  expect_error(dist_mixture(list(x), list(x)), msg)
+  expect_error(dist_mixture(list(x, NULL)), msg)
+
+  msg <- "a weight for each component"
+  expect_error(dist_mixture(x, weights = w), msg)
+  expect_error(dist_mixture(list(x[1], x[2]), weights = w), msg)
+  expect_error(dist_mixture(list(x, c(x, x)), weights = w), msg)
+
+  expect_error(dist_mixture(x, x, weights = c(1, 1)), "must sum to 1")
+  expect_error(dist_mixture(x, x, weights = c(NA, 1)), "must sum to 1")
+  expect_error(dist_mixture(list(x[0])), "must sum to 1")
+  expect_error(dist_mixture(x, x, weights = c(2, -1)), "must not be negative")
+  expect_error(dist_mixture(list(x, x), weights = list(w, w, w)), "weights")
+})
