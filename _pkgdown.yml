@@ -106,6 +106,7 @@ reference:
     - dist_pareto
     - dist_skew_normal
     - dist_skew_t
+    - dist_power_exponential
     - dist_student_t
     - dist_studentized_range
     - dist_triangular

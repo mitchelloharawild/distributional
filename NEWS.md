@@ -274,6 +274,8 @@
 * Added `dist_loglogistic()`. The `exp()` of a `dist_logistic()` is now a
   log-logistic distribution rather than a transformed distribution, and the
   `log()` of a log-logistic distribution is a `dist_logistic()`.
+* Added `dist_power_exponential()`, the generalised normal (or generalised
+  error) distribution, which has a parameter for the weight of its tails.
 
 ## Breaking changes
 
