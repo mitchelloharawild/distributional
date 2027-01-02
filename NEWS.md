@@ -281,6 +281,10 @@
 * Added `dist_discrete_uniform()`, for equally likely integers.
 * Added `dist_generalised_gamma()`, which includes the Gamma, Weibull,
   half-normal, Rayleigh, Maxwell and chi distributions.
+* Added `dist_beta_binomial()`, for counts of successes that vary more than a
+  `dist_binomial()` allows.
+* Added `dist_poisson_binomial()`, for the number of successes in trials with
+  different probabilities.
 
 ## Breaking changes
 

@@ -121,6 +121,7 @@ reference:
     Discrete probability distributions.
   contents:
     - dist_bernoulli
+    - dist_beta_binomial
     - dist_binomial
     - dist_categorical
     - dist_discrete_uniform
@@ -130,6 +131,7 @@ reference:
     - dist_multinomial
     - dist_negative_binomial
     - dist_poisson
+    - dist_poisson_binomial
     - dist_poisson_inverse_gaussian
 
 - subtitle: Empirical distributions
