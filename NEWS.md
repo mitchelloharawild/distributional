@@ -278,6 +278,7 @@
   error) distribution, which has a parameter for the weight of its tails.
 * Added `dist_asymmetric_laplace()`, a Laplace distribution whose tails decay at
   different rates.
+* Added `dist_discrete_uniform()`, for equally likely integers.
 
 ## Breaking changes
 

@@ -122,6 +122,7 @@ reference:
     - dist_bernoulli
     - dist_binomial
     - dist_categorical
+    - dist_discrete_uniform
     - dist_geometric
     - dist_hypergeometric
     - dist_logarithmic
