@@ -276,6 +276,8 @@
   `log()` of a log-logistic distribution is a `dist_logistic()`.
 * Added `dist_power_exponential()`, the generalised normal (or generalised
   error) distribution, which has a parameter for the weight of its tails.
+* Added `dist_asymmetric_laplace()`, a Laplace distribution whose tails decay at
+  different rates.
 
 ## Breaking changes
 
