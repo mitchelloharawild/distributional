@@ -364,20 +364,9 @@ is_dist_discrete.dist_sample <- function(x, ...) {
   ifelse(NextMethod(), TRUE, NA)
 }
 
-# Rebuild a `dist_sample` record from a list of transformed samples (one for
-# each distribution, all of the same shape)
-sample_from_list <- function(x) {
-  rank <- if (length(x) && length(dim(x[[1L]])) == 2L) 2L else 1L
-  vctrs::new_rcrd(
-    list(x = unname(as_param_array(x, rank, arg = "x"))),
-    class = c("dist_sample", "dist_default")
-  )
-}
-
 #' @method Math dist_sample
 #' @export
 Math.dist_sample <- function(x, ...) {
-  f <- get(.Generic)
-  xs <- x[["x"]]
-  sample_from_list(lapply(seq_len(nrow(xs)), function(i) f(param_slice(xs, i), ...)))
+  x <- get(.Generic)(x[["x"]], ...)
+  vctrs::new_rcrd(list(x = x), class = c("dist_sample", "dist_default"))
 }

@@ -221,3 +221,51 @@ test_that("arithmetic of samples only warns for pairs with different numbers of 
     ignore_attr = TRUE
   )
 })
+
+test_that("Arithmetic and maths of dist_sample() pair the values with distributions", {
+  x <- matrix(c(1, 4, 9, 16, 25, 36), 2)
+  y <- c(a = 10, b = 20)
+
+  expect_equal(dist_sample(x) - y, dist_sample(rbind(x[1, ] - 10, x[2, ] - 20)))
+  expect_equal(y / dist_sample(x), dist_sample(rbind(10 / x[1, ], 20 / x[2, ])))
+  expect_equal(y + dist_sample(list(1:3)), dist_sample(rbind(11:13, 21:23)))
+  expect_equal(dist_sample(x) * dist_sample(list(1:3)), dist_sample(rbind(x[1, ] * 1:3, x[2, ] * 1:3)))
+  expect_equal(sqrt(dist_sample(x)), dist_sample(sqrt(x)))
+  expect_equal(log(dist_sample(x), base = 2), dist_sample(log2(x)))
+
+  # Samples of different sizes in the same vector
+  expect_equal(dist_sample(list(1:3, 1:2)) + y, dist_sample(list(11:13, 21:22)))
+})
+
+test_that("Arithmetic of multivariate dist_sample()", {
+  x <- array(as.numeric(1:12), c(2, 3, 2))
+  dist <- dist_sample(x)
+
+  expect_equal(dist * c(10, 100), dist_sample(x * c(10, 100)))
+  expect_equal(dist + dist, dist_sample(2 * x))
+  expect_equal(exp(dist), dist_sample(exp(x)))
+
+  # Univariate draws are used for every variate
+  z <- matrix(as.numeric(1:6), 2)
+  expected <- dist_sample(array(c(x[, , 1] - z, x[, , 2] - z), dim(x)))
+  expect_equal(dist - dist_sample(z), expected)
+  expect_equal(dist_sample(z) - dist, -expected)
+})
+
+test_that("Arithmetic of dist_sample() recycles draws and variates of size 1", {
+  x <- matrix(as.numeric(1:6), 3)
+
+  # One draw is a constant
+  expect_equal(dist_sample(list(1:4)) + dist_sample(list(10)), dist_sample(list(11:14)))
+  expect_equal(dist_sample(list(10)) - dist_sample(list(1:4)), dist_sample(list(9:6)))
+  expect_equal(
+    dist_sample(list(x)) * dist_sample(list(matrix(c(10, 100), 1))),
+    dist_sample(list(cbind(x[, 1] * 10, x[, 2] * 100)))
+  )
+
+  # One variate is used for every variate
+  expect_equal(dist_sample(list(x)) + dist_sample(list(matrix(1:3))), dist_sample(list(x + 1:3)))
+
+  expect_warning(dist_sample(list(1:4)) + dist_sample(list(1:2)), "4 and 2")
+  expect_error(dist_sample(list(x)) + dist_sample(list(cbind(x, 1))), "2 and 3 variates")
+})

@@ -85,45 +85,58 @@ transform_constant <- function(op, x, constant, dist_first) {
   )
 }
 
-# Apply `op` to the draws of samples, paired by position
+# Apply `op` to the draws of samples, paired by position. Each dimension
+# (distributions, draws and variates) is recycled from size 1, and numbers have
+# one draw and variate.
 sample_arith <- function(op, e1, e2) {
-  draws <- lapply(list(e1, e2), function(e) {
-    if (!inherits(e, "dist_sample")) return(vctrs::vec_chop(unname(e)))
-    lapply(seq_len(nrow(e[["x"]])), param_slice, x = e[["x"]])
-  })
-  draws <- vctrs::vec_recycle_common(!!!draws)
-  draws <- pair_draws(draws[[1L]], draws[[2L]])
-  wrap_dist(list(sample_from_list(.mapply(match.fun(op), draws, NULL))))
-}
-
-# Give the paired samples in the lists `x` and `y` the same number of draws. The
-# samples of each list are the same size, as records hold them in one array. A
-# single draw is a constant. Otherwise, samples with different numbers of draws
-# can't be from a joint distribution, so the smaller ones are resampled.
-pair_draws <- function(x, y) {
-  if (!length(x)) return(list(x, y))
-  nx <- vctrs::vec_size(x[[1L]])
-  ny <- vctrs::vec_size(y[[1L]])
-  if (nx == ny || nx <= 1L || ny <= 1L) return(list(x, y))
-
-  warn(c(
-    sprintf("Pairing samples with different numbers of draws (%i and %i).", nx, ny),
-    i = "The smaller sample is randomly resampled, which assumes that the samples are independent."
-  ), call = NULL)
-  if (nx < ny) {
-    x <- lapply(x, resample_draws, n = ny)
-  } else {
-    y <- lapply(y, resample_draws, n = nx)
+  draws <- lapply(list(e1, e2), function(e) if (inherits(e, "dist_sample")) e[["x"]] else as.array(unname(e)))
+  rank <- max(lengths(lapply(draws, dim)))
+  dims <- vapply(draws, function(x) c(dim(x), rep(1L, rank - length(dim(x)))), integer(rank))
+  differs <- dims[, 1L] != dims[, 2L] & dims[, 1L] != 1L & dims[, 2L] != 1L
+  # Samples with different numbers of draws can't be from a joint distribution,
+  # so the smaller ones are resampled
+  resample <- differs[2L] && all(dims[2L, ] > 0L)
+  bad <- setdiff(which(differs), if (resample) 2L)
+  if (length(bad)) {
+    abort(sprintf(
+      "Can't combine samples with %i and %i %s. The sizes must be the same, or 1.",
+      dims[bad[1L], 1L], dims[bad[1L], 2L], c("distributions", "draws", "variates")[bad[1L]]
+    ), call = NULL)
   }
-  list(x, y)
+  size <- ifelse(dims[, 1L] == 1L, dims[, 2L], dims[, 1L])
+  if (resample) {
+    size[2L] <- max(dims[2L, ])
+    warn(c(
+      sprintf("Pairing samples with different numbers of draws (%i and %i).", dims[2L, 1L], dims[2L, 2L]),
+      i = "The smaller sample is randomly resampled, which assumes that the samples are independent."
+    ), call = NULL)
+  }
+  draws <- lapply(1:2, function(j) {
+    x <- array(draws[[j]], dims[, j])
+    i <- lapply(seq_len(rank), function(k) {
+      if (dims[k, j] == 1L) rep_len(1L, size[k]) else seq_len(dims[k, j])
+    })
+    x <- do.call(`[`, c(list(x), i, drop = FALSE))
+    if (resample && dims[2L, j] < size[2L]) resample_draws(x, size[2L]) else x
+  })
+  x <- match.fun(op)(draws[[1L]], draws[[2L]])
+  wrap_dist(list(vctrs::new_rcrd(list(x = x), class = c("dist_sample", "dist_default"))))
 }
 
-# Repeat the draws of `x` up to size `n` in a random order. Every draw is used as
+# Repeat the draws in the array `x` (distributions x draws x variates) up to `n`
+# draws in a random order, separately for each distribution. Every draw is used as
 # equally as possible, with a random selection for any incomplete repeat.
 resample_draws <- function(x, n) {
-  size <- vctrs::vec_size(x)
-  i <- c(rep(seq_len(size), n %/% size), sample.int(size, n %% size))
-  vctrs::vec_slice(x, i[sample.int(n)])
+  d <- dim(x)
+  size <- d[2L]
+  i <- vapply(seq_len(d[1L]), function(j) {
+    i <- c(rep(seq_len(size), n %/% size), sample.int(size, n %% size))
+    i[sample.int(n)]
+  }, integer(n))
+  # The position of each draw in the first variate, where the others follow
+  pos <- as.vector(row(t(i)) + d[1L] * (t(i) - 1L))
+  k <- prod(d[-(1:2)])
+  array(x[rep(pos, k) + rep((seq_len(k) - 1L) * d[1L] * size, each = length(pos))], c(d[1L], n, d[-(1:2)]))
 }
 
 # The value of degenerate distributions as a number
