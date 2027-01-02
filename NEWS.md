@@ -271,6 +271,9 @@
 * Added `dist_skew_t()`, a Student's t distribution with a parameter for
   skewness.
 * Added `dist_gompertz()`, for lifetimes with an exponentially growing hazard.
+* Added `dist_loglogistic()`. The `exp()` of a `dist_logistic()` is now a
+  log-logistic distribution rather than a transformed distribution, and the
+  `log()` of a log-logistic distribution is a `dist_logistic()`.
 
 ## Breaking changes
 

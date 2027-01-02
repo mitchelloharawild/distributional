@@ -98,6 +98,7 @@ reference:
     - dist_inverse_gaussian
     - dist_laplace
     - dist_logistic
+    - dist_loglogistic
     - dist_lognormal
     - dist_multivariate_normal
     - dist_multivariate_t

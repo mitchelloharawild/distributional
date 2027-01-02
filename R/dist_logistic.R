@@ -145,3 +145,13 @@ is_dist_unimodal.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size
 
 #' @export
 is_dist_symmetric.dist_logistic <- function(x, ...) rep_len(TRUE, vctrs::vec_size(x))
+
+#' @method Math dist_logistic
+#' @export
+Math.dist_logistic <- function(x, ...) {
+  # Shortcut to get the log-logistic distribution from logistic.
+  if (.Generic == "exp" && all(x[["s"]] > 0, na.rm = TRUE)) {
+    return(dist_record(dist_loglogistic(1 / x[["s"]], exp(x[["l"]]))))
+  }
+  NextMethod()
+}
